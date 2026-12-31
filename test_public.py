@@ -19,6 +19,21 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_skill_rollback_when_no_tap_was_sent(self):
+        from portable_skills import SkillPlan
+        with patch.multiple(g,master_plan=(596,2,10),pending=None,skill_times={596:10}):
+            plan=SkillPlan()
+            snapshot=g.skill_snapshot(plan)
+            g.master_plan=None
+            g.pending=(2,12)
+            g.skill_times[235]=12
+            plan.used[(1,'waver',3)]=12
+            previous=g.restore_skills(snapshot)
+            self.assertEqual(g.master_plan,(596,2,10))
+            self.assertIsNone(g.pending)
+            self.assertEqual(g.skill_times,{596:10})
+            self.assertFalse(previous.used)
+
     def test_support_reversal_and_stale_page(self):
         p=g.party_ai
         self.assertFalse(p.ready_list([('助战选择',683,22),('列表更新',555,80)]))

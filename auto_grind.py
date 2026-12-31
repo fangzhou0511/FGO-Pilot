@@ -7,6 +7,7 @@ import fruit,party_ai
 import settings
 from farm import Farm
 from functools import lru_cache
+from copy import deepcopy
 from session_state import Session
 import cv2 as cv,numpy as np
 from rapidocr_onnxruntime import RapidOCR
@@ -396,6 +397,16 @@ def stale(before,after,x,y):
   return cv.resize(a[max(0,y-28):y+29,max(0,x-58):x+59],(24,12))
  return cv.absdiff(patch(before),patch(after)).mean()>28 or cv.absdiff(cv.resize(before,(48,27)),cv.resize(after,(48,27))).mean()>30
 
+def skill_snapshot(plan):
+ return (master_plan,pending,target_sent_at,skill_times.copy(),third,deepcopy(plan))
+
+def restore_skills(snapshot):
+ global pending,master_plan,target_sent_at,third
+ master_plan,pending,target_sent_at,times,third,plan=snapshot
+ skill_times.clear()
+ skill_times.update(times)
+ return plan
+
 def danger_reason(rows):
  text='|'.join(t for t,_,_ in rows)
  if re.search('全灭|战败|战斗失败|挑战未成功|是否[^|]*续关|是否[^|]*继续战斗|挑战失败|放弃续关|复活所有从者|使用令咒复活|^续关$|[|]续关[|]',text):
@@ -423,6 +434,7 @@ def main():
  farm=Farm(cfg)
  party_ai.preferences=cfg
  party_ai.fixed_party=settings.fixed_party(cfg)
+ plan=None
  try:reconnect()
  except (OSError,subprocess.SubprocessError):info('等待 ADB 连接')
  fruit.permitted={settings.APPLES[k] for k in cfg['apples']}
@@ -486,6 +498,7 @@ def main():
    if last is None or cv.absdiff(last,thumb).mean()>9:
     last=thumb
     since=now
+   before_skills=skill_snapshot(plan)
    acts=(buffs(im) or battle(im)) if LOCAL_PROFILE else []
    if not acts and pending and len(pending)==3 and now-pending[2]<1:
     continue
@@ -527,6 +540,7 @@ def main():
    if acts and rows:
     _,x,y=acts[0]
     if stale(im,small(capture()),x,y):
+     plan=restore_skills(before_skills)
      if support_snapshot is not None:party_ai.restore_support(support_snapshot)
      if acts[0][0].startswith('补体力'):fruit.pending=None
      info('画面变化，放弃旧点击 %s',acts[0])
@@ -559,6 +573,7 @@ def main():
      stop.wait(.5)
     for action in acts:
      if not tap(action):
+      if action is acts[0]:plan=restore_skills(before_skills)
       if support_snapshot is not None:party_ai.restore_support(support_snapshot)
       break
      last_sent=time.monotonic()
