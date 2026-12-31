@@ -57,7 +57,11 @@ class Navigation:
                s=='自动' and u>710 and v>360 for s,u,v in rows)):
     arrived=True
   elif self.label=='平移所罗门地图':
-   arrived=world and label=='主线地图' and 120<x<700
+   arrived=world and label=='主线地图' and 120<x<700 and 79<y<365
+   if (label==self.label and self.count==1 and key==self.key and 2<=now-self.at<45
+       and cv.absdiff(self.image,cv.resize(im,(48,27))).mean()>9):
+    from solomon_map import follow_pan
+    if follow_pan(key,self.pos,acts[0]):return acts,''
   elif self.label=='主线地图':
    arrived=panel and (empty or label in self.CLOSE+('主线任务',))
   else:
@@ -327,6 +331,9 @@ def route(rows,im,age=0):
    moves=pillar_map(rows,im,age)
    if moves is not None:return moves
   pt=locate('next') or locate('mark')
+  if pt and '终局特异点' in headers and '所罗门' in headers:
+   # The arrow can hang above a node outside the viewport. Never clamp it.
+   if not (120<pt[0]<700 and 32<pt[1]<301):pt=None
   if pt:return [('主线地图',pt[0],min(380,pt[1]+64))]
   # A moving arrow may miss a local template while still having a clear tip.
   spot=party_ai.next_phase_spot(party_ai._map_id(headers)) if age>=2 else ''

@@ -52,6 +52,68 @@ class SolomonTests(unittest.TestCase):
             a[47,53:414]=0
             self.assertFalse(tactics.enemy_gauges(a)[0])
 
+    def test_post_pillar_pan_requires_status_and_changed_intermediate_view(self):
+        import logic
+        import numpy as np
+        import solomon_map as sm
+        base=[('管理室',66,25),('菜单',710,390),('终局特异点',635,42),
+              ('冠位时间神殿所罗门',637,17),('情报室佛劳洛斯',56,61),
+              ('观测所',56,94),('生命院',50,229)]
+        here=base+[('川之座',424,244)]
+        across=base+[('VI之座',548,76),('V之座',721,334)]
+        im=np.ones((432,768,3),np.uint8)
+        im[110:119,:44]=(214,105,33)
+        im[144:153,:44]=(20,96,191)
+        moved=im.copy()
+        moved[73:365,131:687]=120
+        a=[('平移所罗门地图',271,90,385,337,710)]
+        b=[('平移所罗门地图',175,128,633,109,710)]
+        with patch.object(p,'scene_key','1000806-1'),patch.object(p,'quest_key',''), \
+             patch('portable_map._arrows',return_value=[]) as arrows:
+            self.assertEqual(logic.decide(here,im,7),a)
+            self.assertFalse(sm.pillar_map(here,im,1))
+            self.assertFalse(sm.pillar_map(here,im[:,:,::-1],7))
+            self.assertFalse(sm.pillar_map(here[:-1],im,7))
+            self.assertFalse(sm.pillar_map(here,im*0,7))
+            nav=logic.Navigation()
+            nav.sent(a[0],10,im,p.scene_key)
+            self.assertEqual(nav.observe(here,a,18,im,p.scene_key),([],''))
+            arrows.return_value=[(719,236)]
+            self.assertEqual(logic.decide(across,moved,7),b)
+            self.assertEqual(nav.observe(across,b,18,im,p.scene_key),([],''))
+            self.assertEqual(nav.observe(across,b,18,moved,'1000808-1'),([],''))
+            self.assertEqual(nav.observe(across,b,18,moved,p.scene_key),(b,''))
+            nav.sent(b[0],18,moved,p.scene_key)
+            self.assertEqual(nav.observe(across,b,25,moved,p.scene_key),([],''))
+            self.assertEqual(nav.observe(here,a,26,im,p.scene_key),([],''))
+            mark=[('主线地图',222,245)]
+            self.assertEqual(nav.observe(base,mark,30,moved,p.scene_key),(mark,''))
+            self.assertFalse(nav.label)
+            arrows.return_value=[]
+            p.scene_key='1000808-1'
+            here=base+[('IV之座',224,245)]
+            im[144:153,:44]=(214,105,33)
+            im[212:221,:44]=(20,96,191)
+            self.assertEqual(logic.decide(here,im,7),[('平移所罗门地图',515,110,515,293,710)])
+            self.assertFalse(logic.decide(here+[('御主任务',225,38)],im,7))
+            arrows.return_value=[(410,193)]
+            self.assertFalse(sm.pillar_map(here,im,7))
+            arrows.return_value=[]
+            p.scene_key='1000812-1'
+            here=base+[('Ⅵ之座',384,245)]
+            im[212:221,:44]=(214,105,33)
+            im[245:254,:44]=(20,96,191)
+            self.assertEqual(logic.decide(here,im,7),[('平移所罗门地图',586,219,168,220,710)])
+            im[245:254,:44]=(214,105,33)
+            self.assertFalse(sm.pillar_map(here,im,7))
+            self.assertEqual(logic.decide(here[:4],im,9),[])
+            p.scene_key=''
+            with patch('logic.Path.is_file',return_value=True), \
+                 patch('logic.cv.imread',return_value=im[:24,:24]), \
+                 patch('logic.cv.matchTemplate',return_value=im), \
+                 patch('logic.cv.minMaxLoc',return_value=(0,.95,(0,0),(390,335))):
+                self.assertFalse(logic.route(here[:4],im,1))
+
     def test_solomon_seat_needs_its_own_badge_or_visible_arrow(self):
         import logic
         import numpy as np

@@ -70,20 +70,72 @@ def marked_seat(im, x, y):
             and ((s < 65) & (v > 205)).sum() > 135)
 
 
+# Short drags between confirmed landmarks. Never infer a tap from a drag.
+NORTH_FROM_III = ('平移所罗门地图',271,90,385,337,710)
+WEST_TO_IV = ('平移所罗门地图',175,128,633,109,710)
+NORTH_FROM_IV = ('平移所罗门地图',515,110,515,293,710)
+EAST_FROM_VI = ('平移所罗门地图',586,219,168,220,710)
+
+
+def status_at(im, number):
+    """The left rail is blue for cleared, orange for active, else unknown."""
+    y = (82,115,149,183,217,250)[number-2]
+    b,g,r = cv.split(im[y-5:y+4,:44].astype('int16'))
+    blue = ((b > r+27) & (b > 80) & (g < 180)).sum()
+    orange = ((r > b+27) & (r > 110)).sum()
+    if blue >= 170 and orange < 50:
+        return 'cleared'
+    if orange >= 170 and blue < 50:
+        return 'active'
+    return ''
+
+
+def between_seats(key, rows, im, arrows):
+    if any(120 < x < 700 and 43 <= y <= 299 for x,y in arrows):
+        return None
+    def at(name, x, y):
+        return any(seat(s) == name+'之座' and abs(u-x) < 32 and abs(v-y) < 26
+                   for s,u,v in rows)
+    if (key == '1000806-1' and status_at(im,3) == 'cleared'
+            and status_at(im,4) == 'active'):
+        if at('iii',424,244):
+            return [NORTH_FROM_III]
+        # The edge of V and the top of VII identify the intermediate view.
+        # VII is sometimes read as VI when the nameplate is clipped.
+        if ((at('vii',548,76) or at('vi',548,76)) and at('v',721,334)
+                and any(700 < x < 740 and 203 < y < 262 for x,y in arrows)):
+            return [WEST_TO_IV]
+    if (key == '1000808-1' and status_at(im,4) == 'cleared'
+            and status_at(im,6) == 'active' and at('iv',224,245)):
+        return [NORTH_FROM_IV]
+    if (key == '1000812-1' and status_at(im,6) == 'cleared'
+            and status_at(im,7) == 'active' and at('vi',384,245)):
+        return [EAST_FROM_VI]
+    return None
+
+
+def follow_pan(key, origin, action):
+    return (key == '1000806-1' and origin == NORTH_FROM_III[1:3]
+            and action == WEST_TO_IV)
+
+
 def pillar_map(rows, im, age):
     """Only called on a verified, unobstructed Solomon world map."""
     from portable_map import _arrows
     key = party.scene_key or party.quest_key
     expected = active_pillar(key)
-    if not (expected or key == '1000802-4'):
+    after = key in ('1000806-1','1000808-1','1000812-1')
+    if not (expected or after or key == '1000802-4'):
         return None
     # The status list on the left is not a set of travel buttons.
     sidebar = {y//30 for s,x,y in rows if x < 107 and 49 < y < 265
                and re.search('情报室|观测所|管制|兵装|生命院|窥觉|废弃孔',s)}
     if len(sidebar) < 2:
-        return None
+        return [] if after else None
     if age < 2:
         return []
+    if after:
+        return between_seats(key, rows, im, list(_arrows(im)))
     for s,x,y in rows:
         if (expected and seat(s) == expected and 140 < x < 690 and 136 < y < 367
                 and marked_seat(im,x,y)):
