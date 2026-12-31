@@ -864,6 +864,25 @@ class Synergy(unittest.TestCase):
                 badge[:]=(25,51,216)
                 self.assertFalse(tactics.sealed_np(frame,x))
 
+    def test_np_seal_survives_a_gold_glint_but_needs_a_red_core(self):
+        import numpy as np
+        yy,xx=np.mgrid[-10:11,-10:11]
+        cross=(np.abs(np.abs(xx)-np.abs(yy))<=2)
+        for x in (246,385,523):
+            for y in (121,126,129):
+                frame=np.zeros((432,768,3),np.uint8)
+                badge=frame[y-10:y+11,x-52:x-31]
+                frame[117:137:2,x-22:x+49]=225
+                badge[cross]=(70,158,248)
+                self.assertFalse(tactics.sealed_np(frame,x))
+                badge[cross & (abs(yy)<=5)]=(24,69,215)
+                self.assertEqual(tactics.locked_cards(frame),{x})
+                frame[117:137,x-22:x+49]=0
+                self.assertFalse(tactics.sealed_np(frame,x))
+                frame[117:137:2,x-22:x+49]=225
+                badge[~cross]=(70,158,248)
+                self.assertFalse(tactics.sealed_np(frame,x))
+
     def test_partial_np_and_second_normal_fill_one_slot(self):
         import numpy as np
         frame=np.zeros((432,768,3),np.uint8)

@@ -270,10 +270,17 @@ def sealed_np(a,x):
  band=a[114:138,x-23:x+58]
  letters=(np.ptp(band,axis=2)<85)&(band.min(axis=2)>140)
  if letters.sum()<200 or letters.any(axis=0).sum()<43:return False
- mask=red.astype(np.float32)
- left,right,fill=(cv.matchTemplate(mask,k,cv.TM_CCORR) for k in _SEAL_MASKS)
- both=np.minimum(left,right)
- return bool(((both>.6)&(both-fill>.47)).any())
+ def cross(pixels):
+  mask=pixels.astype(np.float32)
+  left,right,fill=(cv.matchTemplate(mask,k,cv.TM_CCORR) for k in _SEAL_MASKS)
+  return np.minimum(left,right),fill
+ both,fill=cross(red)
+ if ((both>.6)&(both-fill>.47)).any():return True
+ # A passing gold glint can wash the red cross orange. Require both
+ # original diagonals and a stronger complete cross at the same offset.
+ if both.max()<=.28:return False
+ warm,background=cross((r>148)&(r-b>92)&(r-g>78))
+ return bool(((both>.28)&(warm>.72)&(warm-background>.49)).any())
 
 def unable(a,x,y,rows=()):
  # A yellow broken card beside a dark neutral text band. Check both
