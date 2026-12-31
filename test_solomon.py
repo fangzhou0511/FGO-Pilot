@@ -52,6 +52,27 @@ class SolomonTests(unittest.TestCase):
             a[47,53:414]=0
             self.assertFalse(tactics.enemy_gauges(a)[0])
 
+    def test_seventh_seat_dropped_stroke_requires_title_and_sidebar(self):
+        import numpy as np
+        import solomon_map as sm
+        im=np.zeros((432,768,3),np.uint8)
+        im[212:221,:44]=(210,105,32)
+        im[245:254,:44]=(36,97,197)
+        rows=[('生命院斯伯纳克',59,229)]
+        def seen(title='生命院斯伯纳克最终战',section=None,spot='vi之座'):
+            return sm.panel_seat(rows,im,title,section,spot)
+        self.assertEqual(seen(),'vii之座')
+        self.assertEqual(seen('vi生命院斯伯纳克',8),'vii之座')
+        self.assertEqual(seen('vi生命院斯伯纳克',7),'vi之座')
+        self.assertEqual(seen('窥觉星亚蒙最终战'),'vi之座')
+        self.assertEqual(seen('生命院斯伯纳克讨伐战'),'vi之座')
+        self.assertEqual(seen(spot='iv之座'),'iv之座')
+        im[245:254,:44]=(210,105,32)
+        self.assertEqual(seen(),'vi之座')
+        self.assertEqual(seen('生命院临终',8),'vii之座')
+        rows.clear()
+        self.assertEqual(seen('生命院临终',8),'vi之座')
+
     def test_post_pillar_pan_requires_status_and_changed_intermediate_view(self):
         import logic
         import numpy as np

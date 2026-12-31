@@ -13,6 +13,21 @@ def seat(text):
     return {'川之座': 'iii之座', 'lll之座': 'iii之座'}.get(name, name)
 
 
+def panel_seat(rows, im, title, section, spot):
+    """A narrow VII can lose its last stroke in both the title and nameplate."""
+    if (spot != 'vi之座' or im is None or im.shape[:2] != (432,768)
+            or not any(s == '生命院斯伯纳克' and x < 106 and 221 <= y <= 238
+                       for s,x,y in rows) or status_at(im,6) != 'cleared'):
+        return spot
+    if section == 8 and title == '生命院临终' and status_at(im,7) == 'cleared':
+        return 'vii之座'
+    if status_at(im,7) == 'active' and (
+            (section == 8 and title in ('vi生命院斯伯纳克','vii生命院斯伯纳克'))
+            or (section is None and title == '生命院斯伯纳克最终战')):
+        return 'vii之座'
+    return spot
+
+
 def finale(rows, im):
     """None for other pages, empty for an uncertain finale, else a quest key."""
     header = ''.join(s for s,x,y in rows if x > 465 and y < 58)
@@ -38,6 +53,8 @@ def finale(rows, im):
     if ((r > b.astype(int)+48) & (r > g.astype(int)+34) & (r > 75)).mean() < .45:
         return ''
     spots = {seat(s) for s,x,y in rows if 181 < x < 240 and 278 < y < 310 and '之座' in s}
+    if len(spots) == 1:
+        spots = {panel_seat(rows, im, title, None, next(iter(spots)))}
     for i in range(7):
         base = str(1000830+i)
         key = base+'-1'

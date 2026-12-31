@@ -310,6 +310,9 @@ def plan(rows, im, pt):
                  if QUESTS.get(k.partition('-')[0],{}).get('war') == war)
     places = labels & known
     spot = places.pop() if len(places) == 1 else ''
+    if war == 108 and spot == 'vi之座':
+        from solomon_map import panel_seat
+        spot = panel_seat(rows, im, title, section, spot)
     choices = _candidates(title, war, section, phase, spot)
     if (war==108 and title=='未来' and (section==12 or spot=='玉座')
             and set(choices)==FUTURE_PAIR and encounter(FUTURE_KEY)):
