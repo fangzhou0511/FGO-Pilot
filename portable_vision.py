@@ -13,7 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from tactics import WAIT_ENEMY_NP, XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
-from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand, rescue_single
+from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand, rescue_single, hold_burst
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -230,6 +230,13 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
         rescue = rescue and 2 in slots and 2 not in supports
         if chain and not (rescue or (threat and supports)):
             return [('普通指令卡', x, 300) for x in hand]
+        if (threat and not (rescue or blocked or played) and 2 in slots and 2 not in supports
+                and hold_burst(a,wave,own,role,rows=rows)):
+            # Keep the original selection. A Buster outside this hand cannot finish the fight.
+            same = np_cards(a,NP_X[2],owners)
+            if any(c.x in hand and c.color=='R' and c.affinity>=1 and roles[c.x]!='helper'
+                   and (roles[c.x]=='attacker' or c.x in same) for c in cards):
+                return [('普通指令卡', x, 300) for x in hand]
         if wave:
             slots=early_np(slots,wave,own,role,supports,threat,supports,rescue=rescue)
         elif len(supports)==1:

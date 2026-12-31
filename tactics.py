@@ -316,22 +316,28 @@ def orion_chain(nps,same,colors,crits,values,threat):
  if len(nps)==2:return nps,[last]
  return None
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=()):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
  values={}
+ resisted=set()
  for x in XS:
   a=im[301:385,x-63:x+65]
   colors[x]='R' if sim(a,red)>.72 else 'B' if sim(a,blue)>.72 else 'G'
   sign=im[185:256,x+9:x+74]
   weak=sim(sign,advantage)>.72 or sim(sign,pic('frame246')[198:225,414:443])>.76
   resist=sim(sign,pic('frame246')[211:240,261:290])>.75
+  if resist:resisted.add(x)
   values[x]=dict(R=1.5,B=1,G=.8)[colors[x]]*(1+crits[x]/100)*(1.9 if weak else .5 if resist else 1)
  roles=card_roles(im,owners,role,local=True)
  values=weighted(values,roles)
  if blocked or played:return restricted_hand(result,values,owners,crits,colors,roles,blocked,played)
  best=select(values,owners,crits,colors,roles=roles)
+ if cleanup:
+  same=np_cards(im,523,owners)
+  if any(colors[x]=='R' and x not in resisted and roles[x]!='helper'
+         and (roles[x]=='attacker' or x in same) for x in best):return [],best
  if (not boosted and roles[best[0]]!='helper' and len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
      and not (any(p[0]=='石兵八阵' for p in result) and enemy_gauges(im)[0])):return [],best
  if any(p[0]=='月女神的纯洁之爱' for p in result):
@@ -411,8 +417,7 @@ def gauges(a):
   if a[408,x+77:x+82,2].mean()>125:ready.append(i)
  return hp,ready,*enemy_gauges(a)
 
-def enemy_gauges(a):
- danger=False; finish=False
+def _enemy_bars(a):
  for x in (96,247,398):
   bar=a[23:30,x-49:x+43]
   red=(bar[:,:,2]>125)&(bar[:,:,1]<45)&(bar[:,:,0]<110)
@@ -420,6 +425,43 @@ def enemy_gauges(a):
   if (a[21,x-44:x+36].max(axis=1)<110).mean()<.65:continue
   if not (red[:,:12].sum(axis=0)>=4).any():continue
   b,g,r=cv.split(a[43:50,x:x+53])
-  danger|=bool(((r>205)&(g<135)&(b<145)).sum()>60)
+  yield x,bar,red,bool(((r>205)&(g<135)&(b<145)).sum()>60)
+
+def enemy_gauges(a):
+ danger=False; finish=False
+ for x,bar,red,charged in _enemy_bars(a):
+  danger|=charged
   finish|=bool(red[:,21:].sum()<10 and (bar[:,21:].max(axis=2)<110).mean()>.60)
  return danger,finish
+
+def hold_burst(a,wave,own,role,*,rows=(),read=None):
+ # A charged trash mob with a sliver of HP can bait both Waver and the
+ # boss killer. A short *relative* bar alone says nothing about absolute HP.
+ if own or role!='single' or wave not in (1,2):return False
+ b,g,r=cv.split(a[386:389,478:557].astype(np.int16))
+ blue=((b>110)&(b>r+60)&(b>g+12)).sum(axis=0)>=2
+ if not blue[:3].any() or blue.sum()<45:return False
+ bars=list(_enemy_bars(a))
+ if len(bars)!=1:return False
+ x,bar,red,charged=bars[0]
+ if not charged or red[:,11:].sum()>4 or (bar[:,11:].max(axis=2)<110).mean()<.75:return False
+ if read is not None:
+  # Two different full-width crops catch a truncated leading digit. Do
+  # not read only the rightmost four digits of a five-digit HP number.
+  crops=(a[27:46,532:585],a[20:43,x-37:x+42],a[23:40,x-35:x+38])
+  labels=read([cv.resize(c,None,fx=3,fy=3) for c in crops])[0]
+  if not labels or len(labels)!=3 or any(not score>=limit for (_,score),limit in
+                                         zip(labels,(.88,.94,.94))):return False
+  counts=[labels[0][0]]
+  digits=[s for s,_ in labels[1:]]
+ else:
+  counts=[s for s,u,y in rows if 517<u<595 and 29<y<47 and '还剩' in s]
+  digits=[s for s,u,y in rows if x-17<u<x+34 and 24<=y<=39]
+  if len(digits)!=1:return False
+ if len(counts)!=1 or counts[0] not in ('还剩1名','还剩1久'):return False
+ values=set()
+ for s in digits:
+  text=unicodedata.normalize('NFKC',s)
+  if not re.fullmatch(r'[1-9][0-9]{0,3}|[1-9],[0-9]{3}',text):return False
+  values.add(int(text.replace(',','')))
+ return len(values)==1 and values.pop()<=2000

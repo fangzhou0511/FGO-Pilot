@@ -10,6 +10,70 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    @staticmethod
+    def last_mob():
+        import numpy as np
+        frame=np.zeros((432,768,3),np.uint8)
+        frame[386:389,478:554]=(234,120,28)
+        frame[23:30,201:205]=(32,12,200)
+        frame[43:50,247:275]=(30,30,230)
+        return frame
+
+    def test_save_single_burst_only_on_corroborated_low_hp(self):
+        frame=self.last_mob()
+        def decide(hp='1,690',count='还剩1名',extra=(),wave=2,own=False,role='single'):
+            rows=[(hp,264,32),(count,556,37),*extra]
+            return tactics.hold_burst(frame,wave,own,role,rows=rows)
+        self.assertEqual(tactics.enemy_gauges(frame),(True,True))
+        self.assertTrue(decide())
+        self.assertTrue(decide('2000',wave=1))
+        for hp in ('16,900','2001','1,69','0','-80','1.6万',''):
+            self.assertFalse(decide(hp))
+        for changes in (dict(count='还剩11名'),dict(extra=[('还剩2名',556,37)]),
+                        dict(extra=[('16900',265,31)]),dict(wave=3),dict(wave=0),
+                        dict(own=True),dict(role='aoe')):
+            self.assertFalse(decide(**changes))
+        for region,color in (
+                ((slice(386,389),slice(500,554)),0),  # attacker low
+                ((slice(23,30),slice(50,75)),(32,12,200)),  # another bar
+                ((slice(23,30),slice(205,225)),(32,12,200)),  # not a sliver
+                ((slice(43,50),slice(247,275)),0)):  # no immediate threat
+            frame=self.last_mob()
+            frame[region]=color
+            self.assertFalse(decide())
+
+    def test_cleanup_rechecks_digits_and_actual_wave(self):
+        import auto_grind as g
+        frame=self.last_mob()
+        with patch.object(g,'ocr',create=True) as engine, \
+                patch.object(g,'wave_pair',return_value=(2,3)) as pair, \
+                patch.object(g,'active_role',return_value='single'),patch.object(party,'own',False):
+            def decide(number='1690',score=.99,emergency=False):
+                engine.text_rec.return_value=([('还剩1久',.9),('1,690',.98),(number,score)],None)
+                return g.hold_for_boss(frame,2,True,emergency)
+            self.assertTrue(decide())
+            self.assertFalse(decide('11690'))
+            self.assertFalse(decide(score=.75))
+            self.assertFalse(decide(emergency=True))
+            for counter in ((1,1),(2,2),(3,3),(0,0)):
+                pair.return_value=counter
+                self.assertFalse(decide())
+
+    def test_recheck_truncated_portable_enemy_count(self):
+        import auto_grind as g
+        frame=self.last_mob()
+        rows=[('还剩1',551,38),('1,690',264,32)]
+        with patch.object(g,'ocr',create=True) as engine:
+            for rec in ([],[('还剩11名',.99)],[('还剩1',1.)],[('还剩1名',.73)]):
+                engine.text_rec.return_value=(rec,None)
+                self.assertIs(g.portable_battle_rows(frame,rows),rows)
+            engine.text_rec.return_value=([('还剩1久',.91)],None)
+            corrected=g.portable_battle_rows(frame,rows)
+            self.assertEqual(rows[0][0],'还剩1')
+            self.assertTrue(tactics.hold_burst(frame,2,False,'single',rows=corrected))
+            conflict=rows+[('还剩2名',556,37)]
+            self.assertIs(g.portable_battle_rows(frame,conflict),conflict)
+
     def test_clipped_support_levels_can_use_a_last_wave_battery(self):
         kama=('迦摩','assassin')
         def decide(percent,level=0,available=(2,3),wave=3):

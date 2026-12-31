@@ -27,6 +27,22 @@ def rescue_hand(*, crit=False, hp=26, badge=True):
     return im, rows
 
 
+def charged_enemy(im,rows):
+    im[23:30,202:205]=(5,15,207)
+    im[43:50,247:300]=(34,40,220)
+    if not any(s.startswith('还剩') for s,_,_ in rows):
+        rows.append(('还剩1名',556,37))
+    rows.append(('1,690',260,33))
+
+
+def charged_hand(*,hp=65,crit=False):
+    im,rows=rescue_hand(hp=hp,crit=crit)
+    im[138:153,349:421]=(80,219,249)
+    rows.append(('石兵八阵',385,152))
+    charged_enemy(im,rows)
+    return im,rows
+
+
 def board(name='狂战士等级90坂田金时', percent=100, wave='3/3', count=1, badge=True):
     im = np.zeros((432,768,3),np.uint8)
     im[340:380,646:715] = (250,135,0)
@@ -332,6 +348,48 @@ class PortableBorrowedTest(unittest.TestCase):
             self.assertTrue(all(y==300 for _,_,y in actions))
         rows.extend([('行动一',77,306),('行动二',231,306)])
         self.assertEqual(v.decide(rows,im,role='single'), [('就绪宝具',523,113)])
+
+    def test_weak_charged_enemy_saves_waver_charge_and_borrowed_buff(self):
+        for percent,expected in [(70,'技能孔明单充'),(100,'技能助战·怪力')]:
+            im,rows=waver_board(percent,'2/3')
+            charged_enemy(im,rows)
+            self.assertFalse(p.SkillPlan().decide(rows,im,1))
+            uncertain=rows[:-1]
+            self.assertEqual(p.SkillPlan().decide(uncertain,im,1)[0][0],expected)
+            im[386:389,504:560]=0
+            self.assertEqual(p.SkillPlan().decide(rows,im,1)[0][0],expected)
+
+    def test_hold_burst_requires_a_playable_attacker_buster_in_the_selected_hand(self):
+        im,rows=charged_hand()
+        self.assertEqual(v.np_slots(rows,im),[1,2])
+        tagged=rows+[('助战',110,251)]
+        expected=[('普通指令卡',x,300) for x in (77,384,691)]
+        self.assertEqual(v.decide(tagged,im,role='single'),expected)
+        portrait=im.copy()
+        portrait[85:108,474:511]=im[261:284,57:94]
+        self.assertEqual(v.decide(rows,portrait,role='single'),expected)
+        # Conflicting portrait information marks the card as a helper's.
+        portrait[85:108,348:385]=im[261:284,57:94]
+        low,low_rows=charged_hand(hp=26)
+        crit,crit_rows=charged_hand(crit=True)
+        non_red=im.copy()
+        non_red[320:362,41:113]=(220,90,0)
+        for actual,frame in [(rows,im),(tagged,portrait),(tagged,non_red),
+                             (tagged+[('抵抗',121,216)],im),
+                             (tagged+[('无法行动',691,303)],im),
+                             (tagged+[('行动一',384,306)],im),
+                             (low_rows+[('助战',110,251)],low),
+                             (crit_rows+[('助战',568,251)],crit)]:
+            self.assertEqual([x for _,x,y in v.decide(actual,frame,role='single') if y==113],[385,523])
+
+    def test_hold_burst_requires_same_enemy_hp_and_early_wave(self):
+        im,rows=charged_hand()
+        rows.append(('助战',110,251))
+        for source,replacement in [('1,690','2,001'),('1,690',''),('还剩1名','还剩2名'),('2/3','3/3')]:
+            actual=[(s.replace(source,replacement),x,y) for s,x,y in rows]
+            self.assertEqual([x for _,x,y in v.decide(actual,im,role='single') if y==113],[385,523])
+        for actual in (rows+[('1,234',260,33)],[(s,410 if y==33 else x,y) for s,x,y in rows]):
+            self.assertEqual([x for _,x,y in v.decide(actual,im,role='single') if y==113],[385,523])
 
     def test_correct_class_badge_and_name_required(self):
         for display in ('骑兵等级90坂田金时','狂战士等级90摩根',''):

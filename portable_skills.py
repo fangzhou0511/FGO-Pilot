@@ -8,7 +8,7 @@ import numpy as np
 import borrowed_skills
 import party_ai as party
 from portable_vision import normalize, screen, _rows
-from tactics import enemy_gauges, pending_reinforcements, rescue_single, rider_skills
+from tactics import enemy_gauges, hold_burst, pending_reinforcements, rescue_single, rider_skills
 
 
 PROTECTED = re.compile(
@@ -271,6 +271,9 @@ class SkillPlan:
         context = (actor,party.borrowed_role,wave,ready,meters[2],available)
         status = dict(danger=enemy_gauges(a)[0], levels=getattr(party,'borrowed_levels',()),
                       rescue=rescue_single(a,party.own,party.borrowed_role))
+        if (status['danger'] and not status['rescue']
+                and hold_burst(a,wave,party.own,party.borrowed_role,rows=rows)):
+            return None
         for slot in (0,1):
             key = (slot,'waver',1)
             # A lit button alone cannot prove the upgraded damage bonus.

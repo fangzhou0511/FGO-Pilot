@@ -179,6 +179,19 @@ def remaining_enemies(im,threshold=.85):
   if m and conf>=threshold:counts.append(int(m[1]))
  return min(counts,default=None)
 
+def portable_battle_rows(im,rows):
+ # A support NP badge can cover the final character. Never expand an
+ # ambiguous prefix ("还剩1" could be "还剩11名") without a second reading.
+ counts=[i for i,(s,x,y) in enumerate(rows) if 517<x<595 and 29<y<47 and '还剩' in s]
+ if (len(counts)!=1 or rows[counts[0]][0]!='还剩1' or 'ocr' not in globals()
+     or tactics.enemy_gauges(im)!=(True,True)):return rows
+ rec=ocr.text_rec([cv.resize(im[27:46,532:585],None,fx=3,fy=3)])[0]
+ if not rec or len(rec)!=1 or rec[0][1]<.88 or rec[0][0] not in ('还剩1名','还剩1久'):return rows
+ checked=list(rows)
+ i=counts[0]
+ checked[i]=(rec[0][0],*rows[i][1:])
+ return checked
+
 def turn_digit(im):
  # Only the upper part of the rightmost digit stays clear of NP card badges.
  return im[51:60,544:552].min(axis=2)
@@ -238,6 +251,13 @@ def serpent_hand(im,key,nps,blocked):
  owners=tactics.faces(im)
  skipped={p for x in ignored for p in tactics.np_cards(im,x,owners)}
  return [p for p in nps if p[1] not in ignored],blocked|skipped
+
+def hold_for_boss(im,wave,danger,rescue):
+ # Require a visible, actual early wave. A 1/1 fight with reinforcements
+ # may also be reported as tactical wave 1, but has no later boss wave.
+ if not danger or rescue or wave not in (1,2) or 'ocr' not in globals():return False
+ if wave_pair(im) not in ((1,2),(1,3),(2,3)):return False
+ return tactics.hold_burst(im,wave,party_ai.own,active_role(),read=ocr.text_rec)
 
 def choose(im,attack_hint=None):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
@@ -301,7 +321,11 @@ def choose(im,attack_hint=None):
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
  boosted=any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60)
- result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played)
+ cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
+          and hold_for_boss(im,wave,danger,rescue))
+ result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played,
+                           cleanup=cleanup)
+ if cleanup and not result:info('前波单敌低血，主攻红卡收尾，保留关底宝具')
  normal=[('普通指令卡',x,300) for x in xs]
  if blocked or played:info('受限手牌 无法行动%s 已选%s 本次%s',sorted(blocked),sorted(played),[p[1] for p in result+normal])
  if played:return result+normal
@@ -651,6 +675,7 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  wave=tactical_wave(im)
  rescue=wave in (1,2,3) and tactics.rescue_single(im,party_ai.own,role)
  if wave in (1,2) and role=='single' and not (danger or rescue):return []
+ if hold_for_boss(im,wave,danger,rescue):return []
  now=time.monotonic()
  buttons=(426,478,532)
  available={i for i,x in enumerate(buttons,1) if now-skill_times.get(x,-999)>35
@@ -1203,12 +1228,13 @@ def main():
    if not exclusive and not acts and not modal and not reason and recovery_moves is None and not loading_page(rows):
     block_dialog=False
     if not LOCAL_PROFILE:
-     acts=plan.decide(rows,im,now)
+     battle_rows=portable_battle_rows(im,rows)
+     acts=plan.decide(battle_rows,im,now)
      block_dialog=any(re.search('使用技能|技能使用|确认技能|发动技能|请选择对象|请选择目标|支付',s) for s,x,y in rows)
      if not acts and not block_dialog:
       if len(custom)<12 and vision.capture_templates(rows,im,settings.LOCAL/'vision'):
        custom=vision.load_templates(settings.LOCAL/'vision')
-      acts=vision.decide(rows,im,templates=custom,own=party_ai.own,quest=party_ai.quest_key,
+      acts=vision.decide(battle_rows,im,templates=custom,own=party_ai.own,quest=party_ai.quest_key,
                          role='' if party_ai.fixed_party else party_ai.borrowed_role)
     if farm.enabled and not acts and not block_dialog:
      acts=farm.choose(rows)
