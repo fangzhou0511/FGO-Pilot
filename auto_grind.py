@@ -251,6 +251,62 @@ def tactical_wave(im,attack_hint=None):
    return 1
  return wave
 
+def evade_target(im):
+ # This calibration is for the gold Evade icon, not Tristan's one-hit
+ # harp. Only a living enemy with a unique blue target outline counts.
+ if not Path('samples/ushi5_ready.png').is_file():return None
+ bars=list(tactics._enemy_bars(im))
+ if not bars or any(full for _,_,_,full in bars):return None
+ marked=[]
+ for left in (0,150,300):
+  h,s,v=cv.split(cv.cvtColor(im[:45,left:left+49],cv.COLOR_BGR2HSV))
+  if ((h>90)&(h<125)&(s>125)&(v>130)).sum()>=200:marked.append(left)
+ if len(marked)!=1:return None
+ left=marked[0]
+ if not any(abs(x-96-left)<=2 for x,_,_,_ in bars):return None
+ icon=tactics.pic('ushi5_ready')[63:75,319:332]
+ if match(im[60:79,left:left+110],icon)>.90:return left
+ return None
+
+def evade_candidate(im,actor):
+ if (actor not in (borrowed_skills.KINTOKI,borrowed_skills.PHANTASMOON) or party_ai.own
+     or party_ai.fixed_party or party_ai.borrowed_role!='single' or not party_ai._auto_encounter()
+     or party_ai.preferences.get('support','auto')!='auto' or party_ai.quest_key=='1000630-2'):
+  return None
+ left=evade_target(im)
+ if left is None:return None
+ pair=wave_pair(im)
+ if not pair[0] or ('held_evade',pair,left) in skill_times:return None
+ return pair,left
+
+def note_evade(im,now):
+ skill_times.pop('evade',None)
+ if not charged or 'ocr' not in globals():return
+ actor=(party_ai.borrowed_name,party_ai.borrowed_class)
+ candidate=evade_candidate(im,actor)
+ if not candidate:return
+ guests=[i for i in charged if guest_badge(im,i)]
+ if len(guests)!=1:return
+ slot=guests[0]
+ if borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,frontline_names(im)[slot])!=actor:return
+ digit=turn_digit(im)
+ if digit.std()>=22:
+  skill_times['evade']=(party_ai.quest_key,actor,slot,candidate,now,digit.copy())
+
+def hold_evaded_np(im,cards):
+ record=skill_times.get('evade')
+ if not record:return cards
+ quest,actor,slot,candidate,stamp,digit=record
+ x=(246,385,523)[slot]
+ if (quest!=party_ai.quest_key or not 0<=time.monotonic()-stamp<8
+     or not any(c[1]==x and c[0]!='石兵八阵' for c in cards)
+     or match(turn_digit(im),digit)<.87 or evade_candidate(im,actor)!=candidate
+     or borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,frontline_names(im)[slot])!=actor):
+  return cards
+ skill_times[('held_evade',*candidate)]=stamp
+ info('当前目标回避 第%d位%s保留单体宝具一回合',slot+1,actor[0])
+ return [c for c in cards if c[1]!=x]
+
 def break_evade(im,quest,nps,normal,borrowed=''):
  # Tristan's harp absorbs one damaging hit. The caster's debuff NP
  # does not remove it. Never infer its presence from turn number alone.
@@ -363,6 +419,7 @@ def choose(im,attack_hint=None):
           and guard_key==party_ai.quest_key and 0<=time.monotonic()-guard_time<10
           and any(p[1]==523 for p in result))
  result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
+ if result and not (blocked or played or danger):result=hold_evaded_np(im,result)
  must_protect=False
  if future_team():
   result,must_protect=future_hand(result,played)
@@ -978,6 +1035,9 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  # Map only its inputs. Every click and portrait target uses the real slot.
  if guest!=2:ready=[2 if i==guest else guest if i==2 else i for i in ready]
  levels=party_ai.borrowed_levels
+ if (key==borrowed_skills.KINTOKI and 2 in ready and 1 in available
+     and not danger and evade_candidate(im,key)):
+  available.discard(1)
  target=borrowed_skills.target_self(key,role,wave,ready,pct,available,levels=levels,
                                     waver=waver,danger=danger,rescue=rescue)
  if target:
@@ -1747,6 +1807,7 @@ def main():
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
       w,total=wave_pair(im)
       if w:state['wave']=f'{w}/{total}'
+      if native and not farm.enabled and last_action=='攻击':note_evade(im,last_sent)
       if native and not farm.enabled and last_action=='攻击' and (w,total)==(1,1):
        next_hand=reinforcement_hint(im,party_ai.quest_key,last_sent)
      if batch and last_action=='下一步':session.sent(last_action,party_ai)

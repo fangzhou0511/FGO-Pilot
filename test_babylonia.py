@@ -8,6 +8,52 @@ import party_ai as p
 
 
 class ShuffledTeam(unittest.TestCase):
+    def test_evade_holds_only_the_verified_guest_for_one_turn(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rng=np.random.default_rng(13)
+        icon=rng.integers(0,256,(12,13,3),dtype=np.uint8)
+        ref=im.copy()
+        ref[63:75,319:332]=icon
+        im[51:60,544:552]=rng.integers(0,256,(9,8,1),dtype=np.uint8)
+        im[23:30,349:441]=(40,5,192)
+        im[23:30,47:139]=(40,5,192)
+        im[1:18,310:328]=(236,126,24)
+        im[63:75,319:332]=icon
+        cards=[('兽冠',385,113),('就绪宝具',523,113)]
+        name='Phantasmoon'
+        with patch.multiple(p,preferences={},fixed_party=False,quest_key='1000720-5',
+                            borrowed_name=name,borrowed_class='pretender',borrowed_role='single',own=False), \
+             patch.object(g,'ocr',create=True),patch.object(g.Path,'is_file',return_value=True), \
+             patch.object(g.tactics,'pic',return_value=ref),patch.object(g.time,'monotonic',return_value=4), \
+             patch.multiple(g,skill_times={},charged={1,2},guest_badge=lambda a,i:i==2,
+                            wave_pair=lambda a:(1,1),frontline_names=lambda a:('孔明','兽','等级112'+name)):
+            self.assertEqual(g.evade_target(im),300)
+            self.assertEqual(g.hold_evaded_np(im,cards),cards)
+            g.note_evade(im,1)
+            for cut in [(63,75,319,332),(1,18,310,328),(51,60,544,552)]:
+                a=im.copy()
+                y,b,x,r=cut
+                a[y:b,x:r]=0
+                self.assertEqual(g.hold_evaded_np(a,cards),cards)
+            for key,value in (('borrowed_name','莉莉丝'),('fixed_party',True),
+                              ('quest_key','other'),('preferences',{'mode':'farm'})):
+                with patch.object(p,key,value):
+                    self.assertEqual(g.hold_evaded_np(im,cards),cards)
+            with patch.object(g.time,'monotonic',return_value=10):
+                self.assertEqual(g.hold_evaded_np(im,cards),cards)
+            a=im.copy()
+            a[43:50,96:149]=(40,30,244)
+            self.assertEqual(g.hold_evaded_np(a,cards),cards)
+            a=im.copy()
+            a[1:18,10:28]=(236,126,24)
+            self.assertEqual(g.hold_evaded_np(a,cards),cards)
+            self.assertEqual(g.hold_evaded_np(im,cards),cards[:1])
+            g.note_evade(im,3)
+            self.assertEqual(g.hold_evaded_np(im,cards),cards)
+            self.assertIsNone(g.evade_candidate(im,g.borrowed_skills.LILITH))
+
     def test_only_three_shuffles_and_verified_waver_skills(self):
         import auto_grind as g
         for key,(cls,hp) in p.SHUFFLE_DUELS.items():
