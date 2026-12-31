@@ -79,6 +79,52 @@ class SupportLevelsTest(unittest.TestCase):
                     self.assertEqual([tile.shape for tile in tiles],[shape]*3)
                     self.assertEqual(tuple(int(tile[shape[0]//2,shape[1]//2,0]) for tile in tiles),shades)
 
+    def test_skill_heading_typo_needs_two_local_reads_on_the_same_row(self):
+        rows=[FIRST[0],('特有技能',523,193)]
+        im=panel()
+        for first,second,confidence,expected in (
+                ('持有技能','持有技能',.98,(10,8,6)),
+                ('特有技能','持有技能',.98,ZERO),('持有技能','持有技能',.90,ZERO),
+                ('持有技能','宝具等级',.99,ZERO)):
+            titles=([(first,.99),(second,confidence)],.1)
+            rec=Mock(side_effect=[titles,text_result(10,8,6),text_result(10,8,6)])
+            self.assertEqual(read_levels(im,rows,136,rec),expected)
+            self.assertEqual([t.shape for t in rec.call_args_list[0].args[0]],[(72,220,3)]*2)
+        rec=Mock(return_value=text_result('持有技能','持有技能'))
+        self.assertEqual(read_levels(im,rows+FIRST[1:],136,rec),ZERO)
+        self.assertEqual(read_levels(im,rows[1:]+SECOND,136,rec),ZERO)
+        rec.assert_not_called()
+
+    def test_weak_but_matching_digit_requires_a_second_confident_read(self):
+        im=panel()
+        strong=text_result(10,8,6)
+        for reading,score,third,expected,calls in (
+                ('8',.906,('8',.99),8,3),('8',.91,('7',.99),0,3),
+                ('8',.90,('8',.93),0,3),('8',.56,('8',.99),0,2),
+                ('7',.91,('8',.99),0,2),('7',.98,('8',.99),0,2)):
+            weak=([('10',.99),(reading,score),('6',.99)],.1)
+            verify=([('2',.98),third,('9',.99)],.1)
+            for pair in ((weak,strong),(strong,weak)):
+                rec=Mock(side_effect=[*pair,verify])
+                self.assertEqual(read_levels(im,FIRST,136,rec),(10,expected,6))
+                self.assertEqual(rec.call_count,calls)
+        rec=Mock(side_effect=[strong,([('10',.99),('8',.91),('6',.99)],.1),ValueError()])
+        self.assertEqual(read_levels(im,FIRST,136,rec),(10,0,6))
+
+    def test_narrow_crops_require_two_independent_strong_single_digits(self):
+        first=([('6',.97),('10',.99),('6',.85)],.1)
+        second=([('6',.89),('10',.99),('6',.65)],.1)
+        for last,result in ((text_result('6','9','6'),(6,10,6)),
+                            (text_result('9','9','6'),(0,10,6)),
+                            (([('6',.95),('9',.99),('6',.89)],.1),(6,10,0))):
+            rec=Mock(side_effect=[first,second,text_result(6,9,6),last])
+            self.assertEqual(read_levels(panel(),FIRST,136,rec),result)
+            self.assertEqual(rec.call_count,4)
+        weak=([('10',.81),('6',.99),('6',.86)],.1)
+        rec=Mock(side_effect=[weak,text_result(10,6,9),text_result(10,6,9),text_result(10,6,9)])
+        self.assertEqual(read_levels(panel(),FIRST,136,rec),(0,6,0))
+        self.assertEqual(rec.call_count,2)
+
     def test_unrecognized_digits_do_not_assume_max(self):
         im=panel()
         rec=Mock(side_effect=[text_result('１０','8','3'),text_result('10','9','3')])
