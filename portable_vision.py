@@ -13,6 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from tactics import WAIT_ENEMY_NP, XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
+from tactics import card_color as _color
 from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand, rescue_single, hold_burst, drain_pair
 
 NP_X = (246, 385, 523)
@@ -41,16 +42,6 @@ def normalize(im):
 def _rows(rows):
     return [(re.sub(r'\s', '', unicodedata.normalize('NFKC', s)), x, y)
             for s, x, y in rows if 0 <= x < 768 and 0 <= y < 432]
-
-
-def _color(a, x):
-    # The colored cross/circle on each card survives differences in portraits.
-    h, s, v = cv.split(cv.cvtColor(a[314:370, x-47:x+48], cv.COLOR_BGR2HSV))
-    visible = (s > 160) & (v > 117)
-    masks = [(h < 8) | (h > 170), (h >= 92) & (h <= 125), (h >= 34) & (h <= 83)]
-    scores = [int((visible & m).sum()) for m in masks]
-    best = max(scores)
-    return 'RBG'[scores.index(best)] if best > 620 else ''
 
 
 def _attack_button(a):
@@ -208,7 +199,7 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
     roles = card_roles(a,owners,role,rows)
     values = weighted(values,roles)
     blocked,played=locked_cards(a,rows),played_cards(a,rows)
-    hand = select(values, owners, crits, colors, roles=roles)
+    hand = select(values, owners, crits, colors, roles=roles, bonuses=not (blocked or played))
     chain = (not blocked and not played and roles[hand[0]]!='helper' and len({owners[x] for x in hand}) == 1
              and all(crits[x] == 100 for x in hand))
     threat=enemy_gauges(a)[0]

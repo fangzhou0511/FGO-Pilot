@@ -330,7 +330,7 @@ def restricted_hand(nps,values,owners,crits,colors,roles,blocked,played):
  free=[x for x in XS if x not in played and x not in blocked]
  left=need-len(nps)
  if left==3 and len(free)>=3:
-  return nps,select(values,owners,crits,colors,free,roles=roles)
+  return nps,select(values,owners,crits,colors,free,roles=roles,bonuses=False)
  best=sorted(sorted(free,key=values.get,reverse=True)[:left],key=values.get)
  spare=[x for x in XS if x in blocked and x not in played]
  return nps,(best+spare)[:left]
@@ -379,17 +379,64 @@ def weighted(values,roles):
  # Heuristic attack and buff estimates. Unknown servants keep neutral weights.
  return {x:v*{'attacker':1.18,'helper':.73}.get(roles.get(x),1) for x,v in values.items()}
 
-def select(values,owners,crits,colors,allowed=XS,*,roles=None):
+def card_color(a, x):
+    # The colored cross/circle on each card survives differences in portraits.
+    h, s, v = cv.split(cv.cvtColor(a[314:370, x-47:x+48], cv.COLOR_BGR2HSV))
+    visible = (s > 160) & (v > 117)
+    masks = [(h < 8) | (h > 170), (h >= 92) & (h <= 125), (h >= 34) & (h <= 83)]
+    scores = [int((visible & m).sum()) for m in masks]
+    best = max(scores)
+    return 'RBG'[scores.index(best)] if best > 620 else ''
+
+def first_card_power(seq,values,crits,colors):
+ # Values already include class affinity, role and the displayed crit rate.
+ # Apply first-card damage outside the position factor, then replace the
+ # original crit multiplier instead of adding it a second time.
+ mighty=len({colors[x] for x in seq})==3
+ buster=mighty or colors[seq[0]]=='R'
+ quick=mighty or colors[seq[0]]=='G'
+ base={'R':1.5,'B':1.,'G':.8}
+ total=0.
+ for i,x in enumerate(seq):
+  scale=1+.2*i+(.5/base[colors[x]] if buster else 0.)
+  if quick:scale*=(100+min(100,crits[x]+20))/(100+crits[x])
+  total+=values[x]*scale
+ return total
+
+def select(values,owners,crits,colors,allowed=XS,*,roles=None,bonuses=True):
  roles=roles or {}
+ bonuses=bonuses and all(colors[x] in ('R','B','G') for x in allowed)
  def score(seq):
   chain=len({owners[x] for x in seq})==1
   helper=roles.get(seq[0])=='helper'
   full=chain and not helper and all(crits[x]==100 for x in seq)
-  buster=colors[seq[0]]=='R'
-  power=sum(values[x]*(1+i*.2)+(.45 if buster else 0)*(1+crits[x]/100) for i,x in enumerate(seq))
+  if bonuses:
+   power=first_card_power(seq,values,crits,colors)
+  else:
+   buster=colors[seq[0]]=='R'
+   power=sum(values[x]*(1+i*.2)+(.45 if buster else 0)*(1+crits[x]/100) for i,x in enumerate(seq))
   extra=(.38 if helper else 1.9) if chain else 0
-  return (full,power+extra+(1.15 if all(colors[x]=='R' for x in seq) else 0))
- return max(permutations(allowed,3),key=score)
+  palette={colors[x] for x in seq}
+  if bonuses:
+   if chain and not helper:
+    # Color Brave: 3.5 instead of 2. A leading Buster or Mighty
+    # chain also applies the Buster first-card bonus to Extra Attack.
+    if len(palette)==1:extra*=3.5/2
+    if colors[seq[0]]=='R' or len(palette)==3:extra*=1.5
+   elif (palette=={'B'} and len({owners[x] for x in seq})==3
+         and any(roles.get(x)!='helper' and crits[x]>=80 for x in seq)):
+    # A tie-breaker for 20 NP on three allies with a strong damage card.
+    # This is a strategy weight, not a damage multiplier.
+    power+=1.15
+  return (full,power+extra+(1.15 if palette=={'R'} else 0))
+ best=max(permutations(allowed,3),key=score)
+ # In a Mighty chain all three lead effects apply in any order. For the
+ # same cards at essentially equal damage, give the last slot to the DPS.
+ if (bonuses and roles.get(best[-1])=='helper' and len({colors[x] for x in best})==3
+     and any(roles.get(x)=='attacker' for x in best)):
+  last=max((s for s in permutations(best) if roles.get(s[-1])=='attacker'),key=score)
+  if score(last)[1]>=.99*score(best)[1]:return last
+ return best
 def charge_chain(a,original,values,owners,crits,colors):
  # Use an Arts chain to top up three different allies before a burst turn.
  # This is only called when no NP was selected.
@@ -557,7 +604,10 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
      and not hand_meter(im,1) and not hand_meter(im,2)):
   chain=helper_arts(tuple(p[1] for p in result),owners,roles,colors,crits,values)
   if chain:return result,chain
- best=select(values,owners,crits,colors,roles=roles)
+ # The template path calls every non-red, non-blue card green. Require
+ # independent color evidence for a new Quick or Mighty bonus.
+ bonuses=not result and all(card_color(im,x)==colors[x] for x in XS)
+ best=select(values,owners,crits,colors,roles=roles,bonuses=bonuses)
  if (ibuki_team and role=='ibuki_castoria' and not result and not cleanup and not finish_hp
      and not any(enemy_gauges(im)) and sum(1 for _ in _enemy_bars(im))>=2
      and not any(hand_meter(im,i) for i in range(3))):

@@ -36,7 +36,12 @@ class DamagePolicy(unittest.TestCase):
         self.assertEqual(roles[691],'attacker')
         roles.update({x:'helper' for x in XS if owners[x]==1})
         best=select(weighted(values,roles),owners,crits,colors,roles=roles)
-        self.assertEqual(best,(384,537,691))
+        # Without confirmed colors keep the prior lead, including the damage card.
+        self.assertEqual(select(weighted(values,roles),owners,crits,colors,roles=roles,
+                                bonuses=False),(384,537,691))
+        # With all three colors visible, Mighty grants the same Buster
+        # effect plus a crit bonus. Keep the borrowed attacker last.
+        self.assertEqual(best,(77,384,691))
         # No absolute priority if the attacker is resisted.
         values[691]=.5
         self.assertNotIn(691,select(weighted(values,roles),owners,crits,colors,roles=roles))

@@ -779,6 +779,45 @@ class Synergy(unittest.TestCase):
                 self.assertFalse(plan((),()))
                 self.assertFalse(plan())
 
+    def test_quick_and_mighty_apply_crit_once_and_cap_at_100(self):
+        power=tactics.first_card_power
+        colors={1:'R',2:'G',3:'B'}
+        crits={1:100,2:90,3:0}
+        values={1:3.,2:.8*1.9,3:1.}
+        self.assertAlmostEqual(power((1,2,3),values,crits,colors),4+2.92+2.28)
+        self.assertAlmostEqual(power((2,1,3),values,crits,colors),2.6+4.6+2.28)
+        colors[1]='B'
+        values[1]=2.
+        self.assertAlmostEqual(power((2,1,3),values,crits,colors),1.6+2.4+1.68)
+        self.assertAlmostEqual(power((1,2,3),values,crits,colors),2+.96*1.9+1.4)
+
+    def test_three_red_vs_guaranteed_damage_critical(self):
+        xs=tactics.XS
+        faces=dict(zip(xs,[0,1,2,1,0]))
+        roles=dict(zip(xs,['helper','attacker','','attacker','helper']))
+        values=dict(zip(xs,[1.8031,4.7082,3.04,3.363,2.4966]))
+        crits=dict(zip(xs,[30,40,100,0,20]))
+        colors=dict(zip(xs,'BRGRR'))
+        def pick(enabled):
+            return tactics.select(values,faces,crits,colors,roles=roles,bonuses=enabled)
+        self.assertEqual(pick(False),(691,537,231))
+        self.assertEqual(pick(True),(537,384,231))
+        # Invalid card evidence must not enable an inferred Quick bonus.
+        colors[384]='unknown'
+        self.assertEqual(pick(True),pick(False))
+
+    def test_brave_and_guaranteed_damage_chains(self):
+        xs=tactics.XS
+        owners=dict(zip(xs,[1,1,1,1,2]))
+        colors=dict(zip(xs,'BRBGB'))
+        crits=dict.fromkeys(xs,0)
+        values=dict(zip(xs,[1.,1.5,1.,.8,1.9]))
+        hand=tactics.select(values,owners,crits,colors)
+        self.assertEqual({owners[x] for x in hand},{1})
+        self.assertEqual({colors[x] for x in hand},{'R','B','G'})
+        crits.update({77:100,231:100,384:100})
+        self.assertEqual(set(tactics.select(values,owners,crits,colors)),{77,231,384})
+
     def test_team_arts_requires_multiple_live_enemies(self):
         import numpy as np
         image=np.zeros((432,768,3),np.uint8)
