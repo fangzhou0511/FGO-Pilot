@@ -1264,6 +1264,9 @@ def buffs(im):
    return [('展开御主技能',716,185)]
  return []
 
+def attack_lit(im):
+ return im[342:380,645:715].mean()>100
+
 def attack_visible(im):
  region=im[330:390,630:730]
  if match(region,atk)>.84:return True
@@ -1280,7 +1283,7 @@ def battle(im,attack_hint=None):
  pts=arrows(im)
  if len(pts)==3 and all(160<y<230 for x,y in pts):
   return [('教程指令卡',x,300) for x,y in pts]
- if attack_visible(im) and im[342:380,645:715].mean()>100:
+ if attack_visible(im) and attack_lit(im):
   return [('攻击',680,360)]
  if len(pts)==1:
   x,y=pts[0]
@@ -1443,7 +1446,9 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  if card_notice(im) and match(im[:80,620:],speed)>.76:return [],True
  modal=(match(im[85:129,315:455],skill_confirm)>.88 or
         match(im[92:140,310:460],target_title)>.87)
- if waiting and not modal and (age<2 or np_obscured(im)):return [],False
+ # An animation can retain the Attack outline while both portraits and
+ # the support badge are hidden. Do not start an icon-only fallback then.
+ if waiting and not modal and (age<2 or not attack_lit(im) or np_obscured(im)):return [],False
  try:acts=buffs(im)
  except TacticHandoff:
   if waiting:return [],False

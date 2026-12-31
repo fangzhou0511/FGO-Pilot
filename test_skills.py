@@ -179,10 +179,33 @@ class Skills(unittest.TestCase):
         with patch.object(g,'match',side_effect=lambda im,ref:.95 if im.shape[0]!=84 else .1):
             self.assertTrue(g.hand_pending(a,1.55,set()))
 
+    def test_dim_skill_animation_cannot_open_master_menu(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        button=im[342:380,645:715]
+        request=[('展开御主技能',716,185)]
+        with patch.object(g,'match',return_value=0.) as match, \
+             patch.object(g,'buffs',return_value=request) as buffs:
+            for brightness in (87,100):
+                button[:]=brightness
+                self.assertEqual(g.local_actions(im,True,3.8,last_action='确认技能'),([],False))
+                buffs.assert_not_called()
+            for brightness in (114,141):
+                button[:]=brightness
+                self.assertEqual(g.local_actions(im,True,3.8,last_action='确认技能'),(request,False))
+            # An actual target picker is expected to darken the command area.
+            button[:]=87
+            match.side_effect=lambda region,ref:float(region.shape[:2]==(48,150))
+            choose=[('技能指定第3位',573,232)]
+            buffs.return_value=choose
+            self.assertEqual(g.local_actions(im,True,1.2,last_action='确认技能'),(choose,True))
+
     def test_short_wait_after_battery(self):
         import auto_grind as g
         from unittest.mock import patch
         im=np.zeros((432,768,3),np.uint8)
+        im[342:380,645:715]=141
         attack=[('攻击',680,360)]
         with patch.multiple(g.party_ai,own=True,borrowed_role='ibuki_castoria'), \
                 patch.multiple(g,ibuki_front=True,charged={2},buffs=lambda _:[],
@@ -200,6 +223,7 @@ class Skills(unittest.TestCase):
         import auto_grind as g
         from unittest.mock import patch
         im=np.zeros((432,768,3),np.uint8)
+        im[342:380,645:715]=141
         attack=[('攻击',680,360)]
         with patch.multiple(g.party_ai,own=False,borrowed_role='single'), \
                 patch.multiple(g,charged={0},buffs=lambda _:[],battle=lambda *a:attack,

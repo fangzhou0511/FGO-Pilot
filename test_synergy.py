@@ -991,6 +991,7 @@ class Synergy(unittest.TestCase):
         import auto_grind as g
         import numpy as np
         frame=np.zeros((432,768,3),np.uint8)
+        frame[342:380,645:715]=141
         frame[392:395,370:378]=238
         self.assertFalse(g.np_obscured(frame))
         frame[393:405,370:395:3]=232
@@ -1002,7 +1003,7 @@ class Synergy(unittest.TestCase):
             self.assertEqual(g.local_actions(frame,False,6),(request,False))
             match.return_value=1.
             self.assertEqual(g.local_actions(frame,True,3),(request,True))
-            frame[:]=0
+            frame[393:405,370:395]=0
             match.return_value=0.
             self.assertEqual(g.local_actions(frame,True,3),(request,False))
 
