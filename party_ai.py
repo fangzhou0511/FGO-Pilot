@@ -36,9 +36,26 @@ fixed_party=False
 QUESTS = SPOTS['quests']
 TABS = dict(saber=95, archer=136, lancer=177, rider=217, caster=257, assassin=298,
             berserker=338, avenger=380, alterEgo=380)
+WITH_RECOMMENDED = dict(saber=126, archer=163, lancer=199, rider=236, caster=272,
+                        assassin=309, berserker=345, avenger=382, alterEgo=382)
+
+
+def recommended_tab(im):
+    """Compare the edges of eight diamonds. A 推荐 tab moves ALL from 55 to 91."""
+    if im is None or im.shape[:2] != (432,768):
+        return False
+    bar=cv.cvtColor(im[54:101,:420],cv.COLOR_BGR2GRAY)
+    def strength(centers):
+        dy=np.arange(-11,12)[:,None,None,None]
+        x=np.array(centers)[None,:,None,None]+(16-abs(dy))*np.array([-1,1])[None,None,:,None]
+        return bar[23+dy,x+np.arange(-1,2)].max(axis=-1).mean()
+    compact=strength([91,126,163,199,236,272,309,345])
+    return compact>130 and compact>strength([95,136,177,217,257,298,338,380])+15
 
 
 def tab_x(im, cls):
+    if recommended_tab(im):
+        return WITH_RECOMMENDED.get(cls,91)
     if im is None or cls not in TABS or cls in ('berserker','avenger','alterEgo') or not (ROOT/'samples/support.png').is_file():
         return TABS.get(cls,55)
     x=TABS[cls]
@@ -365,22 +382,23 @@ def choose(rows, im):
             return [(label,tab_x(im,cls),77)]
         if tries==5:
             if priority[0]!='berserker':
-                return [('筛选狂阶',338,77)]
-            return [('筛选克制职阶',55,77)]
+                return [('筛选狂阶',tab_x(im,'berserker'),77)]
+            return [('筛选克制职阶',tab_x(im,None),77)]
         if tries==9:
             if desired=='single' and can_switch and priority[0]!='caster':
                 return [('查找术呆',tab_x(im,'caster'),77)]
             if priority[0]=='berserker':
-                return [('筛选狂阶',338,77)]
-            return [('筛选克制职阶',55,77)]
+                return [('筛选狂阶',tab_x(im,'berserker'),77)]
+            return [('筛选克制职阶',tab_x(im,None),77)]
     if tries == 1:
-        return [('筛选狂阶', 338, 77)]
+        return [('筛选狂阶', tab_x(im,'berserker'), 77)]
     if tries in (2, 3, 4, 6, 7, 8, 10, 11, 12):
         return [('翻页找输出', 350, 351)]
     if tries == 5 and desired == 'single' and can_switch:
         return [('查找术呆', tab_x(im,'caster'), 77)]
     if tries in (5, 9):
-        return [('筛选克制职阶', tab_x(im,COUNTER.get(target)) if tries == 5 or (desired == 'single' and can_switch) else 55, 77)]
+        cls=COUNTER.get(target) if tries==5 or (desired=='single' and can_switch) else None
+        return [('筛选克制职阶', tab_x(im,cls), 77)]
     if tries == last_tab+4 and selected=='auto':
         guests = [(x, y) for s, x, y in rows if '客将从者' in s and 140 < x < 450 and 112 < y < 369]
         if guests:

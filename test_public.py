@@ -187,6 +187,25 @@ class PublicTests(unittest.TestCase):
                 self.assertEqual(p.choose(rows,None),[('高等级助战',335,280)])
                 self.assertEqual((p.own,p.borrowed_name,p.borrowed_role),(False,'乙',mode))
 
+    def test_support_diamond_layout(self):
+        p=g.party_ai
+        for compact,centers in ((True,[91,126,163,199,236,272,309,345,382]),
+                                (False,[55,95,136,177,217,257,298,338,380])):
+            im=np.zeros((432,768,3),np.uint8)
+            for x in centers:
+                for dy in range(-16,17):
+                    edge=16-abs(dy)
+                    im[77+dy,[x-edge,x+edge]]=190
+            self.assertEqual(p.recommended_tab(im),compact)
+            classes=[None,'saber','archer','lancer','rider','caster','assassin','berserker','alterEgo']
+            with patch.object(p.Path,'is_file',return_value=False):
+                self.assertEqual([p.tab_x(im,c) for c in classes],centers)
+            with patch.multiple(p,quest_key='1000626-2',mode='single',tries=0,preferences={}):
+                self.assertEqual(p.choose([],im)[0][1],centers[4])
+            with patch.multiple(p,tries=0,preferences={'support':'aoe'}):
+                self.assertEqual(p.choose([],im)[0][1],centers[7])
+        self.assertFalse(p.recommended_tab(np.full_like(im,220)))
+
     def test_amon_and_ozymandias_routes(self):
         p=g.party_ai
         for key,mode,tabs in [('1000626-2','single',[217,298,257,338]),
