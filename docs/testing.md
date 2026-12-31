@@ -8,6 +8,21 @@
 | 2 · 关底与配合 | [助战选择](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Selection)、[指令卡优先级](https://github.com/Fate-Grand-Automata/FGA/wiki/Card-Priority)、[炎之村攻略](https://appmedia.jp/fategrandorder/1307106)。角色签名和同名不同职阶曾干扰识别，单体关还可能借来辅助。 | 限定助战行位置，联合核对姓名和宝具。按关底判断单体与群体，对反转崔斯坦优先筛选单体剑阶。卡牌评分加入暴击与同人连携。实机记录见下文，特殊机制仅覆盖已核实关卡。 |
 | 3 · 通用运行和资源保护 | [本地图像建档](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Image-Maker)、[ADB](https://developer.android.com/tools/adb)、[Atlas Academy](https://api.atlasacademy.io/docs)。初版离开开发机的截图目录无法运行。重启后技能选人框可能残留，刚选完的同一帧也会被再次点击。 | 通用视觉、标定与本机模板分开。技能目标发送后增加冷却。引入仓库名单、空队校验和经验卡双重核对。以 Git 暂存清单导出独立目录运行测试，拒绝读取原工作区的模板。 |
 
+<a id="020-camelot"></a>
+
+## 0.1.20 · 卡美洛末段的助战和出牌
+
+参考 [莫德雷德战机制](https://appmedia.jp/fategrandorder/948934)、[第 17 节关卡表](https://gamewith.jp/fgo/article/show/138769)和[崔斯坦的回避](https://dengekionline.com/elem/000/001/435/1435880/)。按 [MAA 的任务流程协议](https://docs.maa.plus/zh-cn/protocol/task-schema.html)限定弹窗识别范围。运行时不依赖这些网站。
+
+| 情形 | 检查方法与结果 |
+| --- | --- |
+| 幕间开放 | 复现居中「关闭」等待 60 秒的问题。用实际文字与坐标测试首帧决策，另测旧的左侧布局、缺少按钮、前往、支付和双按钮。 |
+| 暴击主攻 | 超人俄里翁的宝具用来强化自身。实机先手动验证孔明宝具、超人宝具、高暴击红卡的顺序，再用同一手牌离线验证脚本。姓名或宝具不完整、手动选人、其他关卡均不触发。 |
+| 单体输出差少量 NP | 用 96% NP 的助战手牌复现错失蓝卡。当前排未受威胁、牌面归属明确且不会拆散高暴击连携时，以助战蓝卡收尾。 |
+| 回避 | 一张本机正例与五张无回避手牌回放。识别到回避时先普攻，孔明的宝具不计作破回避的攻击。另测助战[狄俄斯库里](https://fgo.wiki/w/狄俄斯库里)单独开宝具且确认助战卡位的情况。未验证其他画面缩放和图标排列。 |
+
+公开测试使用合成画面及模拟识别结果。角色技能、助战徽标和回避图标使用本机标定，仓库不含实机截图或私人模板。通用模式保留独立的宝具与暴击连携判断。
+
 ## 0.1.19 · 点击后核对下一页
 
 参考 [MAA 任务流程协议](https://docs.maa.plus/zh-cn/protocol/task-schema.html)的识别范围、候选后继和次数限制，以及 [MaaFramework 的执行流程](https://github.com/MaaXYZ/MaaFramework/blob/main/source/MaaFramework/Task/PipelineTask.cpp#L167-L226)。本项目用 Python 实现针对 FGO 的检查，无需安装 MAA。

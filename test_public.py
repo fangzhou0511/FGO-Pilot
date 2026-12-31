@@ -19,6 +19,17 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_interlude_notice_center_and_old_layout(self):
+        im=np.ones((432,768,3),np.uint8)
+        notice=[('幕间物语',384,101),('已开放！',379,297)]
+        full=notice+[('关闭',384,338)]
+        self.assertEqual(g.decide(full,im,0),[('关闭幕间开放提示',384,338)])
+        self.assertEqual(g.decide(notice+[('关闭',251,338)],im,0),[('关闭资料提示',251,338)])
+        for scene in (notice,full[1:],full+[('前往',551,338)],
+                      full+[('购买',221,338)],notice+[('关闭',654,338)],
+                      full+[('关闭',251,338)],full+[('消耗圣晶石',326,273)]):
+            self.assertEqual(g.decide(scene,im,0),[])
+
     def test_recheck_previous_ios_after_invalid_support(self):
         from recovery import ResumeIOS
         error=[('该支援角色不存在。',378,205),('退出',384,339),('加载中.',582,415)]
@@ -414,6 +425,38 @@ class PublicTests(unittest.TestCase):
                 p.preferences={}
                 p.quest_key='1000630-2' if key=='1000630-1' else '1000630-1'
                 self.assertNotEqual(p.choose(rows[2:],None)[0][0],'高等级助战')
+
+    def test_camelot_super_orion_is_a_critical_attacker_only_in_auto_duels(self):
+        p=g.party_ai
+        units=[('超人俄里翁','月女神的纯洁之爱','archer','support'),
+               ('俄里翁','月女神的爱箭恋矢','archer','single'),
+               ('尤瑞艾莉','女神的视线','archer','single'),
+               ('金时','黄金冲击','berserker','single'),
+               ('织田信胜','魔王回天','archer','support')]
+        def row(name,np_name,y=130,level=90):
+            return [(f'{level}/{level}',80,y),('从者'+name,238,y+47),
+                    ('宝具'+np_name+'等级1',252,y+71)]
+        def pick(rows,key='1000630-1',tries=0,**prefs):
+            with patch.multiple(p,quest_key=key,enemy='saber',mode='single',units=units,
+                                preferences=prefs,tries=tries,own=False,borrowed_name='',
+                                borrowed_role='',fixed_party=True):
+                action=p.choose(rows,None)
+                return action[0][0],p.borrowed_name,p.borrowed_role,p.own
+        orion=row('超人俄里翁','月女神的纯洁之爱')
+        expected=('高等级助战','超人俄里翁','crit',False)
+        for key in ('1000630-1','1000631-2'):
+            self.assertEqual(pick(orion,key),expected)
+            self.assertEqual(pick(orion+row('金时','黄金冲击',250,100),key,5),expected)
+            normal=row('俄里翁','月女神的爱箭恋矢',250)
+            self.assertEqual(pick(orion+normal,key),('高等级助战','俄里翁','single',False))
+        self.assertEqual(pick(orion+row('尤瑞艾莉','女神的视线',250,70),'1000631-2')[1],'尤瑞艾莉')
+        for rows in (row('','月女神的纯洁之爱'),orion[:2],row('超人俄里翁','月女神的爱箭恋矢'),
+                     row('织田信胜','魔王回天'),row('超人俄里翁','月女神的纯洁之爱',level=70)):
+            self.assertNotEqual(pick(rows)[0],'高等级助战')
+        self.assertNotEqual(pick(orion,'1000629-2')[0],'高等级助战')
+        for prefs in ({'support':'single'},{'support':'aoe'},{'support':'castoria'},
+                      {'mode':'farm'},{'enemy':'saber','target':'single'}):
+            self.assertNotEqual(pick(orion,**prefs)[0],'高等级助战')
 
     def test_support_diamond_layout(self):
         p=g.party_ai

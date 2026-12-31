@@ -319,7 +319,13 @@ def choose(rows, im):
             continue
         detail = _detail(rows, y)
         kind, cls = _identify(detail)
-        name = norm(detail.rsplit('从者',1)[-1]).partition('宝具')[0]
+        name, _, np_name = norm(detail.rsplit('从者',1)[-1]).partition('宝具')
+        # Super Orion's NP buffs his critical attacks. Require both OCR fields
+        # so a cropped row cannot turn a different support into our damage dealer.
+        if (automatic and desired=='single' and key in ('1000630-1','1000631-2')
+                and (kind,cls)==('support','archer') and name=='超人俄里翁'
+                and np_name.startswith('月女神的纯洁之爱')):
+            kind='crit'
         bonus = duel_bonus(key,cls,kind,name)
         if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
             continue
@@ -335,13 +341,16 @@ def choose(rows, im):
             continue
         if selected!='auto' and kind!=desired:
             continue
-        if kind not in ('single', 'aoe'):
+        if kind not in ('single', 'aoe', 'crit'):
             continue
-        power = re.search(r'等级([1-5])(?!\d)', detail)
+        power = re.search(r'等级([1-5])(?!\d)', detail) if kind!='crit' else None
         score = lv + 5*(int(power[1])-1 if power else 0) + _affinity(cls) + bonus
         score += 26*('摩根' in detail) + 18*bool(re.search('金时|阿周那|伊吹童子|弗拉德|赫拉克勒斯', detail))
         if kind == desired:
             score += 200
+        elif kind=='crit':
+            # Rank below comparable damaging Archers, above neutral alternatives.
+            score += 190
         elif (key in REVERSED and tries>=1
               and cls=='saber' and kind=='aoe' and lv>=100 and power and int(power[1])>=3
               and '誓约胜利之剑' in detail):
@@ -360,7 +369,7 @@ def choose(rows, im):
         options.append((score, y, kind, detail))
     if alternate and not any(row[2]==desired for row in options):
         options=alternate
-    if options and (max(options)[2] in (desired, 'castoria') or tries >= 9 or options is alternate):
+    if options and (max(options)[2] in (desired, 'castoria', 'crit') or tries >= 9 or options is alternate):
         score, y, kind, name = max(options)
         own, borrowed_role = kind == 'castoria' and can_switch, kind
         borrowed_name = name.partition('宝具')[0].removeprefix('从者').strip()

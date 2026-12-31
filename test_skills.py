@@ -32,6 +32,73 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_single_attacker_near_np_and_guaranteed_chain(self):
+        import tactics as t
+        values=dict(zip(t.XS,(2.7,1.1,1.4,1.1,1.2)))
+        colors=dict(zip(t.XS,'RGBBG'))
+        crits=dict(zip(t.XS,(80,20,40,10,50)))
+        owners=dict(zip(t.XS,(0,1,0,1,0)))
+        best=(77,691,384)
+        def plan(borrowed):
+            return t.finish_charge(best,values,owners,crits,colors,borrowed)
+        self.assertEqual(plan([231,537]),(384,77,537))
+        for ambiguous in ([],[231],[231,384],[384]):
+            self.assertEqual(plan(ambiguous),best)
+        crits.update(dict.fromkeys(best,100))
+        self.assertEqual(plan([231,537]),best)
+
+    def test_orion_needs_a_hit_after_buffing(self):
+        from tactics import orion_chain
+        nps=[('石兵八阵',385,113),('兽冠',246,113),('月女神的纯洁之爱',523,113)]
+        colors={384:'B',691:'R'}
+        crits={384:80,691:90}
+        values={384:1.8,691:2.85}
+        def plan(cards,threat=True,choices=nps):
+            return orion_chain(choices,cards,colors,crits,values,threat)
+        self.assertEqual(plan([384,691]),([nps[0],nps[2]],[691]))
+        self.assertEqual(plan([384,691],False),([nps[2]],[384,691]))
+        self.assertEqual(plan([384,691],choices=nps[1:]),([nps[2]],[384,691]))
+        self.assertFalse(plan([384]))
+        self.assertFalse(plan([384,691],choices=nps[:2]))
+        crits[691]=20
+        self.assertFalse(plan([384,691]))
+
+    def test_orion_charge_and_waver_targets(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        im[408,286:355,2]=200
+        im[408,478:560,2]=200
+        times=dict.fromkeys((341,45,288,150,97,426,478,532),g.time.monotonic())
+        with patch.multiple(g,master_plan=None,pending=None,skill_times=times,
+                            identify_third=lambda _: '超人俄里翁',tactical_wave=lambda _:3,
+                            match=lambda *_:1.),patch.multiple(
+                                g.party_ai,borrowed_role='crit',quest_key='1000630-1',
+                                own=False),patch.object(g.tactics,'pic',return_value=im):
+            self.assertEqual(g.combo(im,[1]*3,[0,2],True),[('技能孔明暴击强化',235,349)])
+            self.assertEqual(g.pending[0],2)
+            self.assertEqual(g.combo(im,[1]*3,[0,2],True),[('展开御主技能',716,185)])
+            self.assertEqual(g.master_plan[:2],(596,1))
+            self.assertFalse(g.combo(im,[1]*3,[0,1,2],True))
+
+    def test_tristan_confirmed_evade_only(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        from pathlib import Path
+        im=np.zeros((432,768,3),np.uint8)
+        nps=[('石兵八阵',385,113),('兽冠',246,113),('单体宝具',523,113)]
+        hand=[('普通指令卡',x,300) for x in (77,384,691)]
+        key='1000630-2'
+        with patch.object(Path,'is_file',return_value=True),patch.object(
+                g.tactics,'pic',return_value=im),patch.object(g,'match',return_value=.95) as match:
+            self.assertIsNone(g.break_evade(im,'1000630-1',nps,hand))
+            self.assertIsNone(g.break_evade(im,key,nps[:1],hand))
+            self.assertEqual(g.break_evade(im,key,nps,hand),[hand[0],nps[0],nps[2]])
+            self.assertEqual(g.break_evade(im,key,nps[2:],hand),[hand[0],nps[2],hand[1]])
+            self.assertIsNone(g.break_evade(im,key,nps[2:],hand,'狄俄斯库里'))
+            match.return_value=.70
+            self.assertIsNone(g.break_evade(im,key,nps,hand))
+
     def test_ozymandias_order(self):
         im, rows = board()
         rows[-1] = ('骑兵等级90奥斯曼狄斯', 490, 423)

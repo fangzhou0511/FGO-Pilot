@@ -66,7 +66,8 @@ crit_examples={
  'frame189':'2-X57','frame240':'4--X6','frame246':'43X7-','frame252':'11655',
  'frame261':'113-2','frame269':'2--42','frame270':'5-1-3','frame302':'2-428',
  'frame422':'2-321','redcrit':'6-1X-','arjuna_np':'-3-34','arts_crit':'XXXXX',
- 'vlad_np':'--99-','herc_chain':'-41-1','dual_np':'--81-','scathach':'----1'}
+ 'vlad_np':'--99-','herc_chain':'-41-1','dual_np':'--81-','scathach':'----1',
+ 'orion_critical':'3-8-9'}
 def crit_templates():
  for f,labels in crit_examples.items():
   if not (SAMPLES/(f+'.png')).is_file():continue
@@ -117,7 +118,32 @@ def np_cards(im,x,owners):
  lead=max(scores,key=scores.get)
  if scores[lead]<.82:return []
  return [p for p in XS if owners[p]==owners[lead] and scores[p]>.70]
-def optimize(im,result,xs,red,blue,advantage):
+def finish_charge(best,values,owners,crits,colors,borrowed):
+ # A nearly ready attacker is worth one low-crit card in place of a
+ # different ally's chain. Leave premium chains and existing Arts hits alone.
+ if not borrowed or len({owners[x] for x in borrowed})!=1:return best
+ arts=[x for x in borrowed if colors[x]=='B']
+ if not arts or set(arts).intersection(best) or min(crits[x] for x in best)>=80:return best
+ target=max(arts,key=values.get)
+ keep=sorted(best,key=values.get,reverse=True)[:2]
+ return max(permutations(keep),key=lambda pair:(
+     colors[pair[0]]=='B', colors[pair[0]]=='R',values[pair[1]]))+(target,)
+
+def orion_chain(nps,same,colors,crits,values,threat):
+ # The archer's own NP is a buff. Reserve at least one hit for his
+ # high-crit Buster, with Waver's drain first against a charged enemy.
+ red=[x for x in same if colors[x]=='R' and crits[x]>=60]
+ buff=next((p for p in nps if p[0]=='月女神的纯洁之爱'),None)
+ if not red or not buff:return None
+ last=max(red,key=values.get)
+ maze=next((p for p in nps if p[0]=='石兵八阵'),None)
+ if threat and maze:return [maze,buff],[last]
+ other=[x for x in same if x!=last]
+ if other:return [buff],[max(other,key=values.get),last]
+ if len(nps)==2:return nps,[last]
+ return None
+
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -130,11 +156,22 @@ def optimize(im,result,xs,red,blue,advantage):
   resist=sim(sign,pic('frame246')[211:240,261:290])>.75
   values[x]=dict(R=1.5,B=1,G=.8)[colors[x]]*(1+crits[x]/100)*(1.9 if weak else .5 if resist else 1)
  best=select(values,owners,crits,colors)
- if len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100:return [],best
- if len(result)==1 and result[0][0]=='月女神的纯洁之爱':
+ if (len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
+     and not (any(p[0]=='石兵八阵' for p in result) and enemy_gauges(im)[0])):return [],best
+ if any(p[0]=='月女神的纯洁之爱' for p in result):
   same=[x for x in XS if sim(im[228:323,x-48:x+46],pic('frame240')[262:292,51:100])>.8]
-  if len(same)>=2:return result[:1],sorted(sorted(same,key=values.get,reverse=True)[:2],key=values.get)
- if not result:return [],charge_chain(im,best,values,owners,crits,colors)
+  if orion_duel:
+   chain=orion_chain(result,same,colors,crits,values,enemy_gauges(im)[0])
+   if chain:return chain
+  if len(result)==1 and len(same)>=2:return result[:1],sorted(sorted(same,key=values.get,reverse=True)[:2],key=values.get)
+ if not result:
+  chosen=charge_chain(im,best,values,owners,crits,colors)
+  if (charge_single and chosen==best and not any(enemy_gauges(im))
+      and 74<=(im[408,478:560,2]>90).sum()<81):
+   badge=pic('frame240')[245:260,89:137]
+   borrowed=[x for x in XS if sim(im[237:266,x+4:x+70],badge)>.73]
+   chosen=finish_charge(best,values,owners,crits,colors,borrowed)
+  return [],chosen
  if len(result)==1:
   same=np_cards(im,result[0][1],owners)
   if len(same)>=2:

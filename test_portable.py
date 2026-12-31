@@ -92,6 +92,11 @@ def test_card_order():
     assert not pv.enemy_gauges(threat)[0]
     threat[23:30,47:140]=(14,12,203)
     assert pv.enemy_gauges(threat)[0]
+    # A guaranteed Brave Chain should not throw away the only NP drain.
+    critical=rows+[('石兵八阵',523,151)]
+    assert all(y==300 for _,_,y in pv.decide(rows,threat))
+    assert [x for _,x,y in pv.decide(critical,threat) if y==113]==[523,246]
+    assert all(y==300 for _,_,y in pv.decide(critical,im))
     maze=early+[('石兵八阵',246,151)]
     assert [x for _,x,y in pv.decide(maze,threat,role='single') if y==113]==[246,523]
     assert all(y==300 for _,_,y in pv.decide(maze,im,role='single'))

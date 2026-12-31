@@ -198,17 +198,20 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False):
     colors = {c.x: c.color for c in cards}
     hand = select(values, owners, crits, colors)
     chain = len({owners[x] for x in hand}) == 1 and all(crits[x] == 100 for x in hand)
-    slots = [] if chain else np_slots(rows, a, ready, templates)
+    threat=enemy_gauges(a)[0]
+    slots = [] if chain and not threat else np_slots(rows, a, ready, templates)
     if slots:
         supports = [i for i in slots if any('石兵八阵' in s and abs(x-NP_X[i])<53
                     and 124<y<187 for s,x,y in rows)]
+        if chain and not supports:
+            return [('普通指令卡', x, 300) for x in hand]
         wave = next((int(s[0]) for s,x,y in rows if re.fullmatch('[12]/[23]0?',s)
                      and s[0] < s[2] and 518 < x < 578 and y < 31), 0)
         if not wave and any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47
                             for s,x,y in rows):
             wave=1
         if wave:
-            slots=early_np(slots,wave,own,role,supports,enemy_gauges(a)[0],supports)
+            slots=early_np(slots,wave,own,role,supports,threat,supports)
         elif len(supports)==1:
             slots=sorted(slots,key=lambda i:i!=supports[0])
     if slots:

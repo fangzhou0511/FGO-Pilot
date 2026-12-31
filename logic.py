@@ -36,6 +36,12 @@ def decide(rows,im,age):
  if has('请选择对象|请选择目标|选择技能对象'):return []
  if has('没有相关任务|暂无相关任务|没有可执行的任务'):
   return hit(find('关闭',0,0,110,54),'关闭空任务面板')
+ if find('幕间物语',315,72,455,132) and find('已开放[！!]?',310,266,458,313):
+  if has('是否|支付|购买|使用道具|取消|前往|确认|确定|消耗|战斗开始|领取'):return []
+  if sum(s=='关闭' for s,x,y in rows)!=1:return []
+  close=find('关闭',346,316,422,361)
+  if close:return [('关闭幕间开放提示',*close[1:])]
+  if not find('关闭',175,250,345,385):return []
  if has('强化关卡') and has('已开放'):
   return hit(find('关闭',310,290,451,380),'关闭强化开放提示')
  if find('强化任务',565,0,768,50) and has('任务进行度|AP23'):

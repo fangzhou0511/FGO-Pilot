@@ -127,6 +127,25 @@ def tactical_wave(im):
   return 1
  return wave
 
+def break_evade(im,quest,nps,normal,borrowed=''):
+ # Tristan's harp absorbs one damaging hit. The caster's debuff NP
+ # does not remove it. Never infer its presence from turn number alone.
+ if (quest!='1000630-2' or not nps or not normal or
+     not Path('samples/waver_combo.png').is_file()):return None
+ icon=tactics.pic('waver_combo')[63:75,319:332]
+ if match(im[60:79,302:451],icon)<=.84:return None
+ damage=[p for p in nps if p[0] not in ('石兵八阵','月女神的纯洁之爱')]
+ if not damage:return None
+ if borrowed=='狄俄斯库里' and len(damage)==1 and damage[0][1]==523:
+  badge=tactics.pic('frame240')[65:79,535:585]
+  if match(im[56:86,522:599],badge)>.74:
+   return None
+ if len(nps)>2:
+  # Retain control plus the borrowed boss killer when three NPs are lit.
+  nps=sorted(nps,key=lambda p:(p[0]!='石兵八阵',p[1]!=523))[:2]
+ info('反转崔斯坦 回避已确认，先用普攻破回避')
+ return (normal[:1]+nps+normal[1:])[:3]
+
 def choose(im):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
  wave=tactical_wave(im)
@@ -153,9 +172,11 @@ def choose(im):
     result.append(('就绪宝具',x,113))
  if match(im[109:197,180:315],beast_np)>.70:
   result=[('兽冠',246,113)]+[p for p in result if p[1]!=246]
- if danger and wave in (1,2) and Path('samples/waver_combo.png').is_file():
+ if (danger or len(result)>1) and Path('samples/waver_combo.png').is_file():
+  # Identify Waver by the NP title, even after a replacement has entered.
   ref=tactics.pic('waver_combo')[146:174,350:420]
   for x in (246,385,523):
+   if not danger and not any(p[1]==x for p in result):continue
    if match(im[130:183,x-59:x+59],ref)>.88:
     result=[('石兵八阵',x,113)]+[p for p in result if p[1]!=x]
     break
@@ -174,16 +195,12 @@ def choose(im):
   reds=[x for x in xs if match(im[303:381,x-60:x+60],red)>.73]
   if len(reds)>=3 and any(match(im[194:252,x-55:x+55],crit100)>.83 for x in reds):
    xs=sorted(reds,key=lambda x:weight(x)+4*(match(im[194:252,x-55:x+55],crit60)>.93)+10*(match(im[194:252,x-55:x+55],crit100)>.83))[-3:]
- result,xs=tactics.optimize(im,result,xs,red,blue,advantage)
- if len(result)>1 and Path('samples/waver_combo.png').is_file():
-  # Stone Sentinel Maze lowers defense. Confirm the title on the card itself,
-  # since a replacement may now occupy the old support slot.
-  ref=tactics.pic('waver_combo')[146:174,350:420]
-  for i,(_,x,y) in enumerate(result):
-   if y==113 and match(im[130:183,x-59:x+59],ref)>.88:
-    result.insert(0,('石兵八阵',*result.pop(i)[1:]))
-    break
- return (result+[('普通指令卡',x,300) for x in xs])[:3]
+ prepare_single=(wave==3 and not party_ai.own and party_ai.mode=='single'
+                 and active_role()=='single' and not danger)
+ orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
+ result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel)
+ normal=[('普通指令卡',x,300) for x in xs]
+ return break_evade(im,party_ai.quest_key,result,normal,party_ai.borrowed_name) or (result+normal)[:3]
 
 skill_times={}
 skills=[]
@@ -204,7 +221,7 @@ master_plan=None
 target_sent_at=-100.
 front=private_pic('frame416').copy()
 front[332:364,219:251]=private_pic('frame482')[332:364,219:251]
-third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448'}
+third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448','超人俄里翁':'frame235'}
 if LOCAL_PROFILE and Path('samples/ibaraki.png').is_file():
  third_refs['茨木']='ibaraki'
 riders={'太公望':'taigong','奥斯曼狄斯':'ozy'}
@@ -275,6 +292,18 @@ def combo(im,hp,ready,danger,finish=False):
   for x,name in ((426,'狂库削弱'),(478,'狂库回避'),(532,'狂库战续')):
    if now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],tactics.pic('frame527')[332:364,x-16:x+16])>.94:
     return cast(x,name)
+ if (current=='超人俄里翁' and party_ai.borrowed_role=='crit' and
+     party_ai.quest_key in ('1000630-1','1000631-2')):
+  ref=tactics.pic('frame235')
+  for x,name in ((478,'俄里翁战续'),(532,'俄里翁集星'),(426,'俄里翁红魔放')):
+   if now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],ref[332:364,x-16:x+16])>.94:
+    return cast(x,name)
+  if 2 in ready and available(235):
+   return cast(235,'孔明暴击强化',2)
+  if 2 in ready and 1 not in ready and 82<=npct[1]<100 and 596 not in skill_times:
+   skill_times[596]=now
+   master_plan=(596,1,now)
+   return [('展开御主技能',716,185)]
  early_single=wave in (1,2) and active_role()=='single' and not danger
  for i in ((0,2) if early_single else (2,0)):
   if early_single and i==2:continue
@@ -673,6 +702,7 @@ def main():
  if state['activity'] in ('选关','编队','战斗','出战','剧情'):
   party_ai.mode,party_ai.enemy=state['mode'],state['enemy']
   party_ai.borrowed_role,party_ai.own=state['role'],state['own']
+  party_ai.borrowed_name=state.get('support','')
   party_ai.quest_key=state['key'] if state['key'] in party_ai.BOSSES else ''
   party_ai.waves=party_ai.BOSSES.get(party_ai.quest_key,{}).get('waves',0)
  info('启动 PID=%d',os.getpid())
