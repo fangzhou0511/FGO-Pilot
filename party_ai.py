@@ -137,7 +137,7 @@ def formation(im):
         return []
     if not _can_switch():
         return saved_party(im,requested)
-    number = 14 if (ibuki and own) or ibuki_kintoki() else 15 if own else 1
+    number = 14 if (ibuki and own) or ibuki_single_guest() else 15 if own else 1
     refs = _portraits(number)
     if not refs:
         return []
@@ -426,17 +426,18 @@ def elite_reinforcements():
     return 0
 
 
-def ibuki_kintoki():
+def ibuki_single_guest():
     """A known AoE front plus a max-battery guest for a later solo boss."""
     key=_auto_encounter()
     q=BOSSES.get(key,{})
     last=q.get('end',())
+    battery={'坂田金时':1,'莉莉丝':2}.get(norm(borrowed_name))
     return bool(not own and not fixed_party and key and q.get('war',0)>=107
                 and q.get('waves')==waves and waves in (2,3) and len(last)==1
                 and last[0][1] in ('saber','archer','lancer','rider','caster','assassin','berserker')
                 and mode==borrowed_role=='single' and preferences.get('support','auto')=='auto'
-                and borrowed_class=='berserker' and norm(borrowed_name)=='坂田金时'
-                and len(borrowed_levels)==3 and borrowed_levels[1]==10
+                and borrowed_class=='berserker' and battery is not None
+                and len(borrowed_levels)==3 and borrowed_levels[battery]==10
                 and _can_switch() and _ibuki_ready())
 
 

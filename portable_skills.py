@@ -165,6 +165,17 @@ def _final_group(rows):
                 for s,x,y in rows))
 
 
+def _unsafe_borrowed_effect(p, rows):
+    detail = ''.join(s for s, _, y in rows if 155 < y < 232).replace(' ', '')
+    if (p.actor == borrowed_skills.LILITH and p.label == borrowed_skills.PREFIX+'如丑陋之恋'
+            and borrowed_skills.matches(p.label, rows)
+            and re.search(r'(?:宝具值|NP)增加', detail)):
+        # Permit only this verified drawback, never a generic negative marker.
+        detail = re.sub(r'精神异常耐性(?:降低|下降)[（(]3回合[）)][【〖\[]负面效果[】〗\]]',
+                        '', detail, count=1)
+    return re.search(r'负面效果|自身退场|生命值减少|换装宝具|己方单体|选择对象',detail)
+
+
 def _prompt(rows, a, expected):
     if not any(s == '技能使用' and 320 < x < 448 and 92 < y < 125 for s, x, y in rows):
         return False
@@ -369,8 +380,7 @@ class SkillPlan:
                 # The dialog covers the badge. Bind the pending slot to a
                 # fresh name and class reading as well as the skill title.
                 if (p.slot != 2 or _borrowed_key(rows) != p.actor
-                        or any(re.search(r'负面效果|自身退场|生命值减少|换装宝具|己方单体|选择对象',s)
-                               and 155 < y < 232 for s, _, y in rows)):
+                        or _unsafe_borrowed_effect(p, rows)):
                     self.pending = None
                     return []
                 if borrowed_skills.matches(p.label,rows):

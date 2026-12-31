@@ -105,6 +105,19 @@ class PortableBorrowedTest(unittest.TestCase):
         self.assertFalse(plan.decide(rows,dim,62))
         self.assertEqual(plan.decide(rows,im,66), [('技能助战·怪力',426,349)])
 
+    def test_lilith_recognizes_only_her_reviewed_resistance_drawback(self):
+        with patch.multiple(p.party,borrowed_name='莉莉丝',borrowed_levels=(1,1,10)):
+            im,rows=board(name='狂战士等级100莉莉丝',percent=50)
+            modal,prompt=dialog(im,rows,'如丑陋之恋 C+ 等级10')
+            good='宝具值增加＆精神异常耐性降低(3回合)【负面效果】'
+            for effect in (good,'NP增加＆精神异常耐性下降（3回合）〖负面效果〗',
+                           '负面效果',good+'生命值减少',good+'【负面效果】',good[5:]):
+                plan=p.SkillPlan()
+                self.assertEqual(plan.decide(rows,im,1),[('技能助战·如丑陋之恋',532,349)])
+                action=plan.decide(prompt+[(effect,342,188)],modal,4)
+                self.assertEqual(bool(action),effect==good or effect.startswith('NP增加'))
+                if action:self.assertEqual(action,[('确认技能',510,254)])
+
     def test_precharge_then_read_np_before_buff(self):
         im, rows = board(percent=70)
         plan=p.SkillPlan()

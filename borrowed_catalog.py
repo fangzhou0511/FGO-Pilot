@@ -17,6 +17,13 @@ form, paying HP, or using defensive/critical skills as a substitute for damage.
 """
 
 RULES = {
+    ('莉莉丝', 'berserker'): [
+        # S3 lowers her mental debuff resistance. S1 charms the current
+        # enemy for only one turn, so keep it last for the NP special attack.
+        (3, ('如丑陋之恋',), 'mixed', 3, 30),
+        (2, ('如舞动之翼',), 'buff', 3, 0),
+        (1, ('如闪耀之夜',), 'buff', 1, 0),
+    ],
     ('坂田金时', 'berserker'): [
         (1, ('怪力',), 'buff', 1, 0),
         (2, ('动物会话',), 'charge', 1, 30),

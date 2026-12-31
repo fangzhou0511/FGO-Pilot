@@ -29,6 +29,7 @@ def identify(name, cls, display):
 
 
 KINTOKI = ('坂田金时', 'berserker')
+LILITH = ('莉莉丝', 'berserker')
 CIEL = ('谜之代行者C.I.E.L', 'moonCancer')
 
 
@@ -41,6 +42,7 @@ def kintoki_waver(percent, self_ready):
 # Only use a level curve checked for this skill. Other skills retain their
 # reviewed floor, even if the name or class looks similar.
 _CURVES = {
+    '如丑陋之恋': 2,
     '动物会话': 2, '沙滩启示录': 2, '渴望的魅力': 1, '龙之心': 1,
     '千里眼（超越）': 1, '闪耀之路': 1, '天魔波旬': 2, '民之睿智': 2,
 }

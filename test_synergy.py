@@ -171,6 +171,25 @@ class Synergy(unittest.TestCase):
             self.assertFalse(g.ibuki_front)
             self.assertEqual(set(g.skill_times),{478})
 
+    def test_lilith_uses_verified_charge_then_quick_then_charm(self):
+        self.assertEqual(b.identify('莉莉丝','berserker','等桑100莉莉丝'),b.LILITH)
+        self.assertIsNone(b.identify('莉莉丝','berserker','骑兵等级90莉莉丝'))
+        top=(1,1,10)
+        for levels,minimum in ((top,20),((10,10,6),30),((10,10,9),24),((),40)):
+            need=lambda pct:b.waver_target(b.LILITH,'single',3,[],pct,{3},levels=levels)
+            self.assertFalse(need(minimum-1))
+            self.assertTrue(need(minimum))
+            self.assertFalse(need(minimum+30))
+        def step(pct,available,wave=3):
+            return b.plan(b.LILITH,'single',wave,[2] if pct>=100 else [],pct,available,levels=top)
+        self.assertIsNone(step(100,{1,2,3},1))
+        self.assertIsNone(step(49,{1,2,3}))
+        self.assertEqual(step(50,{1,2,3}),(3,b.PREFIX+'如丑陋之恋'))
+        self.assertEqual(step(100,{1,2,3})[0],3)
+        self.assertEqual(step(100,{1,2})[0],2)
+        self.assertEqual(step(100,{1})[0],1)
+        self.assertIsNone(step(99,{1,2}))
+
     def test_water_kintoki_party_is_for_confirmed_mixed_waves(self):
         key='1000720-2'
         q=dict(war=107,waves=2,end=[['敌人','saber',232454]])
@@ -189,17 +208,20 @@ class Synergy(unittest.TestCase):
                 self.assertEqual(session.state['party'],'XIV')
                 self.assertFalse(session.state['own'])
                 self.assertEqual(session.state['role'],'single')
+            with patch.multiple(party,borrowed_name='莉莉丝',borrowed_levels=(1,1,10)):
+                self.assertTrue(party.ibuki_single_guest())
             for change in (dict(borrowed_class='rider'),dict(borrowed_name='坂田金时〔骑〕'),
+                           dict(borrowed_name='莉莉丝',borrowed_levels=(10,10,9)),
                            dict(borrowed_levels=()),dict(borrowed_levels=(10,5,10)),
                            dict(own=True),dict(quest_key=''),dict(mode='aoe'),
                            dict(_ibuki_ready=lambda:False),dict(fixed_party=True),
                            dict(preferences={'support':'single'}),dict(preferences={'mode':'farm'})):
                 with patch.multiple(party,**change):
-                    self.assertFalse(party.ibuki_kintoki())
+                    self.assertFalse(party.ibuki_single_guest())
             for change in (dict(waves=1),dict(end=q['end']*2),
                            dict(end=[['敌人','foreigner',232454]])):
                 with patch.dict(q,change):
-                    self.assertFalse(party.ibuki_kintoki())
+                    self.assertFalse(party.ibuki_single_guest())
 
     def test_water_kintoki_divides_the_batteries(self):
         import auto_grind as g
@@ -209,7 +231,7 @@ class Synergy(unittest.TestCase):
         def pct(im,ready,slots=(0,1,2)):
             return {i:state[i] for i in slots}
         labels=['等级90伊吹童子','等级90诸葛孔明','等级120坂田金时']
-        with patch.multiple(party,ibuki_kintoki=lambda:True,_ibuki_ready=lambda:True,own=False,quest_key='1000720-2',
+        with patch.multiple(party,ibuki_single_guest=lambda:True,_ibuki_ready=lambda:True,own=False,quest_key='1000720-2',
                             borrowed_role='single',borrowed_class='berserker',borrowed_name='坂田金时',
                             borrowed_levels=(10,10,10),waves=2), \
              patch.multiple(g,skill_times={},pending=None,master_plan=None,ibuki_front=False,
@@ -244,6 +266,14 @@ class Synergy(unittest.TestCase):
                 self.assertEqual(step((2,))[0][1],426)
                 self.assertFalse(step((2,)))
                 self.assertIsNone(g.master_plan)
+                with patch.object(party,'borrowed_name','莉莉丝'):
+                    labels[2]='等级100莉莉丝'
+                    ocr.text_rec.return_value=([('狂战士',.99),(labels[2],.99)],None)
+                    for x in (97,426,478,532):g.skill_times.pop(x,None)
+                    for x in (532,478,426):
+                        self.assertEqual(step((2,))[0][1],x)
+                    self.assertEqual(step((2,)),[])
+                    self.assertNotIn(97,g.skill_times)
                 g.skill_times.clear()
                 labels[2]='等级90其他从者'
                 self.assertNotEqual(step((2,)),[('技能双输出军师的忠言',288,349)])

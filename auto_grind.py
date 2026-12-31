@@ -740,8 +740,9 @@ def split_damage(im,hp,ready,names,available,npct,now):
  # Do not infer what is in a slot just because the preset was selected.
  global pending,master_plan
  current,total=wave_pair(im)
+ guest=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,names[2])
  if (not 1<=current<=total or total!=party_ai.waves or not all(hp)
-     or '诸葛孔明' not in names[1] or not names[2].endswith('坂田金时')
+     or '诸葛孔明' not in names[1] or guest not in (borrowed_skills.KINTOKI,borrowed_skills.LILITH)
      or not guest_badge(im,2)):return None
  def waver(x):
   return (now-skill_times.get(x,-999)>35 and bright_button(im,x)
@@ -760,12 +761,12 @@ def split_damage(im,hp,ready,names,available,npct,now):
  if waver(288) and (boss or threat or 90<=npct<100):
   return cast(288,'双输出军师的忠言')
  if boss or threat or hp[2]<=.42:
-  # Preserve Animal Communication and Monstrous Strength for the boss,
+  # Preserve the single-target guest's battery and burst for the boss,
   # unless an actual charge threat or a wounded guest needs an early NP.
   step=borrowed_step(im,hp,ready,threat,waver=waver(235),allow_master=596 not in skill_times)
   if step:return step
   if boss and 2 in ready:
-   if 97 in available:return cast(97,'水伊吹蓝红强化',2)
+   if 97 in available and guest==borrowed_skills.KINTOKI:return cast(97,'水伊吹蓝红强化',2)
    return []
  if 150 in available and npct<100:return cast(150,'水伊吹自充')
  if 97 in available and 0 in ready:return cast(97,'水伊吹蓝红强化',0)
@@ -801,7 +802,7 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
  available={x for i in range(3) if ibuki_front or i==slot or (paired and i==2) for x in buttons[i]
             if now-skill_times.get(x,-999)>35 and
             (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
- if slot==0 and not protect and party_ai.ibuki_kintoki():
+ if slot==0 and not protect and party_ai.ibuki_single_guest():
   split=split_damage(im,hp,ready,names,available,npct,now)
   if split is not None:return split
  if protect:
