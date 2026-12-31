@@ -166,6 +166,109 @@ class PublicTests(unittest.TestCase):
         self.assertFalse(g.navigation_limit(history,'攻击'))
         self.assertFalse(history)
 
+    def test_capture_retry_and_incompatible_device(self):
+        frame=np.zeros((432,768,3),np.uint8)
+        png=g.cv.imencode('.png',frame)[1].tobytes()
+        raw=np.array([1920,1080,1],dtype='<u4').tobytes()+bytes(1920*1080*4)
+        other=np.array([1280,720,1],dtype='<u4').tobytes()
+        self.assertIsNone(g.decode_raw(other+raw[12:]))
+        self.assertIsNone(g.decode_raw(raw[:-1]))
+        for failure in (OSError('interrupted'),raw[:32]):
+            with patch.multiple(g,raw_retry_at=0,scale=1),patch.object(
+                    g.time,'monotonic',return_value=11) as clock,patch.object(
+                    g,'adb',side_effect=[failure,png,png,raw]) as adb:
+                self.assertEqual(g.capture().shape,(720,1280,3))
+                self.assertEqual(g.scale,1)
+                clock.return_value=100
+                g.capture()
+                self.assertEqual(adb.call_args.args[-1],'-p')
+                clock.return_value=101
+                self.assertEqual(g.capture().shape,(720,1280,3))
+                self.assertEqual(g.scale,2.5)
+                self.assertEqual(g.raw_retry_at,0)
+        with patch.multiple(g,raw_retry_at=0,scale=1),patch.object(
+                g,'adb',side_effect=[other,png,png]) as adb:
+            g.capture()
+            self.assertEqual(g.raw_retry_at,float('inf'))
+            g.capture()
+            self.assertEqual(adb.call_args.args[-1],'-p')
+
+    def test_skill_region_and_full_screen_fallback(self):
+        a=np.zeros((720,1280,3),np.uint8)
+        def box(x,y):
+            return [[x-125,y-130]]*4
+        with patch.object(g,'ocr',create=True,return_value=([
+                [box(625,180),'技能 使用',.99],[box(850,423),'决定',.85],
+                [box(427,423),'取消',.3]],None)) as mock:
+            self.assertEqual(g.read(a,(125,130,1160,480)),
+                             [('技能使用',375,108),('决定',510,254)])
+            self.assertEqual(mock.call_args.args[0].shape,(350,1035,3))
+        rows=[('技能使用',375,108),('取消',255,254),('决定',511,254),('充能时间6',579,151)]
+        with patch.object(g,'read',return_value=rows) as read:
+            self.assertEqual(g.read_skill(a),rows)
+            self.assertEqual(read.call_count,1)
+        for i in range(len(rows)):
+            partial=rows[:i]+rows[i+1:]
+            with patch.object(g,'read',side_effect=[partial,rows]) as read:
+                self.assertEqual(g.read_skill(a),rows)
+                self.assertEqual(read.call_count,2)
+                self.assertEqual(len(read.call_args.args),1)
+            if i<3:
+                self.assertFalse(g.skill_dialog([('确认技能',510,254)],partial,'技能充能',2))
+        for warning in ('消耗圣晶石','是否付费','战败','使用令咒','删除账号','支付'):
+            risky=rows+[(warning,384,190)]
+            with patch.object(g,'read',side_effect=[risky]) as read:
+                self.assertEqual(g.read_skill(a),risky)
+                self.assertFalse(g.skill_dialog([('确认技能',510,254)],risky,'技能充能',2))
+
+    def test_skill_recheck_and_deadlines(self):
+        before=np.zeros((432,768,3),np.uint8)
+        same=before.copy()
+        same[50:72,30:80]=240
+        self.assertFalse(g.skill_changed(before,same))
+        for x,y in ((360,97),(130,153),(205,144),(250,250),(502,250)):
+            different=before.copy()
+            different[y:y+20,x:x+40]=240
+            self.assertTrue(g.skill_changed(before,different))
+        self.assertTrue(g.waiting_for_skill('技能御主充能',1))
+        self.assertFalse(g.waiting_for_skill('技能御主充能',2))
+        self.assertFalse(g.requested_skill('技能指定第2位',1))
+        self.assertFalse(g.requested_skill('技能军师的指挥',12))
+        self.assertTrue(g.waiting_for_skill('确认技能',4))
+        self.assertFalse(g.waiting_for_skill('确认技能',5))
+        self.assertFalse(g.waiting_for_skill('攻击',1))
+
+    def test_wait_for_skill_np_animation(self):
+        a=np.zeros((432,768,3),np.uint8)
+        b=a.copy()
+        a[408,478:483,2]=220
+        b[408,478:542,2]=220
+        self.assertTrue(g.np_changing(a,b))
+        a=b.copy()
+        a[408,542:544,2]=220
+        self.assertFalse(g.np_changing(a,b))
+        a[408,94:173,2]=220
+        b[408,94:176,2]=220
+        self.assertTrue(g.np_changing(a,b))
+
+    def test_partial_prompt_blocks_attack_and_changed_prompt_loses_target(self):
+        from portable_skills import SkillPlan
+        plan=SkillPlan()
+        plan.pending=object()
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.multiple(g,pending=(2,1),master_plan=(596,2,1)),patch.object(
+                g,'match',return_value=.99),patch.object(g,'buffs',return_value=[]),patch.object(
+                g,'battle',return_value=[('攻击',680,360)]) as battle:
+            self.assertEqual(g.local_actions(im,False,15),([],True))
+            battle.assert_not_called()
+            origin=g.revoke_prompt(plan)
+            self.assertIsNone(plan.pending)
+            self.assertIsNone(g.pending)
+            self.assertIsNone(g.master_plan)
+            rows=[('技能使用',375,108),('取消',255,254),('决定',511,254)]
+            self.assertEqual(g.skill_dialog([('确认技能',510,254)],rows,origin,3),
+                             [('取消未发起技能',255,254)])
+
     def test_waver_charge_after_both_attackers(self):
         im=np.zeros((432,768,3),np.uint8)
         now=g.time.monotonic()
@@ -285,7 +388,11 @@ class PublicTests(unittest.TestCase):
 
     def test_camelot_duel_borrow_and_roster(self):
         p=g.party_ai
+        self.assertEqual(p.duel_bonus('1000630-1','archer','support','超人俄里翁'),0)
+        self.assertEqual(p.duel_bonus('1000630-1','archer','single','超人俄里翁'),0)
+        self.assertEqual(p.duel_bonus('1000630-1','archer','support','俄里翁'),0)
         for key,enemy,cls,name,level in (
+                ('1000630-1','saber','archer','俄里翁',90),
                 ('1000630-2','archer','saber','狄俄斯库里',90),
                 ('1000631-2','saber','archer','尤瑞艾莉',70),
                 ('1000631-3','lancer','saber','齐格鲁德',90),
@@ -305,7 +412,7 @@ class PublicTests(unittest.TestCase):
                 p.preferences={'support':'single'}
                 self.assertEqual(p.choose(rows,None),[('高等级助战',335,160)])
                 p.preferences={}
-                p.quest_key='1000630-1'
+                p.quest_key='1000630-2' if key=='1000630-1' else '1000630-1'
                 self.assertNotEqual(p.choose(rows[2:],None)[0][0],'高等级助战')
 
     def test_support_diamond_layout(self):
@@ -398,6 +505,15 @@ class PublicTests(unittest.TestCase):
             gate.sent(label,2)
             self.assertFalse(gate.allows(label,rows,3))
 
+    def test_loading_tips_are_not_results(self):
+        im=np.zeros((432,768,3),np.uint8)
+        tip=[('小贴士',385,117),('【特殊战利品】',384,188),
+             ('当获得特殊战利品的时候',385,224),('加载中.',582,415)]
+        for rows in (tip,tip[:-1],tip[1:]):
+            self.assertTrue(g.loading_page(rows))
+            self.assertFalse(g.decide(rows,im,65))
+        self.assertFalse(g.loading_page([('小贴士',134,315),('获得的战利品',138,26)]))
+
     def test_mark_repeat_and_restart(self):
         cfg=settings.validate(dict(mode='farm',quest='练习场',runs=2))
         rows=[('练习场',510,101),('AP20',430,145)]
@@ -417,6 +533,9 @@ class PublicTests(unittest.TestCase):
                 f.sent('开始任务')
                 f=farm.Farm(cfg,Path(d))
                 self.assertFalse(f.allow('开始任务'))
+                self.assertFalse(f.allow('下一步'))
+                f.observe([('战斗场次',492,14)],[],13)
+                self.assertTrue(f.allow('下一步'))
                 f.sent('下一步')
                 f.sent('下一步')
                 self.assertEqual(f.job['done'],i)
@@ -459,6 +578,20 @@ class PublicTests(unittest.TestCase):
             self.assertEqual(request('/api/command',{}),403)
             h={'X-Pilot-Token':server.TOKEN,'Content-Type':'application/json'}
             self.assertEqual(request('/api/command',dict(h,Origin='https://example.org')),403)
+            with patch.object(server,'command') as command:
+                # Send the headers and body separately. A rejected request
+                # must get its status without waiting for the upload to finish.
+                conn=HTTPConnection('127.0.0.1',http.server_port,timeout=3)
+                try:
+                    conn.putrequest('POST','/api/command')
+                    conn.putheader('Content-Length','32')
+                    conn.endheaders()
+                    denied=conn.getresponse()
+                    self.assertEqual(denied.status,403)
+                    self.assertEqual(denied.read(),b'{}')
+                finally:
+                    conn.close()
+                command.assert_not_called()
             self.assertEqual(request('/api/command',h),400)
         finally:
             http.shutdown()

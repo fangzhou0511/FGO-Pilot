@@ -5,9 +5,16 @@ import cv2 as cv
 import logging
 info=logging.getLogger('grind').info
 quest=''
+def loading_page(rows):
+ # Loading tips may mention drops, victory rewards, servants or even menus.
+ return any((s=='小贴士' and 310<x<460 and 80<y<150)
+            or (s.startswith('加载中') and 500<x<680 and y>385)
+            for s,x,y in rows)
+
 def decide(rows,im,age):
  global quest
  from fruit import fruit
+ if loading_page(rows):return []
  result=fruit(rows)
  if result is not None:return result
  text='|'.join(s for s,x,y in rows)

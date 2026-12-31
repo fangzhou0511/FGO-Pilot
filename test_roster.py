@@ -5,6 +5,128 @@ import tempfile
 import unittest
 
 from roster import Roster
+from farm import Farm
+
+
+class FarmTransitions(unittest.TestCase):
+    cfg=dict(mode='farm',quest='练习场',runs=2)
+    listing=[('练习场',510,101),('AP20',430,145)]
+    team=[('队伍确认',690,21),('开始任务',700,403),('总消耗',560,393),('攻略提示',369,403)]
+    start=[('开始任务',700,403)]
+
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder=Path(tmp.name)
+        self.farm=Farm(self.cfg,self.folder)
+        self.farm.mark(self.listing)
+        self.farm.sent('指定关卡')
+
+    @staticmethod
+    def im(number=1):
+        import numpy as np
+        image=np.zeros((432,768,3),np.uint8)
+        x=279+15*(number-1)
+        image[26:34,x-4:x+5]=[0,195,216]
+        return image
+
+    def begin(self,im=None):
+        acts,reason=self.farm.observe(self.team,self.start,0,im)
+        self.assertEqual((acts,reason),(self.start,''))
+        self.assertTrue(self.farm.allow('开始任务'))
+        self.farm.sent('开始任务',1)
+        self.assertFalse(self.farm.allow('开始任务'))
+        self.assertTrue(self.farm.awaiting_start)
+
+    @unittest.skipUnless(importlib.util.find_spec('numpy'),'synthetic formation requires numpy')
+    def test_dropped_tap_retries_once_only_on_same_stable_party(self):
+        im=self.im(15)
+        self.begin(im)
+        f=self.farm
+        self.assertEqual(f.observe(self.team,self.start,3,im),([],''))
+        self.assertEqual(f.observe(self.team,self.start,4,im),([],''))
+        self.assertEqual(f.observe(self.team,self.start,6,im),(self.start,''))
+        self.assertTrue(f.allow('开始任务'))
+        # A stale frame invalidated the proposed retry. No send means no debit.
+        self.assertEqual(f.observe([],[],7,im),([],''))
+        self.assertFalse(f.allow('开始任务'))
+        self.assertEqual(f.observe(self.team,self.start,8,im),([],''))
+        self.assertEqual(f.observe(self.team,self.start,10,im),(self.start,''))
+        f.sent('开始任务',10)
+        self.assertFalse(f.allow('开始任务'))
+        resumed=Farm(self.cfg,self.folder)
+        self.assertEqual(resumed.observe(self.team,self.start,100,im),([],''))
+        acts,reason=resumed.observe(self.team,self.start,106,im)
+        self.assertFalse(acts)
+        self.assertIn('重试',reason)
+        self.assertEqual(resumed.job['done'],0)
+
+    @unittest.skipUnless(importlib.util.find_spec('numpy'),'synthetic formation requires numpy')
+    def test_no_retry_after_transition_or_party_change(self):
+        im=self.im()
+        self.begin(im)
+        for img in (self.im(2),im+self.im(2),None):
+            acts,reason=self.farm.observe(self.team,self.start,5,img)
+            self.assertFalse(acts)
+            self.assertTrue(reason)
+        self.assertEqual(self.farm.observe([('加载中',580,410)],[],8),([],''))
+        resumed=Farm(self.cfg,self.folder)
+        acts,reason=resumed.observe(self.team,self.start,100,im)
+        self.assertFalse(acts)
+        self.assertTrue(reason)
+
+    def test_unsafe_overlay_wins_over_battle_or_start(self):
+        for msg in ('是否付费','购买','消耗1个','使用圣品石','支付','使用令咒','续关','充值','切换账号'):
+            overlay=[(msg,384,200)]
+            self.assertFalse(self.farm.observe(self.team+overlay,self.start,0)[0])
+            self.assertFalse(self.farm.choose(self.listing+overlay))
+        self.begin()
+        for msg in ('充值','付费','清除缓存','该支援角色不存在。','是否使用圣晶石'):
+            acts,reason=self.farm.observe([('战斗场次',490,14),(msg,380,205)],self.start,3)
+            self.assertFalse(acts)
+            self.assertTrue(reason)
+            self.assertTrue(self.farm.awaiting_start)
+        self.assertTrue(self.farm.observe([],[],47)[1])
+
+    def test_real_successor_and_legacy_settlement(self):
+        self.begin()
+        skip=[('剧情跳过',710,24)]
+        self.assertEqual(self.farm.observe([('跳过',710,24)],skip,3),(skip,''))
+        attack=[('攻击',680,360)]
+        self.assertEqual(self.farm.observe([('战斗场次',492,14)],attack,9),(attack,''))
+        self.assertEqual(self.farm.job['phase'],'battle')
+        # Existing battle jobs need no migration. On the second run the first
+        # observed page after restarting is the result, with no battle frame.
+        for i in (1,2):
+            resumed=Farm(self.cfg,self.folder)
+            self.assertFalse(resumed.allow('开始任务'))
+            resumed.sent('下一步')
+            resumed.sent('下一步')
+            self.assertEqual(resumed.job['done'],i)
+            if i==1:
+                resumed.sent('指定关卡')
+                resumed.sent('开始任务')
+                resumed=Farm(self.cfg,self.folder)
+                self.assertFalse(resumed.allow('下一步'))
+                resumed.sent('下一步')
+                self.assertEqual(resumed.job['done'],1)
+                results=[('获得的战利品',110,32),('显示切换',678,34)]
+                advance=[('下一步',665,383)]
+                self.assertEqual(resumed.observe(results,advance,51),(advance,''))
+                self.assertTrue(resumed.allow('下一步'))
+        self.assertTrue(resumed.reason())
+
+    def test_support_reselection_is_bounded(self):
+        for i in range(3):
+            self.begin()
+            if i==0:
+                self.farm.sent('退出失效助战')
+            else:
+                self.farm.observe([('助战选择',680,21)],[],3)
+            self.farm=Farm(self.cfg,self.folder)
+            self.assertEqual(self.farm.job['done'],0)
+            self.assertEqual(self.farm.allow('开始任务'),i<2)
+        self.assertIn('助战',self.farm.reason())
 
 
 class Planning(unittest.TestCase):

@@ -6,6 +6,7 @@ from probe import adb,focus,reconnect
 import fruit,party_ai
 import settings
 from farm import Farm
+from portable_skills import PROTECTED as SKILL_RISK
 from functools import lru_cache
 from copy import deepcopy
 from session_state import Session
@@ -497,27 +498,105 @@ def decode_raw(raw):
  rgba=np.frombuffer(raw,np.uint8,offset=len(raw)-1920*1080*4).reshape(1080,1920,4)
  return cv.cvtColor(rgba,cv.COLOR_RGBA2BGR)
 
-raw_enabled=True
+raw_retry_at=0
 scale=2.5
 def capture():
- global raw_enabled,scale
- if raw_enabled:
+ global raw_retry_at,scale
+ if time.monotonic()>=raw_retry_at:
   try:
-   frame=decode_raw(adb('exec-out','screencap'))
+   raw=adb('exec-out','screencap')
+   frame=decode_raw(raw)
    if frame is not None:
+    if raw_retry_at:info('原始截图采集已恢复')
+    raw_retry_at=0
     scale=2.5
     return cv.resize(frame,(1280,720),interpolation=cv.INTER_AREA)
+   # Ordinary 16:9 devices of other resolutions stay on PNG. A short
+   # transfer from a compatible device is eligible for a later probe.
+   if len(raw)>=12:
+    w,h,fmt=map(int,np.frombuffer(raw,dtype='<u4',count=3))
+    if (w,h,fmt)!=(1920,1080,1) and 768<=w<=8192 and 432<=h<=4608:
+     raw_retry_at=float('inf')
   except (OSError,subprocess.SubprocessError):
    pass
-  raw_enabled=False
-  info('原始截图不可用，恢复 PNG 采集')
+  if raw_retry_at!=float('inf'):raw_retry_at=time.monotonic()+90
+  info('原始截图不可用，切换 PNG 采集%s','' if raw_retry_at==float('inf') else '，90 秒后重试')
  a=cv.imdecode(np.frombuffer(adb('exec-out','screencap','-p'),np.uint8),1)
  if a is None or a.shape[1]<768 or abs(a.shape[1]/a.shape[0]-16/9)>.002:raise ValueError('仅支持 16:9 横屏')
  scale=a.shape[1]/768
  return cv.resize(a,(1280,720),interpolation=cv.INTER_AREA)
-def read(a):
- rows=ocr(a,use_cls=False)[0] or []
- return [(re.sub(r'\s','',s),round(np.mean(box,0)[0]*.6),round(np.mean(box,0)[1]*.6)) for box,s,c in rows if c>.66]
+prompt_ocr=None
+def read(a,region=None):
+ # OCR always receives a slice of the 1280x720 frame. All decisions use
+ # 768x432 coordinates, including those triggered by a cropped read.
+ x,y,r,b=region or (0,0,1280,720)
+ engine=prompt_ocr if region and prompt_ocr is not None else ocr
+ rows=engine(a[y:b,x:r],use_cls=False)[0] or []
+ return [(re.sub(r'\s','',s),round((x+np.mean(box,0)[0])*.6),round((y+np.mean(box,0)[1])*.6)) for box,s,c in rows if c>.66]
+
+def requested_skill(label,age):
+ return label.startswith('技能') and not label.startswith('技能指定') and 0<=age<12
+
+def skill_controls(rows):
+ return (any(s=='技能使用' and 315<x<452 and 88<y<126 for s,x,y in rows)
+         and any(s=='决定' and 462<x<558 and 230<y<277 for s,x,y in rows)
+         and any(s=='取消' and 208<x<298 and 230<y<277 for s,x,y in rows))
+
+def skill_risk(rows):
+ return SKILL_RISK.search(''.join(s for s,_,_ in rows)) or danger_reason(rows)
+
+def read_skill(a):
+ # Called only on a recent skill tap plus two matching visual anchors.
+ # Do not discard a warning just because another OCR pass might miss it.
+ start=time.monotonic()
+ rows=read(a,(125,130,1160,480))
+ source='局部'
+ if not skill_risk(rows) and not (skill_controls(rows)
+         and any('充能时间' in s and 482<x<649 and 133<y<172 for s,x,y in rows)):
+  source='回退全屏'
+  rows=read(a)
+ info('技能识别 %s %.0fms',source,(time.monotonic()-start)*1000)
+ return rows
+
+def skill_changed(before,after):
+ # The title and both buttons stay in place when a different skill opens.
+ # Compare the icon, text and both controls, ignoring the animated battlefield.
+ for x,y,r,b in ((104,141,178,215),(188,136,478,166),(332,96,431,122),
+                 (216,239,293,269),(472,239,551,269)):
+  if (cv.absdiff(before[y:b,x:r],after[y:b,x:r])>70).mean()>.04:return True
+ return False
+
+def np_changing(before,after):
+ # On the first frame back from a skill the bars may still be filling.
+ # Ignore minor shimmer, but re-evaluate readiness even near the threshold.
+ for x in (94,286,478):
+  a,b=before[408,x:x+82,2],after[408,x:x+82,2]
+  if abs(int((a>120).sum())-int((b>120).sum()))>4:return True
+  if (a[-5:].mean()>125)!=(b[-5:].mean()>125):return True
+ return False
+
+def waiting_for_skill(label,age):
+ # While a transition is in flight, poll without sending speculative taps.
+ if label=='确认技能' or label.startswith('技能指定'):return 0<=age<5
+ return requested_skill(label,age) and age<2
+
+def local_actions(im,waiting,age):
+ # The Attack button remains visible underneath a skill dialog even when
+ # its decision button is unreadable. Suppress all other recognizers then.
+ modal=(match(im[85:129,315:455],skill_confirm)>.88 or
+        match(im[92:140,310:460],target_title)>.87)
+ if waiting and age<2 and not modal:return [],False
+ acts=buffs(im)
+ if modal or acts:return acts,modal
+ if waiting and match(im[330:390,630:730],atk)<=.84:return [],False
+ return battle(im),False
+
+def revoke_prompt(plan):
+ # A fresh prompt after a rejected tap cannot inherit the old target.
+ global pending,master_plan
+ pending=master_plan=None
+ if plan is not None:plan.pending=None
+ return ''
 def navigation_limit(history,label):
  if label in ('开始任务','开始战斗','剧情跳过','战斗结算','攻击','下一步'):
   history.clear()
@@ -532,11 +611,10 @@ def skill_dialog(acts,rows,last_action,elapsed):
  # On a restart the actor and target are lost. Dismissing a portrait chooser
  # returns to the previous skill dialog, which must also be cancelled.
  if not acts or acts[0][0]!='确认技能':return acts
- if (last_action.startswith('技能') and not last_action.startswith('技能指定')
-     and 0<=elapsed<12):return acts
+ if not skill_controls(rows) or skill_risk(rows):return []
+ if requested_skill(last_action,elapsed):
+  return [('确认技能',510,254)]
  if last_action=='确认技能' and elapsed<4:return []
- if not any(s=='技能使用' and 315<x<452 and 88<y<126 for s,x,y in rows):return []
- if not any(s=='决定' and 462<x<558 and 230<y<277 for s,x,y in rows):return []
  return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
 
 def stale(before,after,x,y):
@@ -569,7 +647,7 @@ def danger_reason(rows):
  return ''
 
 def main():
- global ocr,third,master_plan,pending
+ global ocr,prompt_ocr,third,master_plan,pending
  lock=open('grind.lock','a+b')
  msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
  Path('grind.pid').write_text(str(os.getpid()),encoding='ascii')
@@ -599,6 +677,10 @@ def main():
   party_ai.waves=party_ai.BOSSES.get(party_ai.quest_key,{}).get('waves',0)
  info('启动 PID=%d',os.getpid())
  ocr=RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1)
+ if LOCAL_PROFILE:
+  # The full-screen detector otherwise enlarges the crop to 736px high.
+  prompt_ocr=RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1,
+                      det_limit_side_len=352,det_limit_type='min')
  last=None
  since=report=0
  previous=[]
@@ -653,11 +735,19 @@ def main():
     last=thumb
     since=now
    before_skills=skill_snapshot(plan)
-   acts=(buffs(im) or battle(im)) if LOCAL_PROFILE and not resume.phase else []
+   native=LOCAL_PROFILE and not resume.phase
+   waiting=native and waiting_for_skill(last_action,now-last_sent) and not farm.awaiting_start
+   acts,modal=local_actions(im,waiting,now-last_sent) if native else ([],False)
+   if waiting and not acts:
+    plan=restore_skills(before_skills)
+    continue
    if not acts and pending and len(pending)==3 and now-pending[2]<1:
     continue
    rows=[]
-   if not acts or acts[0][0].startswith(('技能御主','教程','确认技能')):
+   if (native and acts and acts[0][0]=='确认技能' and not farm.awaiting_start
+       and requested_skill(last_action,now-last_sent)):
+    rows=read_skill(a)
+   elif not acts or acts[0][0].startswith(('技能御主','教程','确认技能')) or farm.awaiting_start:
     rows=read(a)
    reason=danger_reason(rows)
    recovery_moves,warning=resume.decide(rows,state['activity'])
@@ -667,7 +757,7 @@ def main():
     acts=recovery_moves
    support_snapshot=party_ai.support_state() if any('助战选择' in s for s,_,_ in rows) else None
    if not reason and (now-since>125 or now-last_sent>165):reason='画面无进展'
-   if not acts and not reason and recovery_moves is None:
+   if not acts and not modal and not reason and recovery_moves is None and not loading_page(rows):
     block_dialog=False
     if not LOCAL_PROFILE:
      acts=plan.decide(rows,im,now)
@@ -688,7 +778,13 @@ def main():
     if not acts and not block_dialog:
      acts=decide(rows,im,now-since)
      if not LOCAL_PROFILE and acts and acts[0][0] in ('攻击','指令卡','自动战斗'):acts=[]
-   if LOCAL_PROFILE:acts=skill_dialog(acts,rows,last_action,now-last_sent)
+   if LOCAL_PROFILE:acts=skill_dialog(acts,rows,last_action,time.monotonic()-last_sent)
+   if farm.enabled and not reason:
+    proposed=acts
+    acts,reason=farm.observe(rows,acts,now,im)
+    if proposed and not acts:
+     plan=restore_skills(before_skills)
+     if support_snapshot is not None:party_ai.restore_support(support_snapshot)
    if acts and not farm.allow(acts[0][0]):acts=[]
    if acts and acts[0][0] in ('开始任务','开始战斗'):
     reason=reason or settings.team_guard(cfg)
@@ -698,13 +794,20 @@ def main():
    if reason:
     exit_reason=reason
     break
-   if acts and rows:
+   check_bars=waiting and not modal
+   if acts and (rows or check_bars):
     _,x,y=acts[0]
-    if stale(im,small(capture()),x,y):
+    after=small(capture())
+    label=acts[0][0]
+    expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
+    if (expired or stale(im,after,x,y) or (check_bars and np_changing(im,after)) or
+        label in ('开始任务','开始战斗') and party_ai.formation(after)!=acts or
+        label in ('确认技能','取消未发起技能') and skill_changed(im,after)):
      plan=restore_skills(before_skills)
+     if label=='确认技能':last_action=revoke_prompt(plan)
      if support_snapshot is not None:party_ai.restore_support(support_snapshot)
      if acts[0][0].startswith('补体力'):fruit.pending=None
-     info('画面变化，放弃旧点击 %s',acts[0])
+     info('画面变化或动作过期，放弃旧点击 %s',acts[0])
      continue
    if acts==previous and acts:repeats+=1
    else:repeats=0
@@ -744,11 +847,12 @@ def main():
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
       w,total=wave_pair(im)
       if w:state['wave']=f'{w}/{total}'
-     farm.sent(action[0])
+     farm.sent(action[0],last_sent)
      if farm.enabled:state['farm']=farm.job
      session.sent(action[0],party_ai)
      if stop.wait(.48):break
-    stop.wait(.7 if acts[0][0].startswith('技能') else 1.1)
+    if not (native and waiting_for_skill(acts[0][0],0)):
+     stop.wait(.7 if acts[0][0].startswith('技能') else 1.1)
     report=0
    else:
     if now-report>15:
@@ -782,7 +886,7 @@ def main():
   info('请接手 %s %s',session.reason,state['key'])
   Path('HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
  info('已退出')
-from logic import decide
+from logic import decide,loading_page
 if __name__=='__main__':main()
 
 

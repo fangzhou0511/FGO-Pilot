@@ -62,6 +62,7 @@ CAMELOT_CLASSES = {
 
 # Class and NP role must match before a name can grant a bonus.
 _DUELS = {
+    '1000630-1': ('archer', {'俄里翁':35}),  # Mordred recharges every turn
     '1000630-2': ('saber', {'狄俄斯库里':45}),  # pierces Tristan's evade
     '1000631-2': ('archer', {'尤瑞艾莉':55,'俄里翁':35}),
     '1000631-3': ('saber', {'齐格鲁德':45}),
