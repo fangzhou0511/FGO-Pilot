@@ -52,6 +52,28 @@ class SolomonTests(unittest.TestCase):
             a[47,53:414]=0
             self.assertFalse(tactics.enemy_gauges(a)[0])
 
+    def test_last_side_seats_require_known_exit_and_active_destination(self):
+        import numpy as np
+        import solomon_map as sm
+        im=np.zeros((432,768,3),np.uint8)
+        im[279:288,:44]=(210,105,32)
+        im[178:187,:44]=(36,97,197)
+        im[77:86,:44]=(36,97,197)
+        def choose(key='1000816-1',name='Ⅹ',x=386,y=250,arrows=()):
+            return sm.between_seats(key,[(name+'之座',x,y)],im,arrows)
+        self.assertEqual(choose(),[('平移所罗门地图',568,297,221,88,710)])
+        self.assertIsNone(choose('1000815-1'))
+        self.assertIsNone(choose(name='Ⅵ'))
+        self.assertIsNone(choose(arrows=[(331,201)]))
+        self.assertIsNone(choose(x=642))
+        self.assertIsNone(choose('1000810-1','Ⅴ',545,245))
+        im[178:187,:44]=(210,105,32)
+        self.assertIsNone(choose())
+        self.assertEqual(choose('1000810-1','Ⅴ',545,245),
+                         [('平移所罗门地图',166,285,612,104,710)])
+        im[77:86,:44]=(210,105,32)
+        self.assertIsNone(choose('1000810-1','Ⅴ',545,245))
+
     def test_seventh_seat_dropped_stroke_requires_title_and_sidebar(self):
         import numpy as np
         import solomon_map as sm
@@ -67,6 +89,13 @@ class SolomonTests(unittest.TestCase):
         self.assertEqual(seen('窥觉星亚蒙最终战'),'vi之座')
         self.assertEqual(seen('生命院斯伯纳克讨伐战'),'vi之座')
         self.assertEqual(seen(spot='iv之座'),'iv之座')
+        self.assertEqual(seen('生命院临终',8),'vi之座')
+        rows.append(('制压',285,25))
+        self.assertEqual(seen('生命院临终',8),'vi之座')
+        rows.append(('无战斗',702,84))
+        self.assertEqual(seen('生命院临终',8),'vii之座')
+        self.assertEqual(seen('生命院临终',7),'vi之座')
+        rows=rows[:1]
         im[245:254,:44]=(210,105,32)
         self.assertEqual(seen(),'vi之座')
         self.assertEqual(seen('生命院临终',8),'vii之座')

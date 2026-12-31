@@ -19,8 +19,13 @@ def panel_seat(rows, im, title, section, spot):
             or not any(s == '生命院斯伯纳克' and x < 106 and 221 <= y <= 238
                        for s,x,y in rows) or status_at(im,6) != 'cleared'):
         return spot
-    if section == 8 and title == '生命院临终' and status_at(im,7) == 'cleared':
-        return 'vii之座'
+    if section == 8 and title == '生命院临终':
+        # The closing story opens before the last rail changes to blue.
+        suppressed = any(s in ('制压','镇压') and 242 < x < 328 and 8 < y < 42
+                         for s,x,y in rows)
+        story = any(s == '无战斗' and 652 < x < 737 and 70 < y < 98 for s,x,y in rows)
+        if status_at(im,7) == 'cleared' or (status_at(im,7) == 'active' and suppressed and story):
+            return 'vii之座'
     if status_at(im,7) == 'active' and (
             (section == 8 and title in ('vi生命院斯伯纳克','vii生命院斯伯纳克'))
             or (section is None and title == '生命院斯伯纳克最终战')):
@@ -92,11 +97,13 @@ NORTH_FROM_III = ('平移所罗门地图',271,90,385,337,710)
 WEST_TO_IV = ('平移所罗门地图',175,128,633,109,710)
 NORTH_FROM_IV = ('平移所罗门地图',515,110,515,293,710)
 EAST_FROM_VI = ('平移所罗门地图',586,219,168,220,710)
+SOUTHEAST_FROM_X = ('平移所罗门地图',568,297,221,88,710)
+SOUTHWEST_FROM_V = ('平移所罗门地图',166,285,612,104,710)
 
 
 def status_at(im, number):
     """The left rail is blue for cleared, orange for active, else unknown."""
-    y = (82,115,149,183,217,250)[number-2]
+    y = {2:82,3:115,4:149,5:183,6:217,7:250,10:284}[number]
     b,g,r = cv.split(im[y-5:y+4,:44].astype('int16'))
     blue = ((b > r+27) & (b > 80) & (g < 180)).sum()
     orange = ((r > b+27) & (r > 110)).sum()
@@ -128,6 +135,12 @@ def between_seats(key, rows, im, arrows):
     if (key == '1000812-1' and status_at(im,6) == 'cleared'
             and status_at(im,7) == 'active' and at('vi',384,245)):
         return [EAST_FROM_VI]
+    if (key == '1000816-1' and status_at(im,10) == 'cleared'
+            and status_at(im,5) == 'active' and at('x',385,250)):
+        return [SOUTHEAST_FROM_X]
+    if (key == '1000810-1' and status_at(im,5) == 'cleared'
+            and status_at(im,2) == 'active' and at('v',545,245)):
+        return [SOUTHWEST_FROM_V]
     return None
 
 
@@ -141,7 +154,7 @@ def pillar_map(rows, im, age):
     from portable_map import _arrows
     key = party.scene_key or party.quest_key
     expected = active_pillar(key)
-    after = key in ('1000806-1','1000808-1','1000812-1')
+    after = key in ('1000806-1','1000808-1','1000810-1','1000812-1','1000816-1')
     if not (expected or after or key == '1000802-4'):
         return None
     # The status list on the left is not a set of travel buttons.
