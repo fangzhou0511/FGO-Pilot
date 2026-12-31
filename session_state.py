@@ -187,7 +187,7 @@ class Session:
         r['stage']=stage
         self.event('已养成' if stage=='trained' else '已查攻略',review_key=key,note=note)
 
-    def finish(self,reason=''):
+    def finish(self,reason='',*,stop_note=''):
         if reason=='战败':
             self.defeat()
             # This is a report, not a new story action. Keep a farm loss
@@ -198,4 +198,4 @@ class Session:
             self.state['last']=reason
             reason=''
         self.reason=reason
-        self.event(self.status,reason=reason)
+        self.event(self.status,reason=reason,**({'note':stop_note} if stop_note else {}))

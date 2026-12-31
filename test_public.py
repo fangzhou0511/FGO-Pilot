@@ -19,6 +19,51 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_stop_sources_and_corner_hold(self):
+        from unittest.mock import Mock
+        def replay(hold, samples, file=False):
+            event=Mock()
+            event.wait.side_effect=[False]*len(samples)+[True]
+            pending=threading.Event()
+            with patch.multiple(g,stop=event,corner_pending=pending,stop_note=''), \
+                 patch.object(g,'corner_active',side_effect=[v for t,v in samples]), \
+                 patch.object(g.time,'monotonic',side_effect=[t for t,v in samples]), \
+                 patch.object(g.Path,'exists',side_effect=file if isinstance(file,list) else None,
+                              return_value=file), patch.object(g,'info'):
+                g.watch(hold)
+                return event.set.call_count,g.stop_note,pending.is_set()
+        self.assertEqual(replay(0,[(2,True)])[:2],(1,'鼠标左上角'))
+        self.assertEqual(replay(1,[(2,True),(2.99,True),(3,False),(3.1,True),(4,False)]),
+                         (0,'',False))
+        self.assertEqual(replay(1,[(2,True),(2.99,True),(3,True)])[:2],(1,'鼠标左上角停留1秒'))
+        self.assertEqual(replay(1,[(2,True),(2.05,True)],[False,True])[:2],(1,'STOP 文件'))
+
+    def test_stop_note_is_not_a_handoff(self):
+        with tempfile.TemporaryDirectory() as root:
+            s=Session(root)
+            s.begin()
+            s.finish(stop_note='鼠标左上角停留1秒')
+            line=(Path(root)/'events.jsonl').read_text('utf8').splitlines()[-1]
+            self.assertEqual(json.loads(line)['note'],'鼠标左上角停留1秒')
+            self.assertEqual((s.status,s.reason),('已停止',''))
+            self.assertFalse(s.state['losses'])
+
+    def test_mouse_hold_blocks_new_taps(self):
+        from unittest.mock import Mock
+        pending=threading.Event()
+        pending.set()
+        event=Mock()
+        event.is_set.return_value=False
+        with patch.multiple(g,corner_pending=pending,stop=event,focus=lambda:True), \
+             patch.object(g,'adb') as adb, patch.object(g.Path,'exists',return_value=False):
+            event.wait.return_value=True
+            self.assertFalse(g.tap(('攻击',680,360)))
+            adb.assert_not_called()
+            event.wait.side_effect=lambda _:pending.clear()
+            with patch.object(g,'scale',2.5,create=True):
+                self.assertTrue(g.tap(('攻击',680,360)))
+            adb.assert_called_once()
+
     def test_phase_refresh_is_scoped_and_atomic(self):
         import build_spots as build
         import io

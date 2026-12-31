@@ -14,6 +14,15 @@
 
 > **急停**　点击控制台右上角「停止」，双击 `stop.cmd`，或把鼠标移到主显示器左上角 (0, 0)。等日志显示「已退出」后再接手。关闭浏览器不会停掉脚本。已发送的点击无法撤回。
 
+鼠标默认碰到主显示器左上角就停。容易误触时，在项目目录用 PowerShell 执行下面两行，重启脚本后改成**连续停留 1 秒才退出**。短暂划过时暂缓新点击，移开后继续。控制台和 `stop.cmd` 无需等待 1 秒。
+
+```powershell
+New-Item -ItemType Directory -Force .\local | Out-Null
+New-Item -ItemType File -Force .\local\hold-corner | Out-Null
+```
+
+启动日志会显示当前等待秒数。删除 `local\hold-corner` 并重启可恢复默认。急停不会退出模拟器，战斗动画可能继续播放。
+
 ## 快速开始
 
 准备 Windows 10/11、Python 3.10 或 3.11、MuMu 12，模拟器建议设为 **1920 × 1080 横屏**。打开国服客户端并自行核对区服与账号。ADB 需要能看到该实例，游戏应保持在安卓前台。脚本不会占用 Windows 鼠标。

@@ -22,13 +22,32 @@ if __name__=='__main__':
  log.addHandler(h)
 info=log.info
 stop=threading.Event()
-def watch():
+corner_pending=threading.Event()
+stop_note=''
+def corner_active(p):
+ return bool(ctypes.windll.user32.GetCursorPos(ctypes.byref(p)) and p.x==0 and p.y==0)
+
+def watch(hold=0):
+ global stop_note
  from ctypes.wintypes import POINT
  p=POINT()
+ since=None
  while not stop.wait(.05):
-  if Path('STOP').exists() or (ctypes.windll.user32.GetCursorPos(ctypes.byref(p)) and p.x==0 and p.y==0):
-   stop.set()
-   info('紧急停止 FAILSAFE / STOP')
+  if Path('STOP').exists():
+   stop_note='STOP 文件'
+  elif corner_active(p):
+   corner_pending.set()
+   now=time.monotonic()
+   if since is None:since=now
+   if now-since<hold:continue
+   stop_note='鼠标左上角停留1秒' if hold else '鼠标左上角'
+  else:
+   since=None
+   corner_pending.clear()
+   continue
+  stop.set()
+  info('紧急停止 %s',stop_note)
+  return
 def small(im):
  return cv.resize(im,(768,432),interpolation=cv.INTER_AREA)
 Path('templates').mkdir(exist_ok=True)
@@ -652,6 +671,11 @@ def battle(im,attack_hint=None):
 def tap(action):
  name,x,y=action
  if not (0<x<768 and 0<y<432) or not focus() or stop.is_set() or Path('STOP').exists():return False
+ if corner_pending.is_set():
+  # Keep a partial three-card selection intact during a short mouse pass.
+  while corner_pending.is_set():
+   if stop.wait(.03) or Path('STOP').exists():return False
+  if not focus() or stop.is_set() or Path('STOP').exists():return False
  info('点击 %s (%s,%s) @768x432',name,x,y)
  if name=='翻页找输出':
   adb('shell','input','swipe',round(350*scale),round(361*scale),round(350*scale),round(125*scale),450)
@@ -831,7 +855,9 @@ def main():
  msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
  Path('grind.pid').write_text(str(os.getpid()),encoding='ascii')
  Path('samples').mkdir(exist_ok=True)
- threading.Thread(target=watch,daemon=True).start()
+ hold=1 if (settings.LOCAL/'hold-corner').is_file() else 0
+ threading.Thread(target=watch,args=(hold,),daemon=True).start()
+ info('左上角急停等待 %d 秒，STOP 文件立即生效',hold)
  session=Session()
  session.begin()
  cfg=settings.load()
@@ -1079,7 +1105,7 @@ def main():
     reconnect()
    except Exception:log.exception('ADB重连失败')
    stop.wait(8)
- session.finish(exit_reason)
+ session.finish(exit_reason,stop_note=stop_note)
  if exit_reason and exit_reason!='指定刷本次数已完成':
   if a is not None and not unfocused and '重启' not in exit_reason:cv.imwrite('handoff.png',a)
   info('请接手 %s %s',session.reason,state['key'])
