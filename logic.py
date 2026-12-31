@@ -161,6 +161,21 @@ def decide(rows,im,age):
     crop=im[max(y-13,0):y+14,max(x-38,0):x+39]
     cv.imencode('.png',crop)[1].tofile(str(path))
   return [(label or s,x,y)]
+ if find('从者资料更新[！!]',337,181,428,216):
+  close=find('关闭',225,322,302,356)
+  if (not close or not find('确认简介',464,322,544,356) or sum(s=='关闭' for s,_,_ in rows)!=1
+      or has('是否|使用|支付|购买|消耗|切换账号|召唤|兑换|取消|确定')):return []
+  return [('关闭资料提示',*close[1:])]
+ if has('无须通关亚种特异点|之前的断章故事'):
+  close=find('关闭',346,319,422,358)
+  if (not close or not find('终端',657,0,768,53)
+      or not find('.*第2部序章.*2018年12月31日.*',313,223,454,261)
+      or not find('无须通关亚种特异点.*',311,262,458,291)
+      or not find('即可开始[。.]?',341,292,425,319)
+      or sum(s=='关闭' for s,_,_ in rows)!=1
+      or any('前往' in s and not (s=='而前往第2部故事的序章' and 191<y<225) for s,_,y in rows)
+      or has('是否|使用|购买|消耗|确认|确定|支付|领取|召唤|兑换|取消')):return []
+  return [('关闭第二部序章说明',*close[1:])]
  if has('播放影片|是否播放该影片'):
   # Only decline optional trailers that the game explicitly offers to replay.
   skip=find('不收看',221,315,303,361)
@@ -268,7 +283,7 @@ def decide(rows,im,age):
  if has('好友列表|好友搜索|好友数|解除好友|好友申请列表'):return []
  if find('终端',600,0,768,55):
   from portable_vision import _blocked
-  from portable_map import locate,terminal_arrows
+  from portable_map import locate,optional_chapter,terminal_arrows
   if _blocked(rows) or any(s in ('关闭','返回') for s,_,_ in rows):return []
   if len(terminal_arrows(im))>1:return []
   path=Path('templates/terminal_next.png')
@@ -277,7 +292,7 @@ def decide(rows,im,age):
    _,score,_,(_,y)=cv.minMaxLoc(cv.matchTemplate(im[:,610:715],marker,cv.TM_CCOEFF_NORMED))
    if score>.78 and 40<y<350:
     chapter=find('.*(特异点|异闻带|异闻域|序章|终局|Lostbelt|地狱界曼荼罗|序／2018).*',375,y,625,y+75)
-    if chapter:
+    if chapter and not optional_chapter(rows,y+30):
      info('终端主线 %s',chapter[0])
      return [('进入主线章节',535,y+65)]
   # The animated arrow can move several pixels relative to the chapter.

@@ -44,7 +44,10 @@ class ResumeIOS:
     return [('退出失效助战',384,339)],''
    return [],'助战失效提示不完整'
   if not self.phase:return None,''
-  if self.phase=='entering' and (at('终端',731,20) or at('战斗场次',492,14)):
+  profile=(story_key=='1000822-1' and activity=='剧情'
+           and at('从者资料更新[！!]',384,199) and at('关闭',264,339)
+           and at('确认简介',504,339) and sum(s=='关闭' for s,_,_ in rows)==1)
+  if self.phase=='entering' and (at('终端',731,20) or at('战斗场次',492,14) or profile):
    self.phase=''
    return None,''
   if at('区服选择',384,80):

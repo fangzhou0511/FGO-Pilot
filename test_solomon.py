@@ -19,6 +19,37 @@ def pillar(i=0):
 
 
 class SolomonTests(unittest.TestCase):
+    def test_solomon_login_can_surface_profile_updates_before_terminal(self):
+        from recovery import ResumeIOS
+        from logic import decide
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('盖提亚的',384,176),('从者资料更新！',378,199),('关闭',264,339),('确认简介',504,339)]
+        for text,key in [(rows[:-1],'1000822-1'),(rows[:2]+rows[-1:],'1000822-1'),
+                         (rows,'1000821-1'),(rows+[('切换账号',384,227)],'1000822-1')]:
+            s=ResumeIOS(True)
+            s.phase='entering'
+            self.assertEqual(s.decide(text,'剧情',story_key=key)[0],[])
+            self.assertEqual(s.phase,'entering')
+        s=ResumeIOS(True)
+        s.phase='entering'
+        self.assertEqual(s.decide(rows,'剧情',story_key='1000822-1'),(None,''))
+        self.assertEqual(s.phase,'')
+        self.assertEqual(decide(rows,im,0),[('关闭资料提示',264,339)])
+
+    def test_optional_chapters_notice_requires_the_prologue_and_sole_close(self):
+        from logic import decide
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('终端',732,18),('亚种特异点（|～IV）所描绘的是，通关第1部后到',385,78),
+              ('『第2部序章【序/2018年12月31日」』',385,112),('之前的断章故事。',380,144),
+              ('而前往第2部故事的序章',385,211),('『第2部序章「序/2018年12月31日」』',385,244),
+              ('无须通关亚种特异点（|～IV）',382,276),('即可开始。',380,310),('关闭',384,339)]
+        self.assertEqual(decide(rows,im,1),[('关闭第二部序章说明',384,339)])
+        for text in (rows[1:],rows[:-1],rows[:-3]+rows[-2:],rows[:5]+rows[6:],
+                     rows+[('关闭',241,332)],rows+[('购买',484,332)],rows+[('前往',484,332)]):
+            self.assertFalse(decide(text,im,1))
+
     def test_optional_preview_only_declines_a_replayable_download(self):
         from logic import decide
         import numpy as np

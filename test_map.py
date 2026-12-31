@@ -145,6 +145,10 @@ def test_terminal():
     for template in (old,im[245:293,630:690].copy(),None):
         with patch('logic.Path.is_file',return_value=True), patch('logic.cv.imread',return_value=template):
             assert decide(rows,im,1)==action
+            for side in ('亚种特异点Ⅰ','亚种特异点 新宿','亚种断章 传承地底世界'):
+                optional=rows[:1]+[(side,439,276)]
+                assert not decide(optional,im,1)
+                assert locate(optional,im,'terminal') is None
             assert not decide(rows+new,opposite+im,1)
             for warning in ('确认','是否消耗','圣晶石召唤','取消','关闭'):
                 covered=rows+[(warning,380,252)]

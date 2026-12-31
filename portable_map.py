@@ -52,6 +52,12 @@ def _quest(rows, a, x, y):
     return None
 
 
+def optional_chapter(rows,y):
+    # Epic of Remnant is optional on the route from Solomon to Part 2.
+    return any(x>353 and abs(v-y)<54 and re.search(r'亚种(?:特异点|断章)|新宿幻灵|下总国|塞勒姆',s)
+               for s,x,v in rows)
+
+
 def terminal_arrows(a):
     return [(x,y) for x,y in _arrows(a)
             if 58 < y < 329 and (427 < x < 492 or 627 < x < 692)]
@@ -120,6 +126,8 @@ def locate(rows, im, kind, *, expected_spot=''):
                 points.append((x, y+60))
         else:
             # Adjacent chapter banners alternate the emblem and NEXT arrow.
+            if optional_chapter(rows,y):
+                continue
             left,right=(500,718) if x<500 else (375,625)
             if any(left < u < right and -16 < v-y < 46 and CHAPTER.search(s)
                    for s, u, v in rows):
