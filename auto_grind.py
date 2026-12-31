@@ -387,8 +387,10 @@ def choose(im,attack_hint=None):
         and active_role()=='single' and wave in (1,2) and 'ocr' in globals()
         and wave_pair(im) in ((1,2),(1,3),(2,3)))
  before_pair=result
+ finish_hp=ibuki_hand_hp(im) if result and not (blocked or played or danger) else 0
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played,
-                           cleanup=cleanup,drain_read=ocr.text_rec if drain else None)
+                           cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp)
+ if finish_hp and not result:info('水伊吹收尾 再次确认单敌%d HP，优先克制暴击红卡',finish_hp)
  if drain and len(before_pair)==2 and result==[('石兵八阵',385,113)]:
   info('前波单敌，孔明减充能后接助战两张克制红卡，保留单体宝具')
  if cleanup and not result:info('前波单敌低血，主攻红卡收尾，保留关底宝具')
@@ -693,6 +695,30 @@ def castoria_evidence(im,display):
          and match(im[374:402,408:441],ref[378:398,412:437])>.89
          and match(im[231:253,493:558],ref[235:249,497:554])>.93)
 
+def ibuki_cleanup(im,hp):
+ # Only one attempt per wave. If it fails, spend skills normally next turn.
+ if (not party_ai.own or party_ai.borrowed_role!='ibuki_castoria'
+     or not hp or min(hp)<=.32 or 'ocr' not in globals()
+     or not party_ai.durable_ibuki_boss()):return False
+ current,total=wave_pair(im)
+ if (total not in (2,3) or not 1<=current<=total or ('cleanup',current) in skill_times
+     or total!=party_ai.BOSSES[party_ai.quest_key].get('waves')):return False
+ value=tactics.cleanup_hp(im,ocr.text_rec)
+ if not 0<value<=(3000 if current==total else 15000):return False
+ skill_times['cleanup',current]=(party_ai.quest_key,total,value,time.monotonic())
+ info('水伊吹收尾 第%d/%d波 仅剩%d HP，暂缓充能一次',current,total,value)
+ return True
+
+def ibuki_hand_hp(im):
+ if not party_ai.own or party_ai.borrowed_role!='ibuki_castoria' or 'ocr' not in globals():return 0
+ current,total=wave_pair(im)
+ record=skill_times.get(('cleanup',current))
+ if not record:return 0
+ key,waves,value,at=record
+ if (key!=party_ai.quest_key or waves!=total or not 0<=time.monotonic()-at<8
+     or tactics.cleanup_hp(im,ocr.text_rec)!=value):return 0
+ return value
+
 def ibuki_team(im,hp,ready,danger,*,protect=False):
  global ibuki_front,pending,master_plan
  ibuki_front=False
@@ -706,6 +732,7 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
  slot=found[0]
  ibuki_front=(dedicated and slot==0 and all(hp)
               and '诸葛孔明' in names[1] and castoria_evidence(im,names[2]))
+ if slot==0 and not protect and ibuki_cleanup(im,hp):return []
  now=time.monotonic()
  npct=charge_estimates(im,ready,(slot,))[slot]
  # Skill cooldowns are read from the current position, even after two KOs.

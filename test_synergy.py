@@ -10,6 +10,63 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_ibuki_conserves_only_one_safe_turn_per_wave(self):
+        import auto_grind as g
+        from unittest.mock import Mock
+        key='1000715-4'
+        group=[['甲','rider',172475],['乙','rider',110334]]
+        frame=self.last_mob()
+        frame[43:50,247:275]=0
+        frame[23:30,201:211]=(32,12,200)
+        ocr=Mock()
+        with patch.multiple(party,BOSSES={key:dict(end=group,waves=3)},quest_key=key,mode='aoe',
+                            preferences={},fixed_party=False,own=True,borrowed_role='ibuki_castoria'), \
+             patch.object(g,'skill_times',{}),patch.object(g,'ocr',ocr,create=True), \
+             patch.object(g,'wave_pair',return_value=(2,3)) as pair:
+            def hold(first='13,231',second='13231',count='还剩1名',hp=(.6,.56,.65)):
+                ocr.text_rec.return_value=([(count,.99),(first,.99),(second,.96)],None)
+                return g.ibuki_cleanup(frame,hp)
+            self.assertFalse(hold(count='还剩2名'))
+            self.assertFalse(hold(second='1323'))
+            self.assertFalse(hold(first='113,231',second='113231'))
+            self.assertFalse(hold(hp=(.3,1.,1.)))
+            self.assertFalse(hold(first='15,001',second='15001'))
+            frame[43:50,247:275]=(30,30,230)
+            self.assertFalse(hold())
+            frame[43:50,247:275]=0
+            for changes in (dict(fixed_party=True),dict(quest_key=''),dict(preferences={'mode':'farm'}),
+                            dict(own=False),dict(borrowed_role='castoria')):
+                with patch.multiple(party,**changes):
+                    self.assertFalse(hold())
+            self.assertTrue(hold())
+            self.assertFalse(hold())
+            self.assertEqual(g.ibuki_hand_hp(frame),13231)
+            ocr.text_rec.return_value=([('还剩1名',.99),('13,231',.99),('1,231',.99)],None)
+            self.assertFalse(g.ibuki_hand_hp(frame))
+            ocr.text_rec.return_value=([('还剩1名',.99),('13,231',.99),('13,231',.99)],None)
+            with patch.object(g.time,'monotonic',return_value=g.skill_times['cleanup',2][-1]+9):
+                self.assertFalse(g.ibuki_hand_hp(frame))
+            pair.return_value=(3,3)
+            self.assertFalse(g.ibuki_hand_hp(frame))
+            self.assertFalse(hold())
+            self.assertTrue(hold('2,782','2782'))
+
+    def test_ibuki_cleanup_demands_advantaged_damage_cards(self):
+        best=(384,537,691)
+        crits={384:100,537:60,691:100}
+        colors={384:'R',537:'B',691:'R'}
+        roles=dict.fromkeys(best,'')
+        def spend(hp=2782,effective=best):
+            return tactics.normal_finish(hp,best,crits,colors,roles,set(effective))
+        self.assertTrue(spend())
+        self.assertFalse(spend(hp=0))
+        self.assertFalse(spend(effective=()))
+        self.assertTrue(spend(hp=13231))
+        roles[691]='helper'
+        self.assertFalse(spend(hp=13231))
+        roles[384]='helper'
+        self.assertFalse(spend())
+
     def test_waver_tops_up_support_chain_with_ibuki_already_full(self):
         def step(gauges,final=True,team=True,buttons=(288,)):
             return tactics.ibuki_step(0,buttons,100,team=team,final=final,

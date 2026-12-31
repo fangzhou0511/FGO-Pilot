@@ -361,7 +361,14 @@ def orion_chain(nps,same,colors,crits,values,threat):
  if len(nps)==2:return nps,[last]
  return None
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None):
+def normal_finish(hp,best,crits,colors,roles,effective):
+ # A support's class advantage alone must not cancel a damaging NP.
+ if not 0<hp<=15000:return False
+ hits=[x for x in best if x in effective and roles.get(x)!='helper' and colors[x]=='R']
+ if hp<=3000:return any(crits[x]>=80 for x in hits)
+ return len(hits)>=2 and max(crits[x] for x in hits)>=80
+
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -381,6 +388,7 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
  values=weighted(values,roles)
  if blocked or played:return restricted_hand(result,values,owners,crits,colors,roles,blocked,played)
  best=select(values,owners,crits,colors,roles=roles)
+ if not boosted and normal_finish(finish_hp,best,crits,colors,roles,effective):return [],best
  if cleanup:
   same=np_cards(im,523,owners)
   if any(colors[x]=='R' and x not in resisted and roles[x]!='helper'
@@ -528,6 +536,20 @@ def lone_charged_hp(a,*,rows=(),read=None,drain=False):
   digits=[s for s,u,y in rows if x-17<u<x+34 and 24<=y<=39]
   if len(digits)!=1:return 0
  if len(counts)!=1 or counts[0] not in ('还剩1名','还剩1久'):return 0
+ return _agreed_hp(digits)
+
+def cleanup_hp(a,read):
+ bars=list(_enemy_bars(a))
+ if len(bars)!=1:return 0
+ x,bar,red,charged=bars[0]
+ if charged or red[:,18:].sum()>4 or (bar[:,18:].max(axis=2)<110).mean()<.75:return 0
+ crops=(a[27:46,532:585],a[23:40,x-21:x+42],a[24:40,x-34:x+43])
+ labels=read([cv.resize(c,None,fx=4,fy=4,interpolation=cv.INTER_CUBIC) for c in crops])[0]
+ if (not labels or len(labels)!=3 or labels[0][0]!='还剩1名'
+     or any(not score>=.93 for _,score in labels)):return 0
+ return _agreed_hp([s for s,_ in labels[1:]])
+
+def _agreed_hp(digits):
  values=set()
  for s in digits:
   text=unicodedata.normalize('NFKC',s)
