@@ -409,7 +409,8 @@ class SkillPlan:
             return []
         self.pending = None
         choices = []
-        waiting = party.goetia_opening(party.quest_key)
+        waiting = (party.goetia_opening(party.quest_key)
+                   or party.wait_on_russia_hud(party.quest_key,rows))
         for slot, centers in enumerate(CENTERS):
             if (slot==2 and not party.own and party.borrowed_name
                     and party.borrowed_role in ('single','aoe')):

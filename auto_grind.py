@@ -148,7 +148,7 @@ def stage(im):
  return 3 if total and current==total else current
 
 def reserve_np(result,wave,own,role,danger=False,*,intact=True,rescue=False):
- if party_ai.goetia_opening(party_ai.quest_key):return []
+ if wait_opening():return []
  if party_ai.quest_key=='3000006-1' and wave==1 and not (danger or rescue):
   return [p for p in result if p[1]!=385]
  if party_ai.quest_key in tactics.WAIT_ENEMY_NP:
@@ -209,7 +209,20 @@ class TacticHandoff(Exception):
 def future_team():
  return party_ai.own and party_ai.borrowed_role=='ibuki_castoria' and party_ai.goetia_duel()
 
-def future_turn(im):
+def wait_opening(im=None):
+ if party_ai.goetia_opening(party_ai.quest_key):return True
+ phase=party_ai.russia_finale()
+ if phase!='kadoc':return phase=='survive'
+ # The first three regular attacks consume Anastasia's invincibility.
+ # The hand may cover the turn counter. Only an Attack-phase read can
+ # release the hold. These flags are reset on each new battle.
+ if skill_times.get('kadoc_later'):return False
+ if im is None:return True
+ if future_turn(im,'皇女')==1:return True
+ skill_times['kadoc_later']=True
+ return False
+
+def future_turn(im,boss='盖提亚'):
  # The OCR can drop the narrow 1 in 1回合. Include the tens position
  # when matching its glyph, so that 11 does not restart the opening.
  def first(a):
@@ -221,7 +234,7 @@ def future_turn(im):
  turns=[int(m[1]) for value,score in rows if score>=.88 and
         (m:=re.fullmatch(r'([1-9][0-9]?)回合',unicodedata.normalize('NFKC',value).strip()))]
  if len(turns)==2 and turns[0]==turns[1] and turns[0]>1:return turns[0]
- raise TacticHandoff('盖提亚回合数字不明确，保留当前回合')
+ raise TacticHandoff(boss+'回合数字不明确，保留当前回合')
 
 def future_hand(cards,played):
  stamp=skill_times.get('future_stamp',-999)
@@ -1527,9 +1540,9 @@ def buffs(im):
  if party_ai.quest_key in PROLOGUE_PAIR:
   return prologue_step(im,hp,ready,danger,now)
  if not (urgent or ready) and all(hp) and king_last_point(im):return []
- if party_ai.goetia_opening(party_ai.quest_key):
-  # Phase one ends on the enemy's charge. Keep the heal above and
-  # Waver's defense, without spending turns preparing a damage chain.
+ if wait_opening(im):
+  # Survival or opening immunity. Keep the heal above and Waver's
+  # defense, without spending turns preparing a damage chain.
   if (hp[1] and 288 not in skill_times and lineup(im)
       and match(im[326:370,267:309],front[332:364,272:304])>.92):
    skill_times[288]=now

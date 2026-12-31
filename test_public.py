@@ -1001,6 +1001,85 @@ class PublicTests(unittest.TestCase):
             self.assertTrue(f.reason())
             self.assertTrue(farm.Farm(dict(cfg,runs=3),Path(d)).reason())
 
+    def test_russia_finale_routes_and_tree_resistance(self):
+        p=g.party_ai
+        units=[('坂田金时','黄金冲击','berserker','single'), ('奥斯曼狄斯','光辉之大复合神殿','rider','single'),
+               ('迦摩','持爱却枯无恋也','assassin','single'), ('山中老人','死告天使','assassin','single'),
+               ('光之高扬斯卡娅','灵裳重光','assassin','aoe'), ('雾都弃子','解体圣母','assassin','single')]
+        def row(i,y=115):
+            name,title,_,_=units[i]
+            return [('100/100',88,y),('从者'+name,240,y+43),('宝具'+title+'等级2',233,y+69)]
+        cases=[('3000124-1',21,1,'rider',380590,'survive'),('3000124-2',21,2,'rider',245005,'golem'),
+               ('3000125-1',22,1,'rider',497751,'ivan'),('3000125-3',22,3,'caster',235273,'kadoc'),
+               ('3000125-4',22,4,'rider',152189,'tree')]
+        for key,section,phase,enemy,hp,tag in cases:
+            q=dict(war=301,section=section,phase=phase,waves=1,end=[['首领',enemy,hp]])
+            with self.subTest(key=key),patch.multiple(
+                    p,quest_key=key,mode='single',waves=1,enemy=enemy,fixed_party=False,preferences={},
+                    own=False,units=units,BOSSES={key:q},tries=0,borrowed_role='',borrowed_name='',borrowed_class=''):
+                self.assertEqual(p.russia_finale(),tag)
+                cls='rider' if tag=='kadoc' else 'assassin'
+                self.assertEqual(p.choose(row(0),None)[0][:2],('筛选克制职阶',p.TABS[cls]))
+                self.assertEqual(p.choose(row(4),None)[0][0],'翻页找输出')
+                if tag=='tree':
+                    self.assertEqual(p.choose(row(3),None)[0][0],'翻页找输出')
+                    self.assertEqual(p.choose(row(5),None)[0][0],'高等级助战')
+                    self.assertEqual(p.borrowed_name,'雾都弃子')
+                    p.tries=4
+                    self.assertEqual(p.choose(row(3),None)[0][0],'高等级助战')
+                if tag=='kadoc':
+                    self.assertEqual(p.choose(row(1),None)[0][0],'高等级助战')
+                else:
+                    self.assertEqual(p.choose(row(2),None)[0][0],'高等级助战')
+                p.tries=9
+                self.assertNotEqual(p.choose(row(4),None)[0][0],'高等级助战')
+                for change in (dict(phase=0),dict(war=302),dict(waves=3),dict(section=1),
+                               dict(end=[['首领',enemy,hp+1]]),dict(end=q['end']*2)):
+                    with patch.dict(q,change):
+                        self.assertFalse(p.russia_finale())
+                for change in (dict(support='single'),dict(enemy='rider'),dict(party=2),
+                               dict(auto_party=False),dict(mode='farm')):
+                    with patch.object(p,'preferences',change):
+                        self.assertFalse(p.russia_finale())
+
+    def test_survival_and_kadoc_immunity_keep_ordinary_cards_playable(self):
+        import portable_vision as vision
+        import portable_skills as skills
+        from test_portable import sample_hand
+        from test_borrowed_portable import board
+        p=g.party_ai
+        for tag,key in (('survive','3000124-1'),('kadoc','3000125-3')):
+            with self.subTest(tag=tag),patch.multiple(
+                    p,quest_key=key,russia_finale=lambda:tag,own=False,borrowed_name='坂田金时',
+                    borrowed_class='berserker',borrowed_role='single'),patch.object(g,'skill_times',{}):
+                im,rows=sample_hand()
+                one=[('1回合',559,56)]
+                later=[('2回合',557,57)]
+                with patch.object(vision,'np_slots',return_value=[2]) as slots, \
+                     patch.object(vision,'enemy_gauges',return_value=(True,False)):
+                    for extra in (one,[],one+later,one+[('2回合',230,250)]):
+                        cards=vision.decide(rows+extra,im,quest=key,role='single')
+                        self.assertEqual(len(cards),3)
+                        self.assertTrue(all(c[0]=='普通指令卡' for c in cards))
+                    slots.assert_not_called()
+                    vision.decide(rows+later,im,quest=key,role='single')
+                    self.assertEqual(slots.called,tag=='kadoc')
+                im,rows=board(percent=70,wave='1/1')
+                self.assertFalse(skills.SkillPlan().decide(rows+one,im,1))
+                self.assertEqual(bool(skills.SkillPlan().decide(rows+later,im,1)),tag=='kadoc')
+                nps=[('就绪宝具',523,113)]
+                self.assertFalse(g.reserve_np(nps,3,False,'single',True))
+                with patch.object(g,'future_turn',return_value=1):
+                    self.assertTrue(g.wait_opening(im))
+                self.assertFalse(g.reserve_np(nps,3,False,'single',True))
+                with patch.object(g,'future_turn',return_value=2):
+                    self.assertEqual(g.wait_opening(im),tag=='survive')
+                self.assertEqual(g.reserve_np(nps,3,False,'single',True),[] if tag=='survive' else nps)
+                with patch.object(g,'future_turn',side_effect=AssertionError('do not restart the opening')):
+                    self.assertEqual(g.wait_opening(im),tag=='survive')
+                g.skill_times.clear()
+                self.assertFalse(g.reserve_np(nps,3,False,'single'))
+
     def test_russia_mixed_waves_look_for_two_damage_dealers(self):
         p = g.party_ai
         units = [('坂田金时','黄金冲击','berserker','single'),

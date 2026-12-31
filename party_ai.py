@@ -541,6 +541,42 @@ def russia_mixed():
             and [(c,h) for _,c,h in q.get('end',())]==[(cls,hp)])
 
 
+# Phase-specific mechanics and the first visible bar, checked against
+# https://fgo.wiki/w/第一异闻带 . Do not infer these from a boss name.
+RUSSIA_FINALE = {
+    '3000124-1': (21,1,'rider',380590,'survive'),
+    '3000124-2': (21,2,'rider',245005,'golem'),
+    '3000125-1': (22,1,'rider',497751,'ivan'),
+    '3000125-3': (22,3,'caster',235273,'kadoc'),
+    '3000125-4': (22,4,'rider',152189,'tree'),
+}
+
+
+def russia_finale():
+    row=RUSSIA_FINALE.get(_auto_encounter())
+    if (not row or fixed_party or mode!='single' or waves!=1
+            or preferences.get('support','auto')!='auto' or not preferences.get('auto_party',True)
+            or preferences.get('party',1)!=1):
+        return ''
+    q=BOSSES.get(quest_key,{})
+    section,phase,cls,hp,mechanic=row
+    if (q.get('war')==301 and q.get('section')==section and q.get('phase')==phase
+            and q.get('waves')==1 and enemy==cls
+            and [(c,h) for _,c,h in q.get('end',())]==[(cls,hp)]):
+        return mechanic
+    return ''
+
+
+def wait_on_russia_hud(key,rows):
+    """Portable mode needs positive evidence that the opening has ended."""
+    if key!=quest_key:return False
+    phase=russia_finale()
+    if phase!='kadoc':return phase=='survive'
+    turns={int(m[1]) for s,x,y in rows if 525<x<594 and 47<y<70
+           and (m:=re.fullmatch(r'([1-9]\d?)回合',norm(s)))}
+    return len(turns)!=1 or 1 in turns
+
+
 def russia_captain():
     # Section 12-2 ends at the captain's first break. The list contains
     # 99 regular enemies, not 100 simultaneous targets.
@@ -651,6 +687,8 @@ def choose(rows, im):
     strict_duel=((key in SOLOMON_DUELS or any(key==r[0] for r in RUSSIA_BRANCHES.values()))
                  and desired=='single' and not fixed_party
                  and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==[target])
+    finale=russia_finale()
+    if finale:strict_duel=True
     if strict_duel and target in COUNTER:
         priority=(COUNTER[target],)
     # On the 900k throne fight, a high first-turn burst reduces the time
@@ -749,6 +787,16 @@ def choose(rows, im):
                 score=lv+5*int(power[1])+5*(name=='坂田金时')
                 options.append((score,y,kind,detail))
             continue
+        if finale and kind=='single' and cls==COUNTER.get(target):
+            # The tree's first two bars resist Buster. Prefer a verified
+            # Quick assassin over a Buster burst until the fourth page.
+            quick={'迦摩':'持爱却枯无恋也','雾都弃子':'解体圣母','谜之女主角x':'无铭胜利剑'}
+            if finale=='tree':
+                if name in quick and np_name.startswith(quick[name]):
+                    bonus+=50
+                elif tries<4:
+                    continue
+            if name in ('迦摩','奥斯曼狄斯'):bonus+=18
         if captain and tries<5:
             if (lv>=100 and (kind,cls,name)==('single','berserker','坂田金时')
                     and re.match(r'黄金冲击等级[3-5](?!\d)',np_name)):

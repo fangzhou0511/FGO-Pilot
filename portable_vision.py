@@ -210,8 +210,9 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
                         for s,x,y in rows):
         wave=1
     rescue = bool(wave and rescue_single(a, own, role))
-    from party_ai import goetia_opening
-    skip_np = goetia_opening(quest) or (chain and not (threat or rescue))
+    from party_ai import goetia_opening, wait_on_russia_hud
+    skip_np = (goetia_opening(quest) or wait_on_russia_hud(quest,rows)
+               or (chain and not (threat or rescue)))
     slots = [] if skip_np else np_slots(rows, a, ready, templates)
     slots=[i for i in slots if NP_X[i] not in played]
     if slots:
