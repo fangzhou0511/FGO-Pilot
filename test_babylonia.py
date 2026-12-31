@@ -7,6 +7,27 @@ from unittest.mock import patch
 import party_ai as p
 
 
+class SerpentHand(unittest.TestCase):
+    def test_substitute_saber_must_not_displace_kama_chain(self):
+        import auto_grind as g
+        import tactics as t
+        owners=dict(zip(t.XS,(1,2,1,2,1)))
+        skills=[('誓约胜利之剑',385,113)]
+        with patch.object(t,'faces',return_value=owners),patch.object(t,'np_cards',return_value=[231,537]):
+            for key in p.SERPENT_DUELS:
+                actions,blocked=g.serpent_hand(None,key,skills,set())
+                self.assertEqual((actions,blocked),([],{231,537}))
+                values=dict.fromkeys(t.XS,1.)
+                values.update({231:10.,537:10.})
+                _,cards=t.restricted_hand(actions,values,owners,dict.fromkeys(t.XS,0),
+                                          dict.fromkeys(t.XS,'R'),{},blocked,{})
+                self.assertEqual(set(cards),{77,384,691})
+            self.assertEqual(g.serpent_hand(None,'1000712-3',skills,set()),(skills,set()))
+            utility=[('石兵八阵',246,113),('就绪宝具',523,113)]
+            self.assertEqual(g.serpent_hand(None,'1000712-4',skills+utility,{77}),(utility,{77,231,537}))
+            self.assertEqual(g.serpent_hand(None,'1000712-4',utility,{77}),(utility,{77}))
+
+
 UNITS=[
     ('谜之代行者C.I.E.L','第七圣典：断罪死','moonCancer','single'),
     ('BB','C.C.C.','moonCancer','single'),('BB','C.C.C.','moonCancer','aoe'),

@@ -227,6 +227,18 @@ def break_evade(im,quest,nps,normal,borrowed=''):
  info('反转崔斯坦 回避已确认，先用普攻破回避')
  return (normal[:1]+nps+normal[1:])[:3]
 
+def serpent_hand(im,key,nps,blocked):
+ # Quetzalcoatl nullifies Good attackers. Excalibur deals no useful
+ # damage here. Keep utility NPs (buff removal, stun, or defense down).
+ # Don't forbid normal cards outright: restricted_hand can use them to
+ # fill an otherwise incomplete hand. No guesses about the party order.
+ if key not in party_ai.SERPENT_DUELS:return nps,blocked
+ ignored={x for name,x,_ in nps if name=='誓约胜利之剑'}
+ if not ignored:return nps,blocked
+ owners=tactics.faces(im)
+ skipped={p for x in ignored for p in tactics.np_cards(im,x,owners)}
+ return [p for p in nps if p[1] not in ignored],blocked|skipped
+
 def choose(im,attack_hint=None):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
  wave=tactical_wave(im,attack_hint)
@@ -265,6 +277,7 @@ def choose(im,attack_hint=None):
  blocked=tactics.locked_cards(im)
  played=tactics.played_cards(im)
  result=[p for p in result if p[1] not in blocked and p[1] not in played]
+ result,blocked=serpent_hand(im,party_ai.quest_key,result,blocked)
  if ibuki_front and party_ai.own and party_ai.borrowed_role=='ibuki_castoria':
   result=[('伊吹御灵·八脉怒涛',x,y) if x==246 else (name,x,y) for name,x,y in result]
  intact=ibuki_front if active_role()!='castoria' else time.monotonic()-skill_times.get('arts_front',-999)<15
@@ -493,6 +506,7 @@ def replacement_skills(im,hp,ready,danger,controlled=None):
     if controlled is not None:controlled.add(i)
     if not danger and stage(im)!=3:continue
     act=cast(i,buttons[0],saber_ref,235,'领袖气质')
+    if not act and party_ai.quest_key in party_ai.SERPENT_DUELS:continue
     if not act and i not in ready:act=cast(i,buttons[2],saber_ref,341,'闪耀之路')
     if not act and i in ready and bright_button(im,buttons[1]):
      # The same icon resamples differently in the centre and right slots.
