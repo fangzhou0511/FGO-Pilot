@@ -19,6 +19,44 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_arts_top_up_after_substitutions(self):
+        t=g.tactics
+        a=np.zeros((432,768,3),np.uint8)
+        values=dict(zip(t.XS,[2.,2.,3.,3.,3.8]))
+        owners=dict(zip(t.XS,[0,1,0,2,2]))
+        crits=dict.fromkeys(t.XS,100)
+        colors=dict(zip(t.XS,'BBRGB'))
+        original=(384,537,691)
+        def play(hand=original):
+            return t.charge_chain(a,hand,values,owners,crits,colors)
+        self.assertEqual(play(),original)
+        for x,n in zip((94,286,478),(58,78,74)):
+            a[408,x:x+n,2]=134
+        self.assertEqual(play(),(77,231,691))
+        for hazard in ((True,False),(False,True)):
+            with patch.object(t,'enemy_gauges',return_value=hazard):
+                self.assertEqual(play(),original)
+        crits[691]=30
+        self.assertEqual(play(),original)
+        crits[691]=100
+        owners[691]=0
+        self.assertEqual(play(),original)
+
+    def test_relief_saber_waits_for_charge(self):
+        rng=np.random.default_rng(43)
+        ref=rng.integers(0,256,(432,768,3),dtype=np.uint8)
+        other=rng.integers(0,256,ref.shape,dtype=np.uint8)
+        with patch.multiple(g,skill_times={},pending=None,front=other,stage=lambda a:3),patch.object(
+                g.Path,'is_file',return_value=True),patch.object(
+                    g.tactics,'pic',side_effect=lambda name: ref if name=='saber_relief' else other):
+            def plan(ready):
+                return g.replacement_skills(ref,[0,1,0],ready,False)
+            self.assertEqual(plan([]),[('技能领袖气质',235,349)])
+            self.assertEqual(plan([]),[('技能闪耀之路',341,349)])
+            self.assertFalse(plan([]))
+            self.assertEqual(plan([1]),[('技能龙之炉心',288,349)])
+            self.assertFalse(plan([1]))
+
     def test_miniature_cards_during_attack_are_not_a_hand(self):
         from logic import decide
         im=np.zeros((432,768,3),np.uint8)

@@ -12,7 +12,7 @@ import unicodedata
 import cv2 as cv
 import numpy as np
 
-from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter
+from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -216,6 +216,8 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False):
         same = np_cards(a, NP_X[slots[0]], owners) if len(slots) == 1 else []
         pool = same if len(same) >= 2 else XS
         hand = sorted(sorted(pool, key=values.get, reverse=True)[:remaining], key=values.get)
+    elif not chain:
+        hand = charge_chain(a,hand,values,owners,crits,colors)
     return ([('就绪宝具', NP_X[i], 113) for i in slots]
             + [('普通指令卡', x, 300) for x in hand])
 

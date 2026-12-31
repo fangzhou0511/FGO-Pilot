@@ -65,7 +65,7 @@ crit_examples={
  'frame153':'--1--','frame163':'1--1-','frame168':'-41-1','frame173':'47---',
  'frame189':'2-X57','frame240':'4--X6','frame246':'43X7-','frame252':'11655',
  'frame261':'113-2','frame269':'2--42','frame270':'5-1-3','frame302':'2-428',
- 'frame422':'2-321','redcrit':'6-1X-','arjuna_np':'-3-34',
+ 'frame422':'2-321','redcrit':'6-1X-','arjuna_np':'-3-34','arts_crit':'XXXXX',
  'vlad_np':'--99-','herc_chain':'-41-1','dual_np':'--81-','scathach':'----1'}
 def crit_templates():
  for f,labels in crit_examples.items():
@@ -99,6 +99,17 @@ def select(values,owners,crits,colors,allowed=XS):
   power=sum(values[x]*(1+i*.2)+(.45 if buster else 0)*(1+crits[x]/100) for i,x in enumerate(seq))
   return (full,power+(1.9 if chain else 0)+(1.15 if all(colors[x]=='R' for x in seq) else 0))
  return max(permutations(allowed,3),key=score)
+def charge_chain(a,original,values,owners,crits,colors):
+ # Use an Arts chain to top up three different allies before a burst turn.
+ # This is only called when no NP was selected.
+ if len({owners[x] for x in original})==1 or any(enemy_gauges(a)):return original
+ pool=[x for x in XS if colors[x]=='B' and crits[x]>=80]
+ if len({owners[x] for x in pool})<3:return original
+ levels=[(a[408,x:x+82,2]>=90).mean() for x in (94,286,478)]
+ if min(levels)<.63 or sum(v>=.78 for v in levels)<2:return original
+ choices=[seq for seq in permutations(pool,3) if len({owners[x] for x in seq})==3]
+ return max(choices,key=lambda seq:sum((1+i*.2)*values[x] for i,x in enumerate(seq)))
+
 def np_cards(im,x,owners):
  # Use the visible NP portrait, independent of the servant's initial position.
  portrait=im[64:128,x-57:x+57]
@@ -123,7 +134,7 @@ def optimize(im,result,xs,red,blue,advantage):
  if len(result)==1 and result[0][0]=='月女神的纯洁之爱':
   same=[x for x in XS if sim(im[228:323,x-48:x+46],pic('frame240')[262:292,51:100])>.8]
   if len(same)>=2:return result[:1],sorted(sorted(same,key=values.get,reverse=True)[:2],key=values.get)
- if not result:return [],best
+ if not result:return [],charge_chain(im,best,values,owners,crits,colors)
  if len(result)==1:
   same=np_cards(im,result[0][1],owners)
   if len(same)>=2:

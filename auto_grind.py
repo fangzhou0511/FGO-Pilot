@@ -240,7 +240,7 @@ def combo(im,hp,ready,danger,finish=False):
   global pending
   skill_times[x]=now
   pending=None if slot is None else (slot,now)
-  info('配合 波次%s NP估计%s %s 目标%s',wave,npct,name,slot)
+  info('配合 波次%s NP估计%s %s 目标%s',wave,npct,name,'无指定' if slot is None else slot+1)
   return [('技能'+name,x,349)]
  if current in riders:
   ref=tactics.pic(riders[current])
@@ -332,6 +332,23 @@ def replacement_skills(im,hp,ready,danger):
   if (danger or hp[i]<.42) and portrait(x,front,92):
    act=cast(i,buttons[2],front,150,'失落星环')
    if act:return act
+  if Path('samples/saber_relief.png').is_file():
+   saber_ref=tactics.pic('saber_relief')
+   if portrait(x,saber_ref,281) and (danger or stage(im)==3):
+    act=cast(i,buttons[0],saber_ref,235,'领袖气质')
+    if not act and i not in ready:act=cast(i,buttons[2],saber_ref,341,'闪耀之路')
+    if not act and i in ready:act=cast(i,buttons[1],saber_ref,288,'龙之炉心')
+    if act:return act
+   if portrait(x,saber_ref,478):
+    act=cast(i,buttons[1],saber_ref,478,'鲜血的传承')
+    if act:return act
+  if Path('samples/mhx_low.png').is_file():
+   ref=tactics.pic('mhx_low')
+   if portrait(x,ref,478) and (danger or hp[i]<.42 or i in ready):
+    for j,src,label in ((0,426,'支援炮击'),(2,532,'银河流星剑'),(1,478,'直觉')):
+     if j==1 and not (danger or hp[i]<.42):continue
+     act=cast(i,buttons[j],ref,src,label)
+     if act:return act
   if Path('samples/vlad_relief.png').is_file() and portrait(x,tactics.pic('frame235'),92):
    ref=tactics.pic('vlad_relief')
    for j,src,label,enabled in ((2,341,'大公战续',danger or hp[i]<.45),
@@ -394,10 +411,20 @@ def buffs(im):
   if x==596 and slot==1 and lineup(im):
    # Instant Enhancement on a different outfit cannot charge Waver.
    return [('收起御主技能',716,185)]
+  if x==544 and Path('samples/association_heal.png').is_file():
+   ref=tactics.pic('association_heal')[170:204,527:561]
+   if match(im[161:217,519:569],ref)>.93:
+    pending=None
+    return [('技能御主全体回复',544,187)]
   if match(im[161:217,x-25:x+25],master_icons[x])>.89:
    pending=(slot,now)
    return [('技能御主'+{544:'治疗',596:'瞬间强化',650:'闪避'}[x],x,187)]
   return [('收起御主技能',716,185)]
+ if (low and 544 not in skill_times and Path('samples/association_heal.png').is_file()
+     and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82):
+  skill_times[544]=now
+  master_plan=(544,min(low,key=hp.__getitem__),now)
+  return [('展开御主技能',716,185)]
  if lineup(im):
   if stage(im)==3 or danger:
    relief=replacement_skills(im,hp,ready,danger)
