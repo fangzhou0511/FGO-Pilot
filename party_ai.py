@@ -35,11 +35,11 @@ preferences={}
 fixed_party=False
 QUESTS = SPOTS['quests']
 TABS = dict(saber=95, archer=136, lancer=177, rider=217, caster=257, assassin=298,
-            berserker=338, avenger=380)
+            berserker=338, avenger=380, alterEgo=380)
 
 
 def tab_x(im, cls):
-    if im is None or cls not in TABS or cls in ('berserker','avenger') or not (ROOT/'samples/support.png').is_file():
+    if im is None or cls not in TABS or cls in ('berserker','avenger','alterEgo') or not (ROOT/'samples/support.png').is_file():
         return TABS.get(cls,55)
     x=TABS[cls]
     data=np.fromfile(ROOT/'samples'/'support.png',dtype=np.uint8)
@@ -287,6 +287,9 @@ def choose(rows, im):
         desired = selected
     key = _auto_encounter() if automatic else ''
     priority = CAMELOT_CLASSES.get(key, ())
+    # Long routes have a dedicated tab for each class, with Berserker last.
+    route = priority if len(priority)>=3 else ()
+    last_tab = 1+4*(len(route)-1) if route else 9
     can_switch = _can_switch()
     options = []
     alternate = []
@@ -301,9 +304,11 @@ def choose(rows, im):
         kind, cls = _identify(detail)
         # Search only a bounded number of pages for the preferred class.
         # A matching DPS already on screen needs no tab change or refresh.
-        fallback = automatic and desired=='single' and tries>=5 and can_switch
+        fallback = automatic and not route and desired=='single' and tries>=5 and can_switch
         if (desired=='castoria' or fallback) and '卡斯特' in detail and kind=='support' and cls=='caster':
             options.append((lv+180, y, 'castoria', detail))
+            continue
+        if route and (kind!=desired or cls not in route or (cls=='berserker' and tries<last_tab)):
             continue
         if priority and tries<5 and cls not in priority:
             continue
@@ -326,7 +331,7 @@ def choose(rows, im):
         # These have damaging NPs but are primarily buffers. Reserve them
         # for a last resort when a dedicated damage dealer is unavailable.
         if re.search('光之高扬斯卡娅|奥伯龙|灵裳重光|于彼方点缀的梦之童话', detail):
-            if automatic and tries < 9:
+            if automatic and (route or tries < 9):
                 continue
             score -= 80
         if automatic and tries < 9 and (score < 240 or _affinity(cls) < 0):
@@ -346,6 +351,12 @@ def choose(rows, im):
         if tries==1:return [('查找术呆',tab_x(im,'caster'),77)]
         if tries<10:return [('翻页找输出',350,351)]
         return []
+    if route and tries<=last_tab+3:
+        if tries%4==1:
+            cls = route[tries//4]
+            label = '筛选狂阶' if cls=='berserker' else '筛选克制职阶'
+            return [(label,tab_x(im,cls),77)]
+        return [('翻页找输出',350,351)]
     if priority:
         if tries==1:
             cls = priority[0]
@@ -370,7 +381,7 @@ def choose(rows, im):
         return [('查找术呆', tab_x(im,'caster'), 77)]
     if tries in (5, 9):
         return [('筛选克制职阶', tab_x(im,COUNTER.get(target)) if tries == 5 or (desired == 'single' and can_switch) else 55, 77)]
-    if tries == 13 and selected=='auto':
+    if tries == last_tab+4 and selected=='auto':
         guests = [(x, y) for s, x, y in rows if '客将从者' in s and 140 < x < 450 and 112 < y < 369]
         if guests:
             own, borrowed_role = False, 'npc'

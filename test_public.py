@@ -153,6 +153,7 @@ class PublicTests(unittest.TestCase):
                 ('1000624-1','saber','avenger',380,'single'),
                 ('1000626-2','demonGodPillar','rider',217,'single'),
                 ('1000626-3','demonGodPillar','rider',217,'single'),
+                ('1000626-4','rider','alterEgo',380,'aoe'),
                 ('1000627-1','assassin','caster',257,'aoe'),
                 ('1000630-1','saber','archer',136,'single'),
                 ('1000630-2','archer','saber',95,'single'),
@@ -173,6 +174,29 @@ class PublicTests(unittest.TestCase):
                 p.tries=0
                 self.assertEqual(p.choose(rows,None),[('高等级助战',335,280)])
                 self.assertEqual((p.own,p.borrowed_name,p.borrowed_role),(False,'乙',mode))
+
+    def test_amon_and_ozymandias_routes(self):
+        p=g.party_ai
+        for key,mode,tabs in [('1000626-2','single',[217,298,257,338]),
+                              ('1000626-3','single',[217,298,257,338]),
+                              ('1000626-4','aoe',[380,217,338])]:
+            with self.subTest(key=key),patch.multiple(
+                    p,quest_key=key,mode=mode,preferences={},tries=0,own=False,
+                    borrowed_name='',borrowed_role='',fixed_party=True):
+                actions=[p.choose([],None)[0] for _ in range(len(tabs)*4)]
+                self.assertEqual([x for _,x,y in actions if y==77],tabs)
+                self.assertEqual(p.choose([],None),[])
+                p.tries=4*len(tabs)
+                self.assertEqual(p.choose([('客将从者',190,255)],None),[('剧情助战',324,285)])
+                rows=[('100/100',80,130),('从者甲',240,177)]
+                with patch.object(p,'_identify',return_value=(mode,'berserker')):
+                    p.tries=0
+                    self.assertEqual(p.choose(rows,None)[0][1],tabs[0])
+                    p.tries=4*len(tabs)-4
+                    self.assertEqual(p.choose(rows,None)[0][1],338)
+                    self.assertEqual(p.choose(rows,None),[('高等级助战',335,160)])
+                    p.preferences={'support':mode}
+                    self.assertEqual(p.choose(rows,None),[('高等级助战',335,160)])
 
     def test_camelot_fallback_and_overrides(self):
         p=g.party_ai

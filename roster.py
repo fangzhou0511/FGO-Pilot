@@ -47,7 +47,7 @@ CAMELOT_CLASSES = {
     '1000625-1': ('rider','berserker'),
     '1000625-2': ('lancer','berserker'),
     '1000626-1': ('rider',),
-    '1000626-4': ('berserker','alterEgo'),  # Rider and Caster
+    '1000626-4': ('alterEgo','rider','berserker'),  # Rider and Caster
     '1000627-1': ('caster','berserker'),
     '1000629-2': ('archer',),
     '1000630-1': ('archer',),               # Mordred
