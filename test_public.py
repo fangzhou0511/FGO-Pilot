@@ -225,6 +225,31 @@ class PublicTests(unittest.TestCase):
                 self.assertEqual(p.choose(rows,None),[('高等级助战',335,280)])
                 self.assertEqual((p.own,p.borrowed_name,p.borrowed_role),(False,'乙',mode))
 
+    def test_camelot_duel_borrow_and_roster(self):
+        p=g.party_ai
+        for key,enemy,cls,name,level in (
+                ('1000630-2','archer','saber','狄俄斯库里',90),
+                ('1000631-2','saber','archer','尤瑞艾莉',70),
+                ('1000631-3','lancer','saber','齐格鲁德',90),
+                ('1000632-1','lancer','saber','齐格鲁德',90)):
+            with self.subTest(key=key),patch.multiple(
+                    p,quest_key=key,enemy=enemy,mode='single',preferences={},tries=0,
+                    own=False,borrowed_name='',borrowed_role='',fixed_party=True,
+                    units=[('甲','一般宝具',cls,'single'),(name,'推荐宝具',cls,'single')]):
+                rows=[('100/100',80,130),('从者甲',240,177),
+                      (f'{level}/{level}',80,250),('从者'+name,240,297)]
+                self.assertEqual(p.choose(rows,None),[('高等级助战',335,280)])
+                r=server.Roster()
+                r.add('a','甲','single',cls,100,100,16)
+                r.add('b',name,'single',cls,level,level,7)
+                status=dict(activity='编队',enemy=enemy,key=key,mode='single')
+                self.assertEqual(r.suggest(settings.validate({}),status)['team'][0]['id'],'b')
+                p.preferences={'support':'single'}
+                self.assertEqual(p.choose(rows,None),[('高等级助战',335,160)])
+                p.preferences={}
+                p.quest_key='1000630-1'
+                self.assertNotEqual(p.choose(rows[2:],None)[0][0],'高等级助战')
+
     def test_support_diamond_layout(self):
         p=g.party_ai
         for compact,centers in ((True,[91,126,163,199,236,272,309,345,382]),

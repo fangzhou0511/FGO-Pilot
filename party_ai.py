@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cv2 as cv
 import numpy as np
-from roster import CAMELOT_CLASSES, COUNTERS as COUNTER, REVERSED, RULER_GIFT, camelot_score
+from roster import CAMELOT_CLASSES, COUNTERS as COUNTER, REVERSED, RULER_GIFT, camelot_score, duel_bonus
 
 ROOT = Path(__file__).resolve().parent
 info = logging.getLogger('grind').info
@@ -315,10 +315,14 @@ def choose(rows, im):
         if x >= 135 or not 112 < y < 390 or not m:
             continue
         lv = int(m[1])
-        if not 80 <= lv <= 120:
+        if not 70 <= lv <= 120:
             continue
         detail = _detail(rows, y)
         kind, cls = _identify(detail)
+        name = norm(detail.rsplit('从者',1)[-1]).partition('宝具')[0]
+        bonus = duel_bonus(key,cls,kind,name)
+        if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
+            continue
         # Search only a bounded number of pages for the preferred class.
         # A matching DPS already on screen needs no tab change or refresh.
         fallback = automatic and not route and desired=='single' and tries>=5 and can_switch
@@ -334,7 +338,7 @@ def choose(rows, im):
         if kind not in ('single', 'aoe'):
             continue
         power = re.search(r'等级([1-5])(?!\d)', detail)
-        score = lv + 5*(int(power[1])-1 if power else 0) + _affinity(cls)
+        score = lv + 5*(int(power[1])-1 if power else 0) + _affinity(cls) + bonus
         score += 26*('摩根' in detail) + 18*bool(re.search('金时|阿周那|伊吹童子|弗拉德|赫拉克勒斯', detail))
         if kind == desired:
             score += 200

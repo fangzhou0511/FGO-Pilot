@@ -49,6 +49,8 @@ CAMELOT_CLASSES = {
     '1000626-1': ('rider',),
     '1000626-4': ('alterEgo','rider','berserker'),  # Rider and Caster
     '1000627-1': ('caster','berserker'),
+    '1000628-1': ('berserker','pretender'),
+    '1000629-1': ('berserker','avenger'),
     '1000629-2': ('archer',),
     '1000630-1': ('archer',),               # Mordred
     '1000631-1': ('berserker','pretender'),
@@ -56,6 +58,22 @@ CAMELOT_CLASSES = {
     '1000631-3': ('saber',),
     '1000632-1': ('saber',),
 }
+
+
+# Class and NP role must match before a name can grant a bonus.
+_DUELS = {
+    '1000630-2': ('saber', {'狄俄斯库里':45}),  # pierces Tristan's evade
+    '1000631-2': ('archer', {'尤瑞艾莉':55,'俄里翁':35}),
+    '1000631-3': ('saber', {'齐格鲁德':45}),
+    '1000632-1': ('saber', {'齐格鲁德':45}),
+}
+
+
+def duel_bonus(key, cls, role, name):
+    if role!='single' or key not in _DUELS:
+        return 0
+    expected, bonuses=_DUELS[key]
+    return bonuses.get(name,0) if cls==expected else 0
 
 
 def camelot_score(key, cls):
@@ -438,6 +456,7 @@ class Roster:
                     value = entry['level'] + 35 * (entry['id'] in preferred)
                     if not support:
                         value += 20*(entry['role']==mode)
+                        value += duel_bonus(encounter,cls,entry['role'],entry['name'])
                         special = camelot_score(encounter, cls)
                         if special is not None:
                             value += special
