@@ -19,6 +19,33 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_waver_charge_after_both_attackers(self):
+        im=np.zeros((432,768,3),np.uint8)
+        now=g.time.monotonic()
+        def decision(percent,wave=3,ready=(0,2),eye=True,master=True,finish=False):
+            im[408,286:368,2]=0
+            im[408,286:286+round(percent*.82),2]=212
+            times={x:now for x in (45,97,150,288,341,426,478,532)}
+            if not eye:times[235]=now
+            if not master:times[596]=now
+            with patch.multiple(g,skill_times=times,master_plan=None,pending=None,
+                                identify_third=lambda a:'',active_role=lambda:'single',
+                                tactical_wave=lambda a:wave,match=lambda a,b:1.),patch.object(
+                                    g.party_ai,'own',False):
+                result=g.combo(im,[1,1,1],ready,False,finish)
+                target=g.pending[0] if g.pending else g.master_plan[1] if g.master_plan else None
+                return (result[0][0],target) if result else None
+        self.assertEqual(decision(94),('技能鉴识眼',1))
+        self.assertEqual(decision(94,eye=False),('展开御主技能',1))
+        self.assertFalse(decision(94,wave=1))
+        self.assertFalse(decision(94,finish=True))
+        self.assertFalse(decision(94,eye=False,master=False))
+        self.assertFalse(decision(75,eye=False))
+        self.assertFalse(decision(65))
+        self.assertFalse(decision(94,ready=(0,1,2)))
+        im[408,478:552,2]=212
+        self.assertEqual(decision(94,ready=(0,)),('展开御主技能',2))
+
     def test_partial_english_quest_badge(self):
         p=g.party_ai
         meta=dict(title='炎之村',war=106,section=12,phase=5,phases=[1,2,3,4,5],spot='东之村',

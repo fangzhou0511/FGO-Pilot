@@ -215,7 +215,7 @@ def refresh_third(im):
  return name
 def lineup(im):
  return all(match(im[234:307,x-43:x+46],front[255:288,x-23:x+24])>.74 for x in (92,281))
-def combo(im,hp,ready,danger):
+def combo(im,hp,ready,danger,finish=False):
  global pending,master_plan
  now=time.monotonic()
  wave=tactical_wave(im)
@@ -272,6 +272,16 @@ def combo(im,hp,ready,danger):
    master_plan=(596,i,now)
    return [('展开御主技能',716,185)]
   if npct[i]>=68 and available(235):return cast(235,'鉴识眼',i)
+ # Both attackers already have their NPs. With a healthy last group, enable
+ # Waver's defense down before them only if one remaining charge is enough.
+ if (wave==3 and not finish and set(ready)=={0,2} and hp[1]>0
+     and active_role() in ('aoe','single') and not party_ai.own):
+  if 72<=npct[1]<100 and available(235):return cast(235,'鉴识眼',1)
+  if 82<=npct[1]<100 and 596 not in skill_times:
+   skill_times[596]=now
+   master_plan=(596,1,now)
+   info('配合 预备孔明先手降防 NP估计%s',npct)
+   return [('展开御主技能',716,185)]
  if current=='剑王' and 2 in ready and available(478) and (wave!=2 or 0 not in ready):
   return cast(478,'龙之炉心')
  return []
@@ -330,11 +340,14 @@ def buffs(im):
   if x==596 and match(im[161:217,571:621],tactics.pic('frame434')[170:204,579:613])>.9:
    pending=(slot,now)
    return [('技能御主充能',596,187)]
+  if x==596 and slot==1 and lineup(im):
+   # Instant Enhancement on a different outfit cannot charge Waver.
+   return [('收起御主技能',716,185)]
   if match(im[161:217,x-25:x+25],master_icons[x])>.89:
    pending=(slot,now)
    return [('技能御主'+{544:'治疗',596:'瞬间强化',650:'闪避'}[x],x,187)]
   return [('收起御主技能',716,185)]
- if lineup(im):return combo(im,hp,ready,urgent)
+ if lineup(im):return combo(im,hp,ready,urgent,finish)
  arts=arts_team(im,ready,urgent)
  if arts:return arts
  for key,x,t in sorted(skills,key=lambda s:0 if s[0] in ('领导力','全体攻击提升','勇猛') else 1):
