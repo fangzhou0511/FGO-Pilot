@@ -271,6 +271,21 @@ class RewardTests(unittest.TestCase):
         self.assertIn('通关3次关卡 3/3 已自动领取',d.daily)
         self.assertFalse(self.page(r,*panel('daily',DAILY,'4/4')).all_done)
 
+    def test_new_year_daily_title_does_not_replace_counter_or_progress(self):
+        bonus='【2027年新年限定报酬2倍】'
+        rows,im=panel('daily',[('通关1次关卡',0,1,'')],'0/3')
+        rows.append((bonus,445,180))
+        self.assertEqual(mission_rows(rows,im),['通关1次关卡 0/1'])
+        self.assertFalse(mission_rows(rows[:-1]+[('【限特定关卡】',445,180)],im))
+        self.assertFalse(mission_rows([i for i in rows if i[0]!='0/1'],im))
+        self.assertFalse(mission_rows(rows,im,'weekly'))
+        ready=[(bonus[1:]+f'通关{n}次关卡',n,n,'已自动领取') for n in (1,2,3)]
+        r=self.start('daily')
+        self.page(r,rows,im,'查看日常任务')
+        self.assertFalse(self.page(r,*panel('daily',ready[:2],'3/3')).all_done)
+        self.assertFalse(self.page(r,*panel('daily',ready,'2/3')).all_done)
+        self.assertTrue(self.page(r,*panel('daily',ready,'3/3')).all_done)
+
     def test_unreliable_partial_progress_never_supplied_to_planner(self):
         rows,im=panel('weekly',[('完成任意关卡10次',4,10,'')],'2/7')
         self.assertEqual(mission_rows(rows,im),['完成任意关卡10次 4/10'])

@@ -128,6 +128,9 @@ def _task_cards(page,im,kind):
         pieces=[(v,x,s) for s,x,v in page.rows if 359<=x<=586 and y-40<=v<=y-13
                 and not re.search('领取|进行度|已完成|剩余|任务期限|^Mission$',s)]
         title=''.join(s for _,_,s in sorted(pieces))
+        # Seasonal bonus headings can occupy their own OCR row or be merged
+        # with the daily goal. Never strip an unknown objective or condition.
+        title=re.sub(r'^[【\[]?20\d\d年新年限定报酬[2-9]倍[】\]]?(?=(?:通?关|完成)[123]次)', '',title)
         title=re.sub(r'^关([123]次关卡)$',r'通关\1',title)
         title=re.sub(r'^败(?=\d)','击败',title)
         if not title or not START.search(title):continue
@@ -476,7 +479,9 @@ class Rewards:
         if self.tab=='weekly' and not summary and _weekly_full(p,im):summary='7/7'
         b,g,r=im[121:135,679:742].astype(np.int16).transpose(2,0,1)
         active=((g>135)&(g-r>56)&(b-r>23)&(g-b>4)).mean()>=.23
-        complete=(summary==('4/4' if self.tab=='daily' else '7/7')
+        daily_done=(summary=='4/4' or (summary=='3/3' and
+                    {line.split(' ')[1] for _,line,_ in cards}=={'1/1','2/2','3/3'}))
+        complete=((daily_done if self.tab=='daily' else summary=='7/7')
                   and not active and not p.matches('可领取|未完成|待领取',360,147,765,430)
                   and cards and all(re.search('已自动领取|已获取|已领取|领取完毕',s) for _,s,_ in cards))
         if not cards and not re.search('全部任务已完成|全部已领取|暂无任务|没有任务',p.text):
