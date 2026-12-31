@@ -19,6 +19,26 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_replacement_uses_actual_living_slot(self):
+        # The same portrait and icon can occupy different columns after a KO.
+        rng=np.random.default_rng(7)
+        ref=rng.integers(0,256,(432,768,3),dtype=np.uint8)
+        other=rng.integers(0,256,ref.shape,dtype=np.uint8)
+        blank=np.zeros_like(ref)
+        for slot,x,button in ((0,92,45),(1,281,235),(2,478,426)):
+            with patch.multiple(g,skill_times={},pending=None,front=other),patch.object(
+                    g.Path,'is_file',return_value=True),patch.object(
+                        g.tactics,'pic',side_effect=lambda name: ref if name=='scathach_relief' else other):
+                im=blank.copy()
+                im[332:364,button-16:button+16]=ref[332:364,219:251]
+                self.assertFalse(g.replacement_skills(im,[1]*3,[],True))
+                im[253:290,x-23:x+23]=ref[253:290,258:304]
+                self.assertFalse(g.replacement_skills(im,[0]*3,[],True))
+                self.assertFalse(g.replacement_skills(im,[1]*3,[],False))
+                self.assertEqual(g.replacement_skills(im,[1]*3,[],True),
+                                 [('技能斯卡哈闪避',button,349)])
+                self.assertFalse(g.replacement_skills(im,[1]*3,[],True))
+
     def test_nested_skill_dialog_after_restart(self):
         acts=[('确认技能',510,254)]
         rows=[('技能使用',376,109),('取消',255,255),('决定',512,255)]

@@ -12,7 +12,7 @@ import unicodedata
 import cv2 as cv
 import numpy as np
 
-from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np
+from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -208,7 +208,7 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False):
                             for s,x,y in rows):
             wave=1
         if wave:
-            slots=early_np(slots,wave,own,role,supports)
+            slots=early_np(slots,wave,own,role,supports,enemy_gauges(a)[0],supports)
         elif len(supports)==1:
             slots=sorted(slots,key=lambda i:i!=supports[0])
     if slots:

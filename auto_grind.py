@@ -102,13 +102,14 @@ def stage(im):
  current,total=wave_pair(im)
  return 3 if total and current==total else current
 
-def reserve_np(result,wave,own,role):
+def reserve_np(result,wave,own,role,danger=False):
  if wave not in (1,2):return result
  positions=(246,385,523)
  cards={positions.index(p[1]):p for p in result}
  supports=[i for i,p in cards.items() if p[0]=='石兵八阵' or
            (not own and i==1 and p[0]=='就绪宝具' and role in ('aoe','single'))]
- return [cards[i] for i in tactics.early_np(cards,wave,own,role,supports)]
+ waver=[i for i,p in cards.items() if p[0]=='石兵八阵']
+ return [cards[i] for i in tactics.early_np(cards,wave,own,role,supports,danger,waver)]
 
 def reinforcements(im):
  # One wave can contain several sets of three enemies. The index alone can't
@@ -127,10 +128,12 @@ def tactical_wave(im):
 
 def choose(im):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
+ wave=tactical_wave(im)
+ danger=tactics.enemy_gauges(im)[0]
  result=[('月女神的纯洁之爱',523,113)] if match(im[105:199,458:590],orion)>.8 else []
  for name,t in [('裁定归灭之回剑',arjuna),('血染的王鬼',vlad),('五行山',monk),('贯穿死翔之枪',scathach),('群攻宝具',aoe),('单体宝具',single),('射杀百头',hercules),('摩根宝具',morgan),('誓约胜利之剑',saber)]:
-  if name in ('血染的王鬼','五行山','射杀百头','单体宝具','贯穿死翔之枪') and max(match(im[:32,515:578],wave1),match(im[:32,515:578],wave2))>.92 and match(im[:32,515:578],wave3)<.91:continue
-  if name=='摩根宝具' and match(im[:32,515:578],wave2)>.90:continue
+  if not danger and name in ('血染的王鬼','五行山','射杀百头','单体宝具','贯穿死翔之枪') and max(match(im[:32,515:578],wave1),match(im[:32,515:578],wave2))>.92 and match(im[:32,515:578],wave3)<.91:continue
+  if not danger and name=='摩根宝具' and match(im[:32,515:578],wave2)>.90:continue
   for x in (246,385,523):
    if any(abs(x-p[1])<60 for p in result):continue
    if match(im[107:199,x-65:x+65],t)>.74:
@@ -147,7 +150,13 @@ def choose(im):
     result.append(('就绪宝具',x,113))
  if match(im[109:197,180:315],beast_np)>.70:
   result=[('兽冠',246,113)]+[p for p in result if p[1]!=246]
- result=reserve_np(result,tactical_wave(im),party_ai.own,active_role())
+ if danger and wave in (1,2) and Path('samples/waver_combo.png').is_file():
+  ref=tactics.pic('waver_combo')[146:174,350:420]
+  for x in (246,385,523):
+   if match(im[130:183,x-59:x+59],ref)>.88:
+    result=[('石兵八阵',x,113)]+[p for p in result if p[1]!=x]
+    break
+ result=reserve_np(result,wave,party_ai.own,active_role(),danger)
  def weight(x):
   card=im[306:378,x-59:x+59]
   bonus=3 if match(im[195:252,x+10:min(x+72,768)],advantage)>.72 else 0
@@ -301,6 +310,46 @@ def arts_team(im,ready,urgent):
   pending=(target,now) if target is not None else None
   return [('技能'+key,x,349)]
  return []
+def replacement_skills(im,hp,ready,danger):
+ # A replacement can occupy any of the three original slots. Never choose
+ # a target from the horizontal order of the surviving portraits alone.
+ global pending
+ now=time.monotonic()
+ def portrait(x,ref,src):
+  return match(im[232:309,x-46:x+46],ref[253:290,src-23:src+23])>.82
+ def cast(i,x,ref,src,name,target=None):
+  global pending
+  if now-skill_times.get(x,-999)<35:return []
+  if match(im[326:370,x-21:x+21],ref[332:364,src-16:src+16])<.95:return []
+  skill_times[x]=now
+  pending=None if target is None else (target,now)
+  info('替补阵容 第%d位 %s',i+1,name)
+  return [('技能'+name,x,349)]
+ for i,(x,buttons) in enumerate(((92,(45,97,150)),(281,(235,288,341)),(478,(426,478,532)))):
+  if hp[i]<=0:continue
+  if (danger or hp[i]<.42) and portrait(x,front,92):
+   act=cast(i,buttons[2],front,150,'失落星环')
+   if act:return act
+  if Path('samples/vlad_relief.png').is_file() and portrait(x,tactics.pic('frame235'),92):
+   ref=tactics.pic('vlad_relief')
+   for j,src,label,enabled in ((2,341,'大公战续',danger or hp[i]<.45),
+                               (0,235,'大公汲取',danger or i not in ready),
+                               (1,288,'鲜血的传承',True)):
+    if enabled:
+     act=cast(i,buttons[j],ref,src,label)
+     if act:return act
+   # Unupgraded variants have different defense and guts icons.
+   if danger or hp[i]<.45 or (i==2 and stage(im)==3):
+    old=tactics.pic('frame235')
+    act=cast(i,buttons[1],old,97,'大公防御') or cast(i,buttons[2],old,150,'大公战续')
+    if act:return act
+  if Path('samples/scathach_relief.png').is_file():
+   ref=tactics.pic('scathach_relief')
+   if portrait(x,ref,281) and (danger or i in ready or min(h for h in hp if h>0)<.3):
+    act=cast(i,buttons[0],ref,235,'斯卡哈闪避') or cast(i,buttons[1],ref,288,'原初之卢恩',i)
+    if act:return act
+ return []
+
 def buffs(im):
  global pending,master_plan,target_sent_at
  now=time.monotonic()
@@ -347,9 +396,15 @@ def buffs(im):
    pending=(slot,now)
    return [('技能御主'+{544:'治疗',596:'瞬间强化',650:'闪避'}[x],x,187)]
   return [('收起御主技能',716,185)]
- if lineup(im):return combo(im,hp,ready,urgent,finish)
+ if lineup(im):
+  if stage(im)==3 or danger:
+   relief=replacement_skills(im,hp,ready,danger)
+   if relief:return relief
+  return combo(im,hp,ready,urgent,finish)
  arts=arts_team(im,ready,urgent)
  if arts:return arts
+ relief=replacement_skills(im,hp,ready,danger)
+ if relief:return relief
  for key,x,t in sorted(skills,key=lambda s:0 if s[0] in ('领导力','全体攻击提升','勇猛') else 1):
   slot=(x-20)//192
   if key in ('闪避','战续','防御提升','全体防御提升') and not urgent:continue

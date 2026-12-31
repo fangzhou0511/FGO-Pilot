@@ -72,6 +72,20 @@ def test_card_order():
         assert pv.np_slots(crowd,solo) == [2]
         assert all(y==300 for _,_,y in pv.decide(crowd,solo,role='single'))
     assert pv.early_np([1,2],2,False,'aoe',[1]) == [2]
+    assert pv.early_np([1,2],2,False,'single',[1]) == []
+    assert pv.early_np([1,2],2,False,'single',[1],True,[1]) == [1,2]
+    assert pv.early_np([0,1,2],1,False,'aoe',[1],True,[1]) == [1,2]
+    assert pv.early_np([1,2],2,False,'single',[1],True) == [2]
+    # An empty enemy slot can have a red background. Require an HP rail too.
+    threat=im.copy()
+    threat[21:32,47:140]=0
+    threat[43:50,96:149]=(20,20,245)
+    assert not pv.enemy_gauges(threat)[0]
+    threat[23:30,47:140]=(14,12,203)
+    assert pv.enemy_gauges(threat)[0]
+    maze=early+[('石兵八阵',246,151)]
+    assert [x for _,x,y in pv.decide(maze,threat,role='single') if y==113]==[246,523]
+    assert all(y==300 for _,_,y in pv.decide(maze,im,role='single'))
     for row in [('还剩3名',554,37),('还剩1名',554,37),('还剩6名',55,310),('第6回合',554,37)]:
         assert [y for _, _, y in pv.decide(other+[row],im)] == [113,113,300]
     assert pv.screen(early + [('充能时间', 500, 154)], im) == 'blocked'

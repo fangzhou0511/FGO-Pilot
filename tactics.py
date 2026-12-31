@@ -16,9 +16,17 @@ def pending_reinforcements(text):
  m=re.fullmatch(r'还剩([1-9]\d?)(?:名|久)?',label)
  return bool(m and int(m[1])>3)
 
-def early_np(slots,wave,own,role,supports=()):
+def early_np(slots,wave,own,role,supports=(),danger=False,waver=()):
  # Zero-based frontline slots. With Vlad first, Castoria is third.
  available=set(slots)-set(supports)
+ if danger:
+  # Stop a charged enemy before saving damage for a later wave.
+  # Only spend a control NP if its title is positively identified.
+  control=[i for i in waver if i in slots][:1]
+  if own:order=(1,0)
+  elif role=='single':order=(0,2,1)
+  else:order=(2,0,1) if wave==1 else (0,2,1)
+  return control+[i for i in order if i in available and i not in control][:1]
  if own:return [1] if 1 in available else []
  if role=='single':available.discard(2)
  order=(2,0,1) if wave==1 else (0,2,1)
@@ -166,6 +174,9 @@ def gauges(a):
    continue
   hp.append(max(.001,float((a[387,x:x+83,0]>130).mean())))
   if a[408,x+77:x+82,2].mean()>125:ready.append(i)
+ return hp,ready,*enemy_gauges(a)
+
+def enemy_gauges(a):
  danger=False; finish=False
  for x in (96,247,398):
   bar=a[23:30,x-49:x+43]
@@ -176,4 +187,4 @@ def gauges(a):
   b,g,r=cv.split(a[43:50,x:x+53])
   danger|=bool(((r>205)&(g<135)&(b<145)).sum()>60)
   finish|=bool(red[:,21:].sum()<10 and (bar[:,21:].max(axis=2)<110).mean()>.60)
- return hp,ready,danger,finish
+ return danger,finish
