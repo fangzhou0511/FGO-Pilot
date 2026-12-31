@@ -1517,6 +1517,74 @@ class Synergy(unittest.TestCase):
         self.assertTrue(prompt('民之睿智 A+ 等级10'))
         self.assertFalse(prompt('完全的形态 A 等级10'))
 
+    def test_sigurd_is_a_single_saber_with_free_support(self):
+        units=[('俄里翁','月女神的爱箭恋矢','archer','single'),
+               ('阿尔托莉雅','阳光璀璨胜利之剑','archer','single'),
+               ('尤瑞艾莉','女神的视线','archer','single'),
+               ('坂田金时','黄金冲击','berserker','single'),
+               ('超人俄里翁','月女神的纯洁之爱','archer','support')]
+        def row(n,lv,rank,y=117):
+            name,np,*_=units[n]
+            return [(f'{lv}/{lv}',88,y),('从者'+name,230,y+44),('宝具'+np+'等级'+str(rank),236,y+69)]
+        for key,(section,phase,hp) in [('3000203-1',(2,1,614900)),('3000203-2',(2,2,614900)),
+                                        ('3000207-3',(6,3,279500))]:
+            boss=dict(war=302,section=section,phase=phase,waves=1,end=[['','saber',hp]])
+            with patch.multiple(party,quest_key=key,mode='single',waves=1,enemy='saber',fixed_party=False,
+                                preferences={},own=False,units=units,BOSSES={key:boss},tries=0,
+                                borrowed_role='',borrowed_name='',borrowed_class=''):
+                self.assertTrue(party.sigurd_duel())
+                self.assertEqual(party.choose(row(3,120,5),None)[0][1],party.TABS['archer'])
+                for bad in (row(2,70,4),row(4,120,5),row(2,70,50),
+                            row(2,70,5)[:2]+[('宝具未知等级5',236,186)]):
+                    party.tries=1
+                    self.assertEqual(party.choose(bad,None)[0][0],'翻页找输出')
+                for i,lv,np in [(0,90,1),(2,70,5)]:
+                    result=party.choose(row(1,120,5)+row(i,lv,np,238),None)
+                    self.assertEqual(result[0][0],'高等级助战')
+                    self.assertEqual((party.borrowed_name,party.borrowed_role),(units[i][0],'single'))
+                for change in (dict(fixed_party=True),dict(own=True),dict(waves=2),dict(enemy='rider'),
+                               dict(quest_key='3000213-5'),dict(quest_key='3000207-4'),
+                               dict(preferences={'support':'aoe'}),dict(preferences={'mode':'repeat'}),
+                               dict(preferences={'enemy':'saber'}),dict(BOSSES={key:dict(boss,end=boss['end']*2)}),
+                               dict(BOSSES={key:dict(boss,phase=4)})):
+                    with self.subTest(change=change),patch.multiple(party,**change):
+                        self.assertFalse(party.sigurd_duel())
+
+    def test_orion_holds_male_bonus_until_np_and_does_not_spend_evade(self):
+        def step(available,ready=True,wave=3,duel=True):
+            return b.plan(b.ORION,'single',wave,[2] if ready else [],100 if ready else 99,
+                          available,sigurd=duel)
+        self.assertIsNone(step({1,2,3},False))
+        self.assertEqual(step({1,2,3})[0],1)
+        label=step({2,3})[1]
+        self.assertEqual(label,b.PREFIX+'移情别恋之楔')
+        self.assertTrue(b.matches(label,[('移情别恋之楔 A+ 等级10',330,150),('充能时间5',550,151)]))
+        for wrong in ('心眼（伪）','女神的宠爱','移情别恋之楔·改'):
+            self.assertFalse(b.matches(label,[(wrong,330,150),('充能时间5',550,151)]))
+        self.assertIsNone(step({3}))
+        self.assertIsNone(step({2},duel=False))
+        self.assertIsNone(step({2},wave=2))
+
+    def test_euryale_drain_is_only_budgeted_against_a_verified_lone_target(self):
+        actor=b.EURYALE
+        for lv,n in enumerate((18,18,19,20,21,22,23,24,25,27),1):
+            self.assertEqual(b.charge_amount(actor,1,'汲取',18,(lv,1,1)),n)
+        def step(meter,duel=True,levels=(10,10,10)):
+            return b.plan(actor,'single',3,[2] if meter==100 else [],meter,{1,2,3},levels=levels,sigurd=duel)
+        def fill(meter,duel=True,levels=(10,10,10)):
+            return b.waver_target(actor,'single',3,[],meter,{1,2,3},levels=levels,sigurd=duel)
+        self.assertFalse(fill(42))
+        self.assertTrue(fill(43))
+        self.assertFalse(fill(43,levels=()))
+        self.assertFalse(fill(43,False))
+        self.assertIsNone(step(73,False))
+        self.assertIsNone(step(73,levels=()))
+        self.assertIsNone(step(72))
+        self.assertEqual(step(73),(1,b.PREFIX+'汲取'))
+        self.assertEqual(step(100),(3,b.PREFIX+'女神的反复无常'))
+        self.assertTrue(b.master_bridge(actor,'single',3,[],23,{1},levels=(10,10,10),waver=True,sigurd=True))
+        self.assertFalse(b.master_bridge(actor,'single',3,[],23,{1},levels=(),waver=True,sigurd=True))
+
     @patch.dict(party.BOSSES,{key:{'end':[['目标','avenger',1]]} for key in party.AVENGER_DUELS})
     def test_ciel_redraw_requires_automatic_avenger_duel(self):
         with patch.multiple(party,preferences={},fixed_party=False,own=False,

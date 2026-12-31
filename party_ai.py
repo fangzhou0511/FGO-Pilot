@@ -461,6 +461,25 @@ def shuffled_guest():
             and [(c,h) for _,c,h in q.get('end',[])]==[SHUFFLE_DUELS[key]])
 
 
+# One Saber on the field. NPC restrictions, the pair with Ortlinde
+# and both Surtr variants need different plans.
+SIGURD_DUELS={
+    '3000203-1':(2,1,614900), '3000203-2':(2,2,614900),
+    '3000207-3':(6,3,279500),
+}
+
+
+def sigurd_duel():
+    key=_auto_encounter()
+    if (key not in SIGURD_DUELS or fixed_party or own or mode!='single'
+            or enemy!='saber' or preferences.get('support','auto')!='auto'):
+        return False
+    section,phase,hp=SIGURD_DUELS[key]
+    q=BOSSES.get(key,{})
+    return (q.get('war')==302 and q.get('section')==section and q.get('phase')==phase
+            and q.get('waves')==waves==1 and [(c,n) for _,c,n in q.get('end',[])]==[('saber',hp)])
+
+
 def ciel_duel():
     # These three fights are damage races. Section 9 instead requires
     # waiting for the enemy to act. A fixed team never opts into a redraw.
@@ -688,7 +707,8 @@ def choose(rows, im):
                  and desired=='single' and not fixed_party
                  and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==[target])
     finale=russia_finale()
-    if finale:strict_duel=True
+    sigurd=sigurd_duel()
+    if finale or sigurd:strict_duel=True
     if strict_duel and target in COUNTER:
         priority=(COUNTER[target],)
     # On the 900k throne fight, a high first-turn burst reduces the time
@@ -746,7 +766,13 @@ def choose(rows, im):
                 if not (lv>=90 and (kind,cls)==('single','rider')
                         and re.search(r'.+等级[2-5](?!\d)',np_name)):continue
         bonus = duel_bonus(key,cls,kind,name)
-        if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
+        euryale=False
+        if sigurd and (kind,cls)==('single','archer'):
+            # Require both fields. Super Orion is a different, non-damaging NP.
+            euryale=name=='尤瑞艾莉' and bool(re.match(r'女神的视线等级5(?!\d)',np_name))
+            if euryale:bonus+=80
+            elif name=='俄里翁' and np_name.startswith('月女神的爱箭恋矢'):bonus+=65
+        if lv<80 and not (euryale or (key=='1000631-2' and name=='尤瑞艾莉' and bonus)):
             continue
         if defend:
             if _ibuki_castoria(name,np_name,kind,cls):

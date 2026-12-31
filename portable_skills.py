@@ -305,6 +305,7 @@ class SkillPlan:
         if (status['danger'] and not status['rescue']
                 and hold_burst(a,wave,party.own,party.borrowed_role,rows=rows)):
             return None
+        sigurd=party.sigurd_duel()
         can_target=bool(_charge_party(a,rows,2))
         waver=False
         for slot in (0,1):
@@ -313,9 +314,9 @@ class SkillPlan:
             if (_charge_party(a,rows,slot)
                     and self._available(key,_lit(a,rows,CENTERS[slot][0]),now)):
                 waver=True
-                if borrowed_skills.waver_target(*context,boost=False,targeted=can_target,**status):
+                if borrowed_skills.waver_target(*context,boost=False,targeted=can_target,sigurd=sigurd,**status):
                     return (3,key,'孔明单充')
-        step = borrowed_skills.plan(*context,ciel_duel=party.ciel_duel(),**status)
+        step = borrowed_skills.plan(*context,ciel_duel=party.ciel_duel(),sigurd=sigurd,**status)
         if step:
             skill, label = step
             return (3, (2,actor,skill), label)

@@ -39,6 +39,8 @@ def identify(name, cls, display):
 OZYMANDIAS = ('奥斯曼狄斯', 'rider')
 ARCHER_ARTORIA = ('阿尔托莉雅·潘德拉贡', 'archer')
 KINTOKI = ('坂田金时', 'berserker')
+EURYALE = ('尤瑞艾莉', 'archer')
+ORION = ('俄里翁', 'archer')
 KAMA = ('迦摩', 'assassin')
 KAMA_OC = PREFIX+'女神的恩惠'
 LILITH = ('莉莉丝', 'berserker')
@@ -77,7 +79,21 @@ def charge_amount(key, slot, title, floor, levels):
         # A borrowed Kintoki may have 50%. Re-read after the cast, never
         # assume the gauge is full on the strength of this estimate.
         return 50 if key == KINTOKI and slot == 2 else floor
+    if key==EURYALE and slot==1 and title=='汲取':
+        return 18 + 9*bonus//10
     return floor + _CURVES.get(title, 0)*bonus
+
+
+def _rules(key, role, wave, sigurd):
+    # Only a verified lone male enemy permits the enemy-targeted drain.
+    # Its chance to reduce enemy charge is never used in survival decisions.
+    base=RULES[key]
+    if sigurd and role=='single' and wave==3:
+        if key==EURYALE:
+            return [*base, (1, ('汲取',), 'charge', 1, 18)]
+        if key==ORION:
+            return [*base, (2, ('移情别恋之楔',), 'buff', 1, 0)]
+    return base
 
 
 def castoria_charge(levels):
@@ -140,7 +156,7 @@ def opening_skill(key, available, full):
 
 
 def waver_target(key, role, wave, ready, percent, available, *, danger=False,
-                 rescue=False, levels=(), boost=False, targeted=False):
+                 rescue=False, levels=(), boost=False, targeted=False, sigurd=False):
     """Allocate one verified targeted charge. A new frame plans the next cast."""
     if wave not in (1,2,3) or not may_fire(key,role,wave,ready,danger,rescue):
         return False
@@ -153,7 +169,7 @@ def waver_target(key, role, wave, ready, percent, available, *, danger=False,
     if opening_skill(key, available, False):
         return False
     pool = [(charge_amount(key, slot, titles[0], floor, levels), kind)
-            for slot, titles, kind, _, floor in RULES[key] if floor and slot in available]
+            for slot, titles, kind, _, floor in _rules(key,role,wave,sigurd) if floor and slot in available]
     missing = 100 - percent
     # Only a profile able to verify and select a friendly target can
     # follow this with Primordial Rune. Check the meter after both.
@@ -167,7 +183,7 @@ def waver_target(key, role, wave, ready, percent, available, *, danger=False,
     return any(n < missing <= n+30 for n,_ in pool) and not any(n >= missing for n,_ in pool)
 
 
-def master_bridge(key, role, wave, ready, percent, available, *, levels=(), waver=False):
+def master_bridge(key, role, wave, ready, percent, available, *, levels=(), waver=False, sigurd=False):
     # Try Spiritron Transfer only when precisely these 20 points unlock
     # a final-wave NP. Never budget an unverified support skill or level.
     if (wave != 3 or 2 in ready or not 0 <= percent < 80
@@ -178,8 +194,8 @@ def master_bridge(key, role, wave, ready, percent, available, *, levels=(), wave
     if key == PHANTASMOON:
         return 80 <= percent + (30 if waver else 0) + (20 if 2 in available else 0) < 100
     charges = [0]
-    for slot, titles, _, _, floor in RULES[key]:
-        if (floor and slot in available and titles[0] in _CURVES
+    for slot, titles, _, _, floor in _rules(key,role,wave,sigurd):
+        if (floor and slot in available and (titles[0] in _CURVES or key==EURYALE)
                 and level_bonus(levels,slot) is not None):
             charges.append(charge_amount(key,slot,titles[0],floor,levels))
     total = percent + (30 if waver else 0) + max(charges)
@@ -187,7 +203,7 @@ def master_bridge(key, role, wave, ready, percent, available, *, levels=(), wave
 
 
 def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False, levels=(),
-         ciel_duel=False):
+         ciel_duel=False, sigurd=False):
     """Use the same wave policy as card selection. Re-read NP after each tap."""
     if not may_fire(key,role,wave,ready,danger,rescue):
         return None
@@ -217,7 +233,7 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
         if 3 in available and ((full and wave == 3) or (not full and rescue)):
             return 3, PREFIX + '天性的肉体'
     candidates = []
-    for slot, titles, kind, turns, amount in RULES[key]:
+    for slot, titles, kind, turns, amount in _rules(key,role,wave,sigurd):
         if slot not in available:
             continue
         if full:
