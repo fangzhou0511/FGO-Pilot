@@ -443,6 +443,34 @@ class Synergy(unittest.TestCase):
                 labels[2]='等级90其他从者'
                 self.assertNotEqual(step((2,)),[('技能双输出军师的忠言',288,349)])
 
+    def test_arts_chains_after_castoria_and_during_goetia_resistance(self):
+        owners=dict(zip(tactics.XS,[0,1,0,2,0]))
+        roles=dict(zip(tactics.XS,['helper','helper','helper','attacker','helper']))
+        colors=dict(zip(tactics.XS,'BBRRG'))
+        crits={x:0 for x in tactics.XS}
+        values=dict(zip(tactics.XS,[1,1,1.5,2,1]))
+        def plan(np=(523,),same=(77,384,691)):
+            return tactics.defense_arts(np,owners,roles,colors,crits,values,same)
+        self.assertEqual(plan(),(231,77))
+        self.assertFalse(plan((246,)))
+        self.assertFalse(plan((385,)))
+        self.assertFalse(plan(()))
+        self.assertFalse(plan((385,523,246)))
+        self.assertEqual(plan((385,523)),(77,))
+        with patch.dict(colors,{231:'G'}):
+            self.assertFalse(plan())
+        with patch.dict(crits,{537:100}):
+            self.assertFalse(plan())
+        with patch.dict(colors,{537:'B'}):
+            self.assertEqual(set(plan()),{231,537})
+            self.assertEqual(set(plan((),())),{77,231,537})
+            self.assertEqual(plan((523,246)),(231,))
+        with patch.dict(colors,{77:'B',231:'B',691:'B'}):
+            self.assertEqual(set(plan((),())),{77,231,691})
+            with patch.dict(owners,{231:0}):
+                self.assertFalse(plan((),()))
+                self.assertFalse(plan())
+
     def test_ibuki_all_helper_hand_builds_arts_for_both_supports(self):
         faces=dict(zip(tactics.XS,[0,1,1,0,0]))
         roles=dict.fromkeys(tactics.XS,'helper')

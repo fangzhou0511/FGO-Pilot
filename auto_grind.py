@@ -498,6 +498,7 @@ def choose(im,attack_hint=None):
                                 and not (danger or blocked or played or rescue)) else 0
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played,
                            ibuki_team=ibuki_front and party_ai.own,
+                           defensive_arts=bool(must_protect or guarded or (future_team() and skill_times.get('future_turn') in (2,3))),
                            cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp,opener_hp=opener_hp)
  if opener_hp and not result:info('双输出 首波单敌%d HP，金时克制三连，保留水伊吹宝具',opener_hp)
  if finish_hp and not result:info('水伊吹收尾 再次确认单敌%d HP，优先克制暴击红卡',finish_hp)
@@ -946,7 +947,7 @@ def split_damage(im,hp,ready,names,available,npct,now):
   if 0<value<=70000:skill_times['split_opener']=(party_ai.quest_key,value,now)
  return []
 
-def ibuki_team(im,hp,ready,danger,*,protect=False):
+def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
  global ibuki_front,pending,master_plan
  ibuki_front=False
  if not party_ai._ibuki_ready():return None
@@ -972,6 +973,17 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
  available={x for i in range(3) if ibuki_front or i==slot or (paired and i==2) for x in buttons[i]
             if now-skill_times.get(x,-999)>35 and
             (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
+ if guard_turn:
+  # The opening Pierce lasts one turn. On turn two Castoria can protect
+  # Ibuki from normal hits and her three-turn Arts buff still covers T4.
+  if guard_turn not in (2,3) or not future_team() or not ibuki_front:return []
+  for x,name,target in ((288,'军师的忠言',None),(532,'术呆蓝放',0)):
+   if x not in available or x in skill_times:continue
+   skill_times[x]=now
+   pending=(target,now) if target is not None else None
+   info('盖提亚第%d回合 %s %s',guard_turn,name,'全队防御' if target is None else '保护水伊吹')
+   return [('技能'+name,x,349)]
+  return []
  if slot==0 and not protect and party_ai.ibuki_single_guest():
   split=split_damage(im,hp,ready,names,available,npct,now)
   if split is not None:return split
@@ -1256,6 +1268,8 @@ def buffs(im):
   skill_times.update(future_stamp=now,future_turn=turn)
   protect=turn==1
   if turn in (2,3):
+   cover=ibuki_team(im,hp,ready,urgent,guard_turn=turn)
+   if cover:return cover
    info('盖提亚第%d回合 宝具耐性持续，保留输出技能与宝具',turn)
    return []
  water=ibuki_team(im,hp,ready,urgent,protect=True) if protect else ibuki_team(im,hp,ready,urgent)

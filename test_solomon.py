@@ -519,6 +519,40 @@ class FutureTests(unittest.TestCase):
             self.assertEqual(tactics.future_nps(turn,cards,{}),[])
         self.assertEqual(tactics.future_nps(4,cards,{}),cards)
 
+    def test_resistance_turns_still_cover_water_ibuki(self):
+        import auto_grind as g
+        import numpy as np
+        self.plan()
+        p.own=True
+        p.borrowed_role='ibuki_castoria'
+        im=np.zeros((432,768,3),np.uint8)
+        im[335:362]=255
+        names=['等级90伊吹童子','诸葛孔明','阿尔托莉雅']
+        with patch.multiple(g,skill_times={},pending=None,ibuki_front=False,master_plan=None,
+                            frontline_names=lambda _:names,identify_third=lambda _:'术呆',
+                            charge_digits=lambda a,i:{}):
+            def cover(t=2):
+                return g.ibuki_team(im,[1,1,1],[0,1],False,guard_turn=t)
+            self.assertTrue(g.future_team())
+            self.assertEqual(cover(),[('技能军师的忠言',288,349)])
+            self.assertIsNone(g.pending)
+            self.assertEqual(cover(),[('技能术呆蓝放',532,349)])
+            self.assertEqual(g.pending[0],0)
+            self.assertFalse(cover())
+            im[335:362,275:301]=0
+            im[335:362,519:545]=0
+            g.skill_times.clear()
+            self.assertFalse(cover(3))
+            im[335:362]=255
+            names[0]='太空埃列什基伽勒'
+            self.assertFalse(cover())
+            names[0]='伊吹童子'
+            names[1]='其他'
+            self.assertFalse(cover())
+            names[1]='诸葛孔明'
+            with patch.object(p,'quest_key','other'):
+                self.assertFalse(cover())
+
     def test_defensive_charge_and_association_use_slot_three(self):
         import auto_grind as g
         import numpy as np

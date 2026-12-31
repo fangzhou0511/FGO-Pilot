@@ -432,6 +432,28 @@ def guest_opener(hp,best,owners,roles,colors,effective):
          and all(roles.get(x)=='attacker' and x in effective for x in best)
          and colors[best[0]]=='R' and sum(colors[x]=='R' for x in best)>=2)
 
+def defense_arts(nps,owners,roles,colors,crits,values,caster):
+ # Castoria's NP is Arts. Fill the remaining positions without moving
+ # the defensive NP or accidentally reviving a reserved damage NP.
+ # The empty case is used only during the scripted resistance turns.
+ if nps not in ((),(523,),(385,523),(523,246)):return ()
+ if any(colors[x]!='B' and crits[x]>=80 and roles[x]!='helper' for x in XS):return ()
+ if any(sum(owners[x]==o and crits[x]==100 for x in XS)>=3 for o in set(owners.values())):return ()
+ pool=[x for x in XS if colors[x]=='B']
+ if len(pool)<3-len(nps):return ()
+ def rank(seq):
+  # Prefer more participants. Put Castoria's ordinary Arts card late
+  # to help her recharge after spending her NP.
+  participants={owners[x] for x in seq}
+  if caster:participants.add(owners[caster[0]])
+  coverage=len(participants)
+  if nps==(523,246):coverage=int(seq[0] not in caster and roles[seq[0]]=='helper')
+  if nps==(385,523):coverage=int(roles[seq[0]]=='attacker')
+  return (coverage,int(seq[-1] in caster),sum((1+.2*i)*values[x] for i,x in enumerate(seq)))
+ choices=(seq for seq in permutations(pool,3-len(nps))
+          if len(nps)==2 or len({owners[x] for x in seq})>=2)
+ return max(choices,key=rank,default=())
+
 def helper_arts(nps,owners,roles,colors,crits,values):
  # In an all-support hand, charge both helpers. A participating servant
  # receives the chain bonus only once, regardless of their card count.
@@ -462,7 +484,7 @@ def after_np(title,same,xs,values,roles,owners):
   return xs
  return sorted(sorted(pool,key=values.get,reverse=True)[:2],key=values.get)
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0,defensive_arts=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -485,6 +507,10 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   roles={x:roles[x] or 'attacker' for x in XS}
  values=weighted(values,roles)
  if blocked or played:return restricted_hand(result,values,owners,crits,colors,roles,blocked,played)
+ if defensive_arts and role=='ibuki_castoria' and (ibuki_team or not result):
+  same=np_cards(im,523,owners) if result else ()
+  chain=defense_arts(tuple(p[1] for p in result),owners,roles,colors,crits,values,same)
+  if chain:return result,chain
  if (ibuki_team and role=='ibuki_castoria' and not any(enemy_gauges(im))
      and not hand_meter(im,1) and not hand_meter(im,2)):
   chain=helper_arts(tuple(p[1] for p in result),owners,roles,colors,crits,values)
