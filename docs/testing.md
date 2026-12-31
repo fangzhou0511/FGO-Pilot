@@ -8,6 +8,24 @@
 | 2 · 关底与配合 | [助战选择](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Selection)、[指令卡优先级](https://github.com/Fate-Grand-Automata/FGA/wiki/Card-Priority)、[炎之村攻略](https://appmedia.jp/fategrandorder/1307106)。角色签名和同名不同职阶曾干扰识别，单体关还可能借来辅助。 | 限定助战行位置，联合核对姓名和宝具。按关底判断单体与群体，对反转崔斯坦优先筛选单体剑阶。卡牌评分加入暴击与同人连携。实机记录见下文，特殊机制仅覆盖已核实关卡。 |
 | 3 · 通用运行和资源保护 | [本地图像建档](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Image-Maker)、[ADB](https://developer.android.com/tools/adb)、[Atlas Academy](https://api.atlasacademy.io/docs)。初版离开开发机的截图目录无法运行。重启后技能选人框可能残留，刚选完的同一帧也会被再次点击。 | 通用视觉、标定与本机模板分开。技能目标发送后增加冷却。引入仓库名单、空队校验和经验卡双重核对。以 Git 暂存清单导出独立目录运行测试，拒绝读取原工作区的模板。 |
 
+<a id="021-navigation"></a>
+
+## 0.1.21 · 主线导航和终点
+
+设计参考 [MAA 任务协议](https://docs.maa.plus/en-us/protocol/task-schema.html)和 [ProcessTask 的次数检查](https://github.com/MaaAssistantArknights/MaaAssistantArknights/blob/dev/src/MaaCore/Task/ProcessTask.cpp#L222-L242)。下面的时间和次数是本项目按实际画面设定的。
+
+| 发出的动作 | 下一步需要看到什么 |
+| --- | --- |
+| 关闭空面板、退出自由关卡、进入主线章节 | 地图同时出现「管理室」「菜单」，没有关闭按钮、空任务提示和确认弹窗 |
+| 点主线地图 | 前景面板有左上角关闭按钮，能识别主线任务或需要退出的面板 |
+| 点主线任务 | 助战、编队、剧情、体力恢复或已进入战斗的证据 |
+
+只有实际发送成功后才开始计时。7 秒后原页面和目标仍匹配才允许补点一次。距上次发送满 45 秒仍未确认下一页会交接，已识别的战败和支付风险优先处理。日志中搜索「导航核验」可查看确认结果。次数保存在当前进程中，重启后重新识别。
+
+旧记录中同一目标在 40 秒内抖动了 12 次。使用这组坐标做回归时，落在最右侧的异常位置全部拒绝，换回正常横坐标后插入空帧也只允许发两次。另用本机地图、关卡、助战截图回放正常流程。高文战实机验证的是 0.1.20 的战斗决策，首回合孔明指定第三位，第二回合超人俄里翁三张满暴击卡连携。
+
+终章用合成面板和临时进度文件测试。识别到最后一战或战后剧情后，未识别的后续关卡、普通 NEXT、越界开战均须交接。分行的 Lostbelt No.7、全角数字和「第七异闻带」触发拦截，「第七特异点」仍然可进。没有在游戏内跑到该终点。若从陌生进度启动且缺少本地关卡索引，不能保证识别所有章节。
+
 <a id="020-camelot"></a>
 
 ## 0.1.20 · 卡美洛末段的助战和出牌

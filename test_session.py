@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import party_ai as party
 import recovery
-from session_state import Session, FINAL
+from session_state import Session, LAST_FIGHT, LAST_STORY, FINAL
 
 
 def lose(folder, key):
@@ -60,6 +60,71 @@ with TemporaryDirectory() as folder:
     s=Session(folder)
     assert s.check('主线地图','')
     assert not s.check('剧情跳过','')
+
+with TemporaryDirectory() as folder:
+    s=Session(folder)
+    # Outside LB6's last encounter an unresolved quest retains its old behavior.
+    for key in ('1000632-1','1000701-1','3001008-2'):
+        party.scene_key=key
+        s.sent('主线任务',party)
+        assert not s.check('主线任务','')
+        assert not s.check('主线推进','')
+    party.scene_key=LAST_FIGHT
+    s.sent('主线任务',party)
+    assert s.check('主线任务','') and s.check('主线任务','1000701-1')
+    assert s.check('主线推进',LAST_FIGHT)
+    for key in (LAST_FIGHT,LAST_STORY,FINAL):
+        assert not s.check('主线任务',key)
+    assert not s.check('高等级助战','') and not s.check('开始任务',LAST_FIGHT)
+    s.sent('开始任务',party)
+    s.finish('战败')
+    s=Session(folder)
+    assert not s.check('主线任务',LAST_FIGHT)
+    assert not s.check('重试关卡','')
+    s.sent('主线任务',party)
+    s.sent('开始任务',party)
+    s.sent('下一步',party)
+    assert s.check('剧情助战','') and s.check('开始战斗','')
+    assert not s.check('主线地图','')
+    assert not s.check('主线任务',LAST_STORY)
+    party.scene_key=LAST_STORY
+    s.sent('主线任务',party)
+    assert s.check('主线任务',LAST_FIGHT)
+    assert s.check('主线任务','') and not s.state['final']
+    assert not s.check('确认跳过','') and not s.check('主线任务',FINAL)
+    assert s.check('剧情前开始','') and s.check('确认苹果黄金果实','')
+    s.finish('手动接手')
+    s=Session(folder)
+    assert s.check('主线任务','') and not s.check('主线任务',FINAL)
+    party.scene_key=FINAL
+    s.sent('主线任务',party)
+    s=Session(folder)
+    for label in ('剧情跳过','确认跳过','下一步','战斗结算'):
+        assert not s.check(label,'')
+    for label in ('主线任务','进入主线章节','主线推进','高等级助战','剧情助战','剧情前开始',
+                  '开始任务','开始战斗','重试关卡','补体力白银果实','确认苹果白银果实','攻击'):
+        assert s.check(label,FINAL)
+
+for key in (LAST_FIGHT,LAST_STORY,FINAL):
+    with TemporaryDirectory() as folder:
+        # Restore a pre-checkpoint save and interrupt it with an independent job.
+        s=Session(folder)
+        s.state['key']=key
+        s.finish('手动接手')
+        s=Session(folder)
+        assert s.check('主线任务','')
+        assert not s.check('指定关卡','',farming=True)
+        s.state['farm']=dict(quest='模拟任务')
+        s.sent('指定关卡',party)
+        s=Session(folder)
+        for label in ('剧情助战','开始任务','确认苹果白银果实','攻击','下一步'):
+            assert not s.check(label,'',farming=True)
+        assert s.check('主线任务','',farming=True)
+        assert s.check('开始任务','') and s.check('主线任务','')
+        assert bool(s.check('主线任务',FINAL))==(key==FINAL)
+        s.sent('开始任务',party)
+        s.finish('战败')
+        assert s.reason=='战败' and s.state['losses']['farm/模拟任务']['total']==1
 
 for window,process,allowed in [(b'launcher',b'',True),(b'launcher',b'com.bilibili.fatego',False),
                                (b'unrelated',b'',False),(b'com.hypergryph.arknights/',b'',True)]:

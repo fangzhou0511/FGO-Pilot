@@ -19,6 +19,63 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_main_quest_retry_ignores_coordinate_jitter_and_empty_frames(self):
+        nav=g.Navigation()
+        panel=[('关闭',65,25),('第六特异点',626,40),('任务进行度',537,122)]
+        im=np.full((432,768,3),130,np.uint8)
+        key='1000631-2'
+        taps=[]
+        for i,y in enumerate((145,140,144,145,129,132,149,130,149,131,135,139)):
+            t=3.6*i
+            self.assertEqual(nav.observe([],[],t,im,key),([],''))
+            # The old off-screen marker must be rejected on the first frame.
+            self.assertEqual(nav.observe(panel,[('主线任务',758,y)],t,im,key),([],''))
+            acts,why=nav.observe(panel,[('主线任务',503,y)],t,im,key)
+            self.assertFalse(why)
+            if acts:
+                taps.append(i)
+                nav.sent(acts[0],t,im,key)
+        self.assertEqual(taps,[0,2])
+        self.assertIn('导航未确认',nav.observe([],[],53,im,key)[1])
+        action=[('筛选克制职阶',163,77)]
+        self.assertEqual(nav.observe([('助战选择',693,23)],action,54,im,key),(action,''))
+        self.assertFalse(nav.label)
+
+    def test_main_map_requires_layer_change_and_same_retry_target(self):
+        nav=g.Navigation()
+        im=np.full((432,768,3),145,np.uint8)
+        world=[('管理室',66,25),('菜单',710,389),('第六特异点',626,40)]
+        panel=[('关闭',65,25),('第六特异点',626,40),('任务进行度',537,122)]
+        empty=panel+[('没有相关任务。',535,225)]
+        target=[('主线地图',466,197)]
+        quest=[('主线任务',503,100)]
+        close=[('关闭空任务面板',65,25)]
+        nav.sent(close[0],0,im,'')
+        for rows in (empty,world+empty,panel,world+[('确定',477,242)],world[:1]):
+            self.assertEqual(nav.observe(rows,target,3,im,''),([],''))
+            self.assertEqual(nav.label,close[0][0])
+        self.assertEqual(nav.observe(world,target,5,im,''),(target,''))
+        nav.sent(target[0],5,im,'')
+        self.assertEqual(nav.observe(empty,close,9,im,''),(close,''))
+        nav.sent(target[0],12,im,'')
+        self.assertEqual(nav.observe(panel,quest,16,im,'q'),(quest,''))
+        nav.sent(quest[0],16,im,'q')
+        for rows,frame,key in ((panel,im,'other'),(panel,im//2,'q'),(empty,im,'q'),
+                               (panel+[('取消',199,333)],im,'q')):
+            self.assertEqual(nav.observe(rows,quest,26,frame,key),([],''))
+        for label in ('剧情前开始','补体力赤铜果实','剧情跳过'):
+            action=[(label,450,290)]
+            self.assertEqual(nav.observe([],action,27,im,'q'),(action,''))
+            self.assertFalse(nav.label)
+            nav.sent(quest[0],28,im,'q')
+
+    def test_final_chapter_split_ocr(self):
+        for title in (('第七异闻带',),('Ｌｏｓｔｂｅｌｔ','Ｎｏ．７'),('LoSTbelt No. 7',),
+                      ('黄金树海','纪行'),('第７','异闻带'),('非灵长类生存圈',)):
+            self.assertIn('之后的章节',g.danger_reason([(s,650,25) for s in title]))
+        for label in ('第七特异点','第六异闻带','Lostbelt No.6','第七节'):
+            self.assertEqual(g.danger_reason([(label,621,26)]),'')
+
     def test_interlude_notice_center_and_old_layout(self):
         im=np.ones((432,768,3),np.uint8)
         notice=[('幕间物语',384,101),('已开放！',379,297)]

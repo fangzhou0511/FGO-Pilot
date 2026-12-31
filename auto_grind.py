@@ -1,4 +1,5 @@
 import os,sys,ctypes,time,logging,threading,re,msvcrt,subprocess
+import unicodedata
 from pathlib import Path
 os.chdir(Path(__file__).resolve().parent)
 from logging.handlers import RotatingFileHandler
@@ -667,7 +668,8 @@ def danger_reason(rows):
   return '战败'
  if '清除缓存' in text and '区服选择' in text and ('ios' not in text.lower() or '安卓' in text):
   return '核对iOS区服'
- if re.search('非灵长生存圈|非灵长类生存圈|死想显现界域|黄金树海纪行|LostbeltNo[.．]?7',text,re.I):
+ chapter=re.sub(r'\s+','',unicodedata.normalize('NFKC',''.join(t for t,_,_ in rows)))
+ if re.search(r'非灵长类?生存圈|死想显现界域|黄金树海纪行|LostbeltNo[.]?7|第[七7]异闻带',chapter,re.I):
   return '发现第六异闻带之后的章节，停止并核实'
  if re.search('充值|确认购买|支付密码|付费购买|删除账号|替换存档|使用圣杯|灵基变还确认|确认召唤',text):
   return '受保护操作'
@@ -716,6 +718,7 @@ def main():
  previous=[]
  repeats=0
  navigation=[]
+ nav=Navigation()
  errors=0
  unfocused=None
  last_sent=since=time.monotonic()
@@ -739,6 +742,7 @@ def main():
      from recovery import recover_app
      if recover_app(stop,info):
       recovered=True
+      nav=Navigation()
       if resume.enabled:
        resume.phase='title'
        last_sent=since=time.monotonic()
@@ -816,10 +820,18 @@ def main():
      plan=restore_skills(before_skills)
      if support_snapshot is not None:party_ai.restore_support(support_snapshot)
    if acts and not farm.allow(acts[0][0]):acts=[]
+   scene=getattr(party_ai,'scene_key','') or party_ai.quest_key
+   if not farm.enabled and not reason and recovery_moves is None:
+    proposed=acts
+    acts,reason=nav.observe(rows,acts,now,im,scene)
+    if proposed and not acts:
+     plan=restore_skills(before_skills)
+     if support_snapshot is not None:party_ai.restore_support(support_snapshot)
+     if proposed[0][0].startswith('补体力'):fruit.pending=None
    if acts and acts[0][0] in ('开始任务','开始战斗'):
     reason=reason or settings.team_guard(cfg)
    if acts and not reason:
-    reason=session.check(acts[0][0],getattr(party_ai,'scene_key','') or party_ai.quest_key)
+    reason=session.check(acts[0][0],scene,farming=farm.enabled)
    if acts and not apples.allows(acts[0][0],rows,now):reason='苹果选择与确认不一致'
    if reason:
     exit_reason=reason
@@ -879,6 +891,7 @@ def main():
       if w:state['wave']=f'{w}/{total}'
      farm.sent(action[0],last_sent)
      if farm.enabled:state['farm']=farm.job
+     else:nav.sent(action,last_sent,im,scene)
      session.sent(action[0],party_ai)
      if stop.wait(.48):break
     if not (native and waiting_for_skill(acts[0][0],0)):
@@ -900,6 +913,7 @@ def main():
    try:
     from recovery import recover
     if recover(stop,info,resume.enabled and not recovered):
+     nav=Navigation()
      if resume.enabled and not recovered and not stop.is_set():
       recovered=True
       resume.phase='title'
@@ -916,7 +930,7 @@ def main():
   info('请接手 %s %s',session.reason,state['key'])
   Path('HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
  info('已退出')
-from logic import decide,loading_page
+from logic import Navigation,decide,loading_page
 if __name__=='__main__':main()
 
 

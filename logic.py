@@ -5,6 +5,63 @@ import cv2 as cv
 import logging
 info=logging.getLogger('grind').info
 quest=''
+class Navigation:
+ """Require evidence of a page change before sending another story tap."""
+ CLOSE=('关闭空任务面板','退出未识别关卡面板','退出自由关卡')
+ TRACK=CLOSE+('主线地图','主线任务','进入主线章节')
+ def __init__(self):
+  self.label=''
+  self.count=0
+
+ def sent(self,action,now,im,key):
+  label,x,y=action
+  if label not in self.TRACK:return
+  if not self.label:
+   self.label,self.count,self.key=label,0,key
+   self.pos=(x,y)
+   self.image=cv.resize(im,(48,27))
+  self.at=now
+  self.count+=1
+
+ def observe(self,rows,acts,now,im,key):
+  from portable_vision import _blocked
+  label,x,y=acts[0] if acts else ('',0,0)
+  text=''.join(s for s,_,_ in rows)
+  top={s for s,u,v in rows if u<115 and v<56}
+  panel='关闭' in top and '管理室' not in top
+  empty=bool(re.search('没有相关任务|暂无相关任务|没有可执行的任务',text))
+  world=('管理室' in top and '关闭' not in text and not empty and
+         any(s=='菜单' and u>610 and v>344 for s,u,v in rows))
+  # A map marker behind a sheet, or a clipped marker at the right
+  # screen edge, is never an acceptable quest target, even on tap one.
+  if (label=='主线任务' and not (panel and not empty and 450<x<570 and 40<y<406)
+      or label=='主线地图' and not world
+      or label in ('主线任务','主线地图','主线推进') and _blocked(rows)):
+   acts=[]
+   label=''
+  if not self.label:return acts,''
+  if self.label in self.CLOSE+('进入主线章节',):
+   arrived=world and not _blocked(rows)
+  elif self.label=='主线地图':
+   arrived=panel and (empty or label in self.CLOSE+('主线任务',))
+  else:
+   arrived=(not empty and (
+       any(s in ('助战选择','队伍确认','选择助战') and v<70 for s,u,v in rows)
+       or label in ('剧情前开始','剧情跳过','确认跳过','关闭攻略提示','攻击')
+       or label.startswith('补体力') or label in ('恢复行动力','恢复AP','前往恢复')
+       or any(s=='战斗场次' and v<65 for s,u,v in rows)))
+  if arrived:
+   info('导航核验 %s 已切换，发送%d次',self.label,self.count)
+   self.label=''
+   return acts,''
+  elapsed=now-self.at
+  if elapsed>=45:return [],'导航未确认 '+self.label
+  if (label!=self.label or elapsed<7 or self.count>=2 or key!=self.key
+      or abs(x-self.pos[0])>16 or abs(y-self.pos[1])>24
+      or cv.absdiff(self.image,cv.resize(im,(48,27))).mean()>9):
+   return [],''
+  return acts,''
+
 def loading_page(rows):
  # Loading tips may mention drops, victory rewards, servants or even menus.
  return any((s=='小贴士' and 310<x<460 and 80<y<150)

@@ -5,8 +5,12 @@ import os
 from pathlib import Path
 import time
 
+# LB6 第30节「仲夏夜之梦」的第三段是最后一战，第四段和「终」只有剧情。
+LAST_FIGHT = '3001008-3'
+LAST_STORY = '3001008-4'
 FINAL = '3001009-1'
 NAVIGATION = {'主线地图','进入主线章节','主线任务','主线推进','重试关卡','返回终端重新定位主线'}
+FINAL_CONTINUE = {'剧情跳过','确认跳过','战斗结算','下一步'}
 
 
 def save(path, data):
@@ -31,6 +35,12 @@ class Session:
             'attempts':{}, 'losses':{}, 'apples':{}, 'final':False, 'role':'', 'own':False,
             'mode':'aoe', 'wave':'', 'support':'', 'last':'', 'enemy':'', 'party':'',
         }
+        # Older progress files only have the active quest. Keep this marker
+        # separately because a manually marked farming job replaces that key.
+        if self.state['key'] in (LAST_FIGHT,LAST_STORY):
+            self.state['lb6_checkpoint'] = self.state['key']
+        elif self.state['key']==FINAL:
+            self.state['final'] = True
         self.run = datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + str(os.getpid())
         self.last_update = 0
         self.status = '运行中'
@@ -64,10 +74,28 @@ class Session:
             stream.write(json.dumps(data,ensure_ascii=False)+'\n')
         self.pulse(True)
 
-    def check(self,label,key):
+    def check(self,label,key,*,farming=False):
         s = self.state
-        if s['final'] and label in NAVIGATION:
-            return '已进入第六异闻带终章，请核实通关画面'
+        # Only the active, separately validated farm run can bypass the story
+        # boundary. A saved farm key or old farm settings are not authority.
+        if not farming or label in NAVIGATION:
+            if s['final'] and label not in FINAL_CONTINUE:
+                return '已进入第六异闻带终章，请核实通关画面'
+            checkpoint = s.get('lb6_checkpoint',s['key'])
+            if checkpoint in (LAST_FIGHT,LAST_STORY):
+                # A helper may have finished the post-battle story manually.
+                # Only 主线任务 has a freshly planned key. NEXT can be stale.
+                allowed = (LAST_STORY,FINAL) if checkpoint==LAST_STORY else (LAST_FIGHT,LAST_STORY,FINAL)
+                if label=='主线推进' or (label=='主线任务' and key not in allowed):
+                    return '第六异闻带末段未确认后续关卡，请核实「仲夏夜之梦」或「终」'
+                if (checkpoint==LAST_STORY or s['key']!=LAST_FIGHT or s['activity']=='结算') and (
+                        label in ('开始任务','开始战斗','剧情前开始','高等级助战','剧情助战','重试关卡')
+                        or label.startswith(('补体力','确认苹果'))):
+                    return '第六异闻带末段未确认战斗，请核实主线进度'
+        return self._retry_limit(label,key)
+
+    def _retry_limit(self,label,key):
+        s = self.state
         record = s['losses'].get(key if label=='主线任务' else s['key'],{})
         if any(r.get('stage')=='stop' for r in s['losses'].values()):
             return '攻略后仍失败5次，停止推关'
@@ -94,6 +122,8 @@ class Session:
                      mode=party.mode, role='', support='', own=False, party='', wave='')
             if key==FINAL:
                 s['final'] = True
+            elif key in (LAST_FIGHT,LAST_STORY):
+                s['lb6_checkpoint'] = key
             self.event('选关',mode=s['mode'],enemy=s['enemy'])
         elif label in ('高等级助战','剧情助战'):
             s.update(role=party.borrowed_role,own=party.own,activity='编队',
@@ -158,7 +188,9 @@ class Session:
     def finish(self,reason=''):
         if reason=='战败':
             self.defeat()
-            reason = self.check('开始任务',self.state['key']) or reason
+            # This is a report, not a new story action. Keep a farm loss
+            # distinct even after the story reached the final chapter.
+            reason = self._retry_limit('开始任务',self.state['key']) or reason
         self.status='已完成' if reason=='指定刷本次数已完成' else '待接手' if reason else '已停止'
         if self.status=='已完成':
             self.state['last']=reason
