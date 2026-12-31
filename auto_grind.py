@@ -1449,6 +1449,11 @@ def main():
   party_ai.borrowed_levels=tuple(state.get('support_levels') or ())
   restored=party_ai.encounter(state['key'])
   party_ai.quest_key=state['key'] if restored else ''
+  # Story-only phases have no boss entry, but the next location can
+  # still be checked against the same quest's phase index after restart.
+  base,_,phase=state['key'].partition('-')
+  if phase.isdecimal() and int(phase) in party_ai.QUESTS.get(base,{}).get('story',()):
+   party_ai.scene_key=state['key']
   party_ai.waves=restored.get('waves',0)
  info('启动 PID=%d',os.getpid())
  workers=ocr_threads()

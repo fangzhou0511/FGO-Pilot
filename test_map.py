@@ -40,6 +40,53 @@ def test_map_template_miss():
         assert not decide(rows+[('关闭', 66, 24), ('NEXT', 384, 130)], im, 6)
 
 
+def test_tiamat_cover():
+    import party_ai as p
+    from logic import decide
+    rows=[('管理室',65,25),('菜单',710,391),('第七特异点',622,41),('波斯湾',618,355)]
+    im=np.zeros((432,768,3),np.uint8)
+    cv.ellipse(im,(618,321),(32,13),0,0,360,(0,0,120),-1)
+    cv.circle(im,(646,307),14,(255,255,255),-1)
+    cv.circle(im,(646,307),11,(0,104,246),-1)
+    im[302:313,645:648]=255
+    im[218:221,592:598]=(0,197,245)
+    quest={'1000718':dict(war=107,spot='观测所',phases=[4,5,6])}
+    with patch.multiple(p,preferences={},scene_key='1000718-5',quest_key='',QUESTS=quest,
+                        PHASE_SPOTS={'1000718-6':'波斯湾'}),patch('logic.Path.is_file',return_value=False):
+        self_action=[('主线地图',618,321)]
+        assert decide(rows,im,4)==self_action
+        assert not decide(rows,im,1)
+        assert not decide(rows,im//2,4)
+        for item in [('关闭',66,24),('确认',380,223),('波斯湾',237,222),('是否使用圣晶石',380,180)]:
+            assert not decide(rows+[item],im,4)
+        for change in (dict(preferences={'mode':'farm'}),dict(scene_key='1000718-6'),
+                       dict(scene_key='1000718-4'),dict(scene_key='1000719-1'),dict(PHASE_SPOTS={})):
+            with patch.multiple(p,**change):
+                assert not decide(rows,im,4)
+        for y1,y2 in ((210,245),(317,335),(292,319)):
+            a=im.copy()
+            a[y1:y2]=0
+            assert not decide(rows,a,4)
+        with patch.multiple(p,scene_key='1000720-1',PHASE_SPOTS={'1000720-2':'提亚马特'},
+                            QUESTS={'1000720':dict(war=107,spot='神塔',phases=[1,2,3])}):
+            a=np.roll(im,(-107,-234),axis=(0,1))
+            a[111:114,358:364]=(0,121,158)
+            assert decide(rows[:-1]+[('提亚马特',384,248)],a,4)==[('主线地图',384,214)]
+        marker(im,384,112)
+        assert decide(rows,im,4)==[('主线地图',384,172)]
+
+
+def test_catalog_notice():
+    from logic import decide
+    im=np.zeros((432,768,3),np.uint8)
+    rows=[('卡牌图鉴「灵基一览」已经更新。',379,187),('关闭',384,339)]
+    assert decide(rows,im,0)==[('关闭图鉴更新提示',384,339)]
+    for label in ['关闭','确认','前往','是否消耗圣晶石','支付','取消','召唤']:
+        assert not decide(rows+[(label,510,339)],im,0)
+    assert not decide([rows[0],('关闭',246,339)],im,0)
+    assert not decide([('卡牌图鉴',316,16),rows[1]],im,0)
+
+
 def test_quest():
     im = np.zeros((432, 768, 3), np.uint8)
     rows = [('关闭', 66, 24), ('第六特异点', 632, 42), ('第10节', 417, 133),
@@ -87,12 +134,15 @@ def test_terminal():
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(f) for f in
-                              (test_map, test_map_template_miss, test_quest, test_terminal))
+                              (test_map, test_map_template_miss, test_tiamat_cover, test_catalog_notice,
+                               test_quest, test_terminal))
 
 
 if __name__ == '__main__':
     test_map()
     test_map_template_miss()
+    test_tiamat_cover()
+    test_catalog_notice()
     test_quest()
     test_terminal()
     print('Portable map tests passed')

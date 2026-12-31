@@ -187,6 +187,20 @@ def _map_id(headers):
     return matches.pop() if len(matches) == 1 else 0
 
 
+def next_phase_spot(war):
+    """Only advance within a known quest. Chapter changes require a visible marker."""
+    if not war or preferences.get('mode','story')!='story':
+        return ''
+    base,_,part=(scene_key or quest_key).partition('-')
+    q=QUESTS.get(base,{})
+    if not part.isdecimal() or q.get('war')!=war:
+        return ''
+    current=int(part)
+    if not {current,current+1}<=set(q.get('phases',())):
+        return ''
+    return PHASE_SPOTS.get(f'{base}-{current+1}',q.get('spot',''))
+
+
 def _candidates(title, war, section, phase, spot=''):
     if phase is None:
         return []

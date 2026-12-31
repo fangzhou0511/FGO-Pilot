@@ -130,6 +130,12 @@ def decide(rows,im,age):
   return []
  if has('没有相关任务|暂无相关任务|没有可执行的任务'):
   return hit(find('关闭',0,0,110,54),'关闭空任务面板')
+ if has('卡牌图鉴'):
+  if (not find('卡牌图鉴「灵基一览」已经更新[。.]?',320,160,450,220)
+      or has('是否|支付|购买|圣晶石|取消|确认|确定|消耗|领取|前往|引继|召唤')
+      or sum(s=='关闭' for s,x,y in rows)!=1):return []
+  close=find('关闭',346,316,422,361)
+  return [('关闭图鉴更新提示',*close[1:])] if close else []
  if find('免费条件达成',305,60,463,108):
   if (not find('终端',600,0,768,55) or not find('达成免费条件之后[，,]?',280,228,490,261)
       or not find('免费兑换[。.]?',295,268,468,297)
@@ -283,7 +289,8 @@ def route(rows,im,age=0):
   pt=locate('next') or locate('mark')
   if pt:return [('主线地图',pt[0],min(380,pt[1]+64))]
   # A moving arrow may miss a local template while still having a clear tip.
-  pt=locate_map(rows,im,'map')
+  spot=party_ai.next_phase_spot(party_ai._map_id(headers)) if age>=2 else ''
+  pt=locate_map(rows,im,'map',expected_spot=spot)
   if pt:return [('主线地图',*pt)]
   if chapter and age>=5:
    return [('返回终端重新定位主线',x,y) for s,x,y in rows if s=='管理室' and x<110 and y<52][:1]

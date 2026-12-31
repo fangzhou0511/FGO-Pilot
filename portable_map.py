@@ -57,7 +57,30 @@ def terminal_arrows(a):
             if 58 < y < 329 and (427 < x < 492 or 627 < x < 692)]
 
 
-def locate(rows, im, kind):
+def _covered_node(a, rows, expected):
+    # The large Tiamat sprite can cover the arrow. Check the remaining
+    # gold pixels, red node and numbered orange badge around one nameplate.
+    labels=[(x,y) for s,x,y in rows if s==expected]
+    if len(labels)!=1:
+        return None
+    x,y=labels[0]
+    if not (72<=x<=702 and 152<=y<=360):
+        return None
+    h,s,v=cv.split(cv.cvtColor(a[y-148:y,x-42:x+46],cv.COLOR_BGR2HSV))
+    yy,xx=np.mgrid[:148,:88]
+    d=(xx-70)**2+(yy-100)**2
+    white=(s<80)&(v>205)
+    orange=(h>2)&(h<21)&(s>150)&(v>187)
+    red=((h>170)|(h<4))&(s>150)&(v>68)
+    gold=(h>13)&(h<32)&(s>95)&(v>149)
+    if ((orange&(d<144)).sum()>=180 and (white&(d<225)&(d>100)).sum()>=55
+            and (white&(d<49)).sum()>=7 and red[107:132,7:77].sum()>=180
+            and gold[:52,7:77].sum()>=8):
+        return x,y-34
+    return None
+
+
+def locate(rows, im, kind, *, expected_spot=''):
     """Return map/terminal taps or the quest marker anchor, never a fallback tap.
 
     The quest anchor is for the planner. Add (+85, +22) only for navigation.
@@ -101,4 +124,7 @@ def locate(rows, im, kind):
             if any(left < u < right and -16 < v-y < 46 and CHAPTER.search(s)
                    for s, u, v in rows):
                 points.append((535, y+34))
+    if (not points and kind=='map' and expected_spot in ('波斯湾','提亚马特')
+            and re.search('第七特异点|巴比伦尼亚',title)):
+        return _covered_node(a,rows,expected_spot)
     return points[0] if len(points) == 1 else None
