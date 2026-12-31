@@ -65,6 +65,20 @@ def ibuki_nps(slots,wave,danger):
  order=(1,2,0) if danger or wave==3 else (0,)
  return [i for i in order if i in slots]
 
+def support_charge(choices,missing):
+ # At most five verified skills. Compare all affordable subsets, then
+ # issue just one cast. The next frame can invalidate the rest of a plan.
+ best=None
+ for count in range(1,len(choices)+1):
+  for group in combinations(choices,count):
+   excess=sum(p[0] for p in group)-missing
+   if excess<0:continue
+   rank=(excess,any(p[1]==235 for p in group),count)
+   if best is None or rank<best[0]:
+    best=(rank,group)
+ if best:return max(best[1],key=lambda p:p[0])[1:]
+ return None
+
 def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
                caster_charge=(30,20),np_boost=False):
  # Only one action at a time. Re-evaluate the real gauge and cooldowns
@@ -73,12 +87,12 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
  if a in available:return a,'水伊吹群攻强化',None
  small=[(10,341,'军师的指挥',None),(10,288,'军师的忠言',None),
         (caster_charge[1],478,'术呆单充',0),(caster_charge[0],426,'术呆群充',None)]
- if c in available and np_percent<100:
-  # If a smaller battery already suffices, preserve the larger one for
-  # the next wave. Cast S3 before S2 whenever using both for cooldown.
-  if team and slot==0 and not (final or danger):
-   enough=[s for s in small if s[1] in available and s[0]>=100-np_percent]
-   if enough:return min(enough,key=lambda s:s[0])[1:]
+ missing=100-np_percent
+ if c in available and missing>0:
+  # A verified small top-up can save S3 for an additional wave.
+  if team and slot==0 and not (final or danger) and missing<=30:
+   top_up=support_charge([p for p in small if p[1] in available],missing)
+   if top_up:return top_up
   return c,'水伊吹自充',None
  if b in available:return b,'水伊吹蓝红强化',slot
  if not team or slot!=0:return None
@@ -91,10 +105,12 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
  if np_percent>=100:return None
  # Select an efficient battery, including underlevelled supports whose
  # actual charge may fall short. The next frame decides if more is needed.
- missing=100-np_percent
  pool=small+[(30,235,'孔明单充',0)]
  choices=[p for p in pool if p[1] in available]
  if choices:
+  if not (final or danger):
+   step=support_charge(choices,missing)
+   if step:return step
   return min(choices,key=lambda p:(p[0]<missing,abs(p[0]-missing)))[1:]
  return None
 

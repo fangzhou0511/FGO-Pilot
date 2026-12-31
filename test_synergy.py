@@ -91,6 +91,24 @@ class Synergy(unittest.TestCase):
             self.assertEqual(g.buffs(frame),[('收起御主技能',716,185)])
             self.assertIsNone(g.pending)
 
+    def test_reinforcements_reserve_waver_for_the_boss(self):
+        def step(pct,buttons,**options):
+            return tactics.ibuki_step(0,buttons,pct,team=True,**options)
+        buttons={235,288,341,426}
+        self.assertEqual(step(56,buttons),(426,'术呆群充',None))
+        buttons.remove(426)
+        self.assertEqual(step(86,buttons),(341,'军师的指挥',None))
+        buttons.remove(341)
+        self.assertEqual(step(96,buttons),(288,'军师的忠言',None))
+        self.assertIsNone(step(100,{235}))
+        self.assertEqual(step(100,{235},final=True,np_boost=True),(235,'孔明宝威',0))
+        # Recompute after a blocked or smaller-than-expected first charge.
+        self.assertEqual(step(89,buttons),(235,'孔明单充',0))
+        self.assertEqual(step(86,{235,341,288,478}),(478,'术呆单充',0))
+        self.assertEqual(step(86,{235,341,288,478},caster_charge=(20,10))[0],341)
+        self.assertEqual(step(86,{235,288,341},final=True)[0],341)
+        self.assertEqual(step(86,{235,288},final=True)[0],235)
+
     def test_ibuki_keeps_large_battery_for_later(self):
         for pct,skill in [(90,341),(80,478),(79,426),(70,426),(69,150),(30,150)]:
             self.assertEqual(tactics.ibuki_step(0,{150,341,426,478},pct,team=True)[0],skill)
