@@ -273,7 +273,13 @@ def _future_boss(q):
 
 def encounter(key):
     if key!=FUTURE_KEY:
-        return BOSSES.get(key,{})
+        q=BOSSES.get(key,{})
+        # The seven one-off finales carry raid IDs 30..36 in the source,
+        # but the game shows story sections 3..9. Preserve the actual keys.
+        if (q.get('war')==108 and re.fullmatch(r'100083[0-6]-1',key)
+                and q.get('section')==30+int(key[6])):
+            return dict(q,section=3+int(key[6]))
+        return q
     # CN has two identical chapter 12 rows. Share the strategy and the
     # retry counter, without claiming to know which record we clicked.
     if all(_future_boss(BOSSES.get(k,{})) for k in FUTURE_PAIR):

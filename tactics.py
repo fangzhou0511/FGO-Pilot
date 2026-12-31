@@ -584,7 +584,26 @@ def _enemy_bars(a):
   b,g,r=cv.split(a[43:50,x:x+53])
   yield x,bar,red,bool(((r>205)&(g<135)&(b<145)).sum()>60)
 
+def pillar_gauges(a):
+ # On a pillar finale, a second pair of rails spans the full width.
+ # Require both, plus the start of a live HP bar, before reading the
+ # lower charge arrows.  The longest gauge has five cells, the shortest three.
+ for y in (38,47):
+  b,g,r=cv.split(a[y:y+1,58:393])
+  if ((r>141)&(g>123)&(r.astype(int)-b>16)).sum()<235:return None
+ if (a[23:28,48:52,2]>120).sum()<2:return None
+ b,g,r=cv.split(a[51:60,85:115])
+ hot=(r>185)&(g<136)&(b<130)
+ danger=all(hot[:,i:i+10].sum()>=24 for i in (0,10,20))
+ bar=a[23:30,119:345]
+ finish=(bar.max(axis=2)<110).mean()>.92
+ return danger,bool(finish)
+
 def enemy_gauges(a):
+ from party_ai import quest_key
+ if re.fullmatch(r'100083[0-6]-1',quest_key or ''):
+  wide=pillar_gauges(a)
+  if wide is not None:return wide
  danger=False; finish=False
  for x,bar,red,charged in _enemy_bars(a):
   danger|=charged

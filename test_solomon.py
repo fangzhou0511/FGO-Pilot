@@ -19,6 +19,39 @@ def pillar(i=0):
 
 
 class SolomonTests(unittest.TestCase):
+    def test_pillar_finales_display_story_sections_without_changing_ids(self):
+        for i in range(7):
+            key=f'{1000830+i}-1'
+            raw=dict(section=30+i,war=108,title='柱 最终战',waves=1,total=1,phase=1)
+            with patch.object(p,'BOSSES',{key:raw,'1000837-1':raw}):
+                self.assertEqual(p.encounter(key)['section'],3+i)
+                self.assertEqual(raw['section'],30+i)
+                self.assertEqual(p.encounter('1000837-1')['section'],30+i)
+                raw['war']=308
+                self.assertEqual(p.encounter(key)['section'],30+i)
+
+    def test_finale_has_a_single_wide_hp_and_lower_charge_rail(self):
+        import numpy as np
+        a=np.zeros((432,768,3),np.uint8)
+        for y in (38,47):
+            a[y,53:414]=(120,161,184)
+        a[23:30,48:344]=(48,5,190)
+        a[51:59,85:125]=(28,200,247)
+        with patch.object(p,'quest_key','1000831-1'):
+            self.assertEqual(tactics.enemy_gauges(a),(False,False))
+            a[51:59,85:135]=(67,73,248)
+            self.assertEqual(tactics.enemy_gauges(a),(True,False))
+            a[23:30,49:345]=0
+            self.assertEqual(tactics.enemy_gauges(a),(True,True))
+            a[51:59,95:135]=0
+            self.assertEqual(tactics.enemy_gauges(a),(False,True))
+            a[51:59,85:115]=(67,73,248)
+            self.assertEqual(tactics.enemy_gauges(a),(True,True))
+            with patch.object(p,'quest_key','1000802-1'):
+                self.assertFalse(tactics.enemy_gauges(a)[0])
+            a[47,53:414]=0
+            self.assertFalse(tactics.enemy_gauges(a)[0])
+
     def test_solomon_seat_needs_its_own_badge_or_visible_arrow(self):
         import logic
         import numpy as np
