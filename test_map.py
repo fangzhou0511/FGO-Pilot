@@ -76,6 +76,26 @@ def test_tiamat_cover():
         assert decide(rows,im,4)==[('主线地图',384,172)]
 
 
+def test_restart_after_win():
+    import party_ai as p
+    key='1000720-2'
+    q=dict(war=107,spot='神塔',phases=[1,2,3],story=[1])
+    state=dict(key=key,activity='结算')
+    with patch.multiple(p,preferences={},scene_key='',quest_key='',QUESTS={'1000720':q},
+                        BOSSES={key:dict(war=107,waves=2)},PHASE_SPOTS={'1000720-3':'提亚马特'}):
+        assert p.restored_scene(dict(key='1000720-1',activity='剧情'))=='1000720-1'
+        assert p.restored_scene(state)==key
+        p.scene_key=p.restored_scene(state)
+        assert not p.quest_key
+        assert p.next_phase_spot(107)=='提亚马特'
+        assert not p.next_phase_spot(108)
+        for change in (dict(activity='战败'),dict(activity='助战失效'),dict(activity='战斗'),
+                       dict(key=''),dict(key='1000720-1'),dict(key='1000720-4')):
+            assert not p.restored_scene(dict(state,**change))
+        with patch.dict(p.preferences,mode='farm'):
+            assert not p.restored_scene(state)
+
+
 def test_catalog_notice():
     from logic import decide
     im=np.zeros((432,768,3),np.uint8)
@@ -134,7 +154,7 @@ def test_terminal():
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(f) for f in
-                              (test_map, test_map_template_miss, test_tiamat_cover, test_catalog_notice,
+                              (test_map, test_map_template_miss, test_tiamat_cover, test_restart_after_win, test_catalog_notice,
                                test_quest, test_terminal))
 
 
@@ -142,6 +162,7 @@ if __name__ == '__main__':
     test_map()
     test_map_template_miss()
     test_tiamat_cover()
+    test_restart_after_win()
     test_catalog_notice()
     test_quest()
     test_terminal()

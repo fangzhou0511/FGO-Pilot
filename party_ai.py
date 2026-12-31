@@ -187,6 +187,21 @@ def _map_id(headers):
     return matches.pop() if len(matches) == 1 else 0
 
 
+def restored_scene(state):
+    """Recover location only. A settled fight cannot restore the old party."""
+    key=state.get('key','')
+    base,_,part=key.partition('-')
+    q=QUESTS.get(base,{})
+    if not part.isdecimal() or preferences.get('mode','story')!='story':
+        return ''
+    phase=int(part)
+    if state.get('activity')=='结算':
+        return key if phase in q.get('phases',()) and encounter(key) else ''
+    if state.get('activity') in ('选关','编队','战斗','出战','剧情') and phase in q.get('story',()):
+        return key
+    return ''
+
+
 def next_phase_spot(war):
     """Only advance within a known quest. Chapter changes require a visible marker."""
     if not war or preferences.get('mode','story')!='story':

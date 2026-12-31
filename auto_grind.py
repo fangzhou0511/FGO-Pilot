@@ -1442,6 +1442,7 @@ def main():
   custom=vision.load_templates(settings.LOCAL/'vision')
  info('识别配置 %s 模式 %s','本机标定' if LOCAL_PROFILE else '通用',cfg['mode'])
  state=session.state
+ party_ai.scene_key=party_ai.restored_scene(state)
  if state['activity'] in ('选关','编队','战斗','出战','剧情'):
   party_ai.mode,party_ai.enemy=state['mode'],state['enemy']
   party_ai.borrowed_role,party_ai.own=state['role'],state['own']
@@ -1450,11 +1451,6 @@ def main():
   party_ai.borrowed_levels=tuple(state.get('support_levels') or ())
   restored=party_ai.encounter(state['key'])
   party_ai.quest_key=state['key'] if restored else ''
-  # Story-only phases have no boss entry, but the next location can
-  # still be checked against the same quest's phase index after restart.
-  base,_,phase=state['key'].partition('-')
-  if phase.isdecimal() and int(phase) in party_ai.QUESTS.get(base,{}).get('story',()):
-   party_ai.scene_key=state['key']
   party_ai.waves=restored.get('waves',0)
  info('启动 PID=%d',os.getpid())
  workers=ocr_threads()
