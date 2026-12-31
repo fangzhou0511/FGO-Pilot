@@ -110,6 +110,9 @@ class Session:
                 custom=getattr(party,'fixed_party',False) or number!=1 or not cfg.get('auto_party',True)
                 s.update(attempt=n,activity='出战',party=str(number) if custom else 'XV' if party.own else 'I',wave='')
                 self.event('出战',party=s['party'])
+        elif label=='退出失效助战':
+            s.update(activity='助战失效',wave='',own=False,role='',support='')
+            self.event('助战失效')
         elif label=='攻击':
             s['activity']='战斗'
         elif label=='下一步' and s['activity'] in ('战斗','出战'):

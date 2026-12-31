@@ -612,6 +612,8 @@ def main():
  exit_reason=''
  preview=0
  recovered=False
+ from recovery import ResumeIOS
+ resume=ResumeIOS(not farm.enabled and (settings.LOCAL/'resume-ios').is_file())
  a=None
  while not stop.wait(.6):
   try:
@@ -625,6 +627,10 @@ def main():
      from recovery import recover_app
      if recover_app(stop,info):
       recovered=True
+      if resume.enabled:
+       resume.phase='title'
+       last_sent=since=time.monotonic()
+       continue
       exit_reason='游戏重启，核对iOS区服及原账号'
       break
     if time.monotonic()-unfocused>90:
@@ -647,16 +653,21 @@ def main():
     last=thumb
     since=now
    before_skills=skill_snapshot(plan)
-   acts=(buffs(im) or battle(im)) if LOCAL_PROFILE else []
+   acts=(buffs(im) or battle(im)) if LOCAL_PROFILE and not resume.phase else []
    if not acts and pending and len(pending)==3 and now-pending[2]<1:
     continue
    rows=[]
    if not acts or acts[0][0].startswith(('技能御主','教程','确认技能')):
     rows=read(a)
    reason=danger_reason(rows)
+   recovery_moves,warning=resume.decide(rows,state['activity'])
+   if recovery_moves is not None:
+    if reason=='核对iOS区服':reason=''
+    reason=reason or warning
+    acts=recovery_moves
    support_snapshot=party_ai.support_state() if any('助战选择' in s for s,_,_ in rows) else None
    if not reason and (now-since>125 or now-last_sent>165):reason='画面无进展'
-   if not acts and not reason:
+   if not acts and not reason and recovery_moves is None:
     block_dialog=False
     if not LOCAL_PROFILE:
      acts=plan.decide(rows,im,now)
@@ -728,6 +739,7 @@ def main():
       break
      last_sent=time.monotonic()
      last_action=action[0]
+     resume.sent(last_action)
      apples.sent(action[0],last_sent)
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
       w,total=wave_pair(im)
@@ -753,7 +765,12 @@ def main():
     break
    try:
     from recovery import recover
-    if recover(stop,info):
+    if recover(stop,info,resume.enabled and not recovered):
+     if resume.enabled and not recovered and not stop.is_set():
+      recovered=True
+      resume.phase='title'
+      last_sent=since=time.monotonic()
+      continue
      exit_reason='模拟器重启，核对iOS区服及原账号'
      break
     reconnect()

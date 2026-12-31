@@ -19,6 +19,44 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_recheck_previous_ios_after_invalid_support(self):
+        from recovery import ResumeIOS
+        error=[('该支援角色不存在。',378,205),('退出',384,339),('加载中.',582,415)]
+        title=[('清除缓存',70,348),('区服选择',697,348),('点击屏幕',386,325)]
+        menu=[('区服选择',385,80),('ios',384,176),('哔哩安卓',384,246),
+              ('享游安卓',384,315),('上次选择',437,160)]
+        s=ResumeIOS(True)
+        self.assertTrue(ResumeIOS(False).decide(error,'出战')[1])
+        for rows in (error[1:],error[:-1],error+[('是否付费',321,200)],error+[('取消',201,339)]):
+            self.assertFalse(s.decide(rows,'出战')[0])
+        self.assertFalse(s.decide(error,'战斗')[0])
+        self.assertIsNone(s.decide(title,'出战')[0])
+        for _ in range(2):
+            for rows,label in ((error,'退出失效助战'),([('请点击游戏界面',385,404)],'继续加载标题'),
+                               (title,'查看上次区服'),(menu,'确认上次iOS'),(title,'进入已核对区服')):
+                previous=s.phase
+                if rows==menu:
+                    for bad in (menu[:-1],menu[:-1]+[('上次选择',437,230)],menu+[('密码',300,221)]):
+                        self.assertTrue(s.decide(bad,'助战失效')[1])
+                actions,reason=s.decide(rows,'出战' if rows==error else '助战失效')
+                self.assertFalse(reason)
+                self.assertEqual(actions[0][0],label)
+                self.assertEqual(s.phase,previous)
+                s.sent(label)
+                if rows==error:self.assertEqual(s.decide(rows,'助战失效'),([],''))
+            self.assertEqual(s.decide([('终端',730,18)],'助战失效'),(None,''))
+        self.assertTrue(s.decide(error,'出战')[1])
+        s.sent('攻击')
+        self.assertTrue(s.decide(error,'出战')[0])
+        with tempfile.TemporaryDirectory() as folder:
+            tracker=Session(folder)
+            tracker.state.update(key='1000626-4',activity='出战',attempt=1)
+            tracker.sent('退出失效助战',g.party_ai)
+            tracker.sent('下一步',g.party_ai)
+            tracker.defeat()
+            self.assertEqual(tracker.state['settlements'],0)
+            self.assertFalse(tracker.state['losses'])
+
     def test_arts_top_up_after_substitutions(self):
         t=g.tactics
         a=np.zeros((432,768,3),np.uint8)

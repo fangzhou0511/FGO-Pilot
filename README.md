@@ -38,6 +38,17 @@ $env:PILOT_ADB = "C:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe"
 & $env:PILOT_ADB devices
 ```
 
+### 可选 · 返回国服 iOS 区
+
+仅在固定使用同一账号的国服 iOS 主线环境开启。先确认游戏「区服选择」里的「上次选择」标在 iOS 旁。在项目根目录运行以下 PowerShell 命令，下一次启动脚本时生效。
+
+```powershell
+New-Item -ItemType Directory -Path .\local -Force | Out-Null
+New-Item -ItemType File -Path .\local\resume-ios -Force | Out-Null
+```
+
+如果助战在开战前失效，脚本会退出提示、查看上次选择的区服，再回到终端重新选关。连续两次重新登录仍未成功出战时会停下。游戏或模拟器重启后也会检查上次区服。此功能只核对区服，无法核验账号身份。遇到登录验证、区服不符或识别不完整时，请检查控制台。删除 `local/resume-ios` 并重启脚本即可关闭。
+
 ## 第一次推关
 
 先准备好一支能出战的队伍。在「任务配置」中选择 **推进主线**，在「从者与编队」选好现有队号。核对「资源保护」后保存，回到游戏主线地图，再点「启动」。脚本会跳过可识别的剧情，消耗自然 AP。首次请观察完整一场。
