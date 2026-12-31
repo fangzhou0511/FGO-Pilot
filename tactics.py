@@ -129,6 +129,60 @@ def rate(a,x):
  # A two-digit "10" must never match the first two digits of "100".
  s,n=max(((sim(g[:,0 if n==100 else 15:59],t),n) for n,t in _rates()),default=(0.,0))
  return n if s>.66 else 0
+def unable(a,x,y,rows=()):
+ # A yellow broken card beside a dark neutral text band. Check both
+ # regions so a gold NP title or a bright warning alone cannot hide a card.
+ if any(abs(x-u)<44 and abs(y-v)<15 and re.search('无法行动|不能行动|宝具封印',s)
+        for s,u,v in rows):return True
+ b,g,r=cv.split(a[y-13:y+14,x-60:x-29].astype(np.int16))
+ yellow=(r>148)&(g>133)&(b<135)&(r-b>65)&(g-b>60)&(abs(r-g)<66)
+ if not 100<=yellow.sum()<=350 or ((r<92)&(g<92)&(b<92)).sum()<225:return False
+ band=a[y-9:y+10,x-22:x+53]
+ neutral=np.ptp(band,axis=2)<48
+ text=(band.min(axis=2)>134)&neutral
+ return bool(neutral.sum()>1100 and text.sum()>225 and text.any(axis=0).sum()>43
+             and (band.max(axis=2)<90).sum()>100)
+
+
+def locked_cards(a,rows=()):
+ return {x for y,xs in ((124,(246,385,523)),(303,XS)) for x in xs if unable(a,x,y,rows)}
+
+
+def played_cards(a,rows=()):
+ # Require the bright 行动 lettering and one/two strokes inside the dark
+ # round badge. Ignore isolated numbers and non-card text elsewhere.
+ positions={}
+ for y,xs in ((127,(246,385,523)),(306,XS)):
+  for x in xs:
+   for s,u,v in rows:
+    if abs(u-x)<32 and abs(v-y)<13 and s in ('行动一','行动二'):
+     positions[x]=1 if s=='行动一' else 2
+   if y!=306:continue
+   zoom=cv.resize(a[y-24:y+24,x-64:x+64],(64,24),interpolation=cv.INTER_AREA)
+   for crop in (a[y-11:y+12,x-30:x+26],zoom[1:24,2:58]):
+    b,g,r=cv.split(crop)
+    white=(r>=219)&(g>=189)&(b>=155)
+    if not 245<=white[2:22,:38].sum()<=355 or (r[6:17,42:]<180).sum()<95:continue
+    top,mid,bottom=[white[i:i+6,42:].sum(axis=1).max() for i in (2,8,15)]
+    if mid>=12 and max(top,bottom)<=2:positions[x]=1
+    if min(top,bottom)>=12 and mid<=2:positions[x]=2
+ return positions
+
+
+def restricted_hand(nps,values,owners,crits,colors,roles,blocked,played):
+ # A normal card from a stunned servant can fill an otherwise empty
+ # action but cannot attack. A disabled NP must never be tapped.
+ need=max(0,3-max(len(played),max(played.values(),default=0) if played else 0))
+ nps=[p for p in nps if p[1] not in blocked and p[1] not in played][:need]
+ free=[x for x in XS if x not in played and x not in blocked]
+ left=need-len(nps)
+ if left==3 and len(free)>=3:
+  return nps,select(values,owners,crits,colors,free,roles=roles)
+ best=sorted(sorted(free,key=values.get,reverse=True)[:left],key=values.get)
+ spare=[x for x in XS if x in blocked and x not in played]
+ return nps,(best+spare)[:left]
+
+
 def faces(a):
  ids=list(XS)
  for i,j in combinations(range(5),2):
@@ -217,7 +271,7 @@ def orion_chain(nps,same,colors,crits,values,threat):
  if len(nps)==2:return nps,[last]
  return None
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=()):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -231,6 +285,7 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   values[x]=dict(R=1.5,B=1,G=.8)[colors[x]]*(1+crits[x]/100)*(1.9 if weak else .5 if resist else 1)
  roles=card_roles(im,owners,role,local=True)
  values=weighted(values,roles)
+ if blocked or played:return restricted_hand(result,values,owners,crits,colors,roles,blocked,played)
  best=select(values,owners,crits,colors,roles=roles)
  if (not boosted and roles[best[0]]!='helper' and len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
      and not (any(p[0]=='石兵八阵' for p in result) and enemy_gauges(im)[0])):return [],best

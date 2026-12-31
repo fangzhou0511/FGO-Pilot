@@ -147,6 +147,49 @@ def test_local_capture():
     assert pv.inspect_cards(rows[:3], im, refs)[-1].critical == 100
 
 
+def test_immobile_and_partial_hand():
+    im,rows=sample_hand()
+    rows=[r for r in rows if not r[0].startswith('100')]
+    for x in (246,523):
+        im[138:153,x-36:x+36]=(80,219,249)
+        rows.append(('宝具名称',x,152))
+    # Both the icon and a white label are necessary without OCR.
+    for x,y in ((523,124),(231,303),(384,303),(537,303)):
+        im[y-13:y+14,x-60:x-29]=15
+        im[y-10:y+10,x-55:x-45]=(25,195,225)
+        im[y-9:y+10,x-22:x+53]=20
+        im[y-4:y+4,x-22:x+53]=202
+    assert pv.locked_cards(im)=={523,231,384,537}
+    assert pv.np_slots(rows,im)==[0]
+    assert {x for _,x,_ in pv.decide(rows,im)}=={246,77,691}
+    assert not pv.unable(im,246,124)
+    assert pv.unable(im,246,124,[('无法行动',246,124)])
+    assert not pv.unable(im,246,124,[('无法行动',246,303)])
+    assert not pv.unable(im,246,124,[('无法行动',321,124)])
+    # Synthetic Action 1/2 strokes. Send only the remaining taps.
+    for x,n in ((77,1),(691,2)):
+        im[295:318,x-30:x+26]=12
+        im[301:311,x-30:x]=240
+        if n==1:im[304:307,x+12:x+26]=245
+        else:
+            im[299:301,x+12:x+26]=245
+            im[311:313,x+12:x+26]=245
+        assert len(pv.decide(rows,im))==3-n
+    assert pv.played_cards(im)=={77:1,691:2}
+    im[319:370,644:739]=5
+    assert pv.screen(rows,im)=='cards'
+    assert pv.inspect_cards(rows,im)[-1].value==0
+    assert pv.decide(rows,im)==[('就绪宝具',246,113)]
+    assert not pv.decide(rows+[('圣晶石',334,189)],im)
+    assert pv.played_cards(im,[('行动一',246,123)]).get(246)==1
+    # No visible NP and fewer than three able cards. Fill exactly three
+    # normal cards without clicking an unavailable NP or repeating a tap.
+    im,rows=sample_hand()
+    rows+=[('无法行动',x,303) for x in (77,384,691)]
+    result=pv.decide(rows,im)
+    assert len(set(result))==3 and {231,537}<={x for _,x,_ in result}
+
+
 def test_attack():
     im = np.zeros((432, 768, 3), np.uint8)
     im[340:380, 646:715] = (250, 135, 0)
@@ -161,12 +204,13 @@ def test_attack():
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(f) for f in
                               (test_layout_and_masks, test_card_order,
-                               test_local_capture, test_attack))
+                               test_local_capture, test_immobile_and_partial_hand, test_attack))
 
 
 if __name__ == '__main__':
     test_layout_and_masks()
     test_card_order()
     test_local_capture()
+    test_immobile_and_partial_hand()
     test_attack()
     print('Portable battle tests passed')

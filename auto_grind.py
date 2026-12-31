@@ -131,10 +131,11 @@ def stage(im):
  current,total=wave_pair(im)
  return 3 if total and current==total else current
 
-def reserve_np(result,wave,own,role,danger=False):
+def reserve_np(result,wave,own,role,danger=False,*,intact=True):
  if party_ai.quest_key in tactics.WAIT_ENEMY_NP:
   result=[p for p in result if p[0]!='石兵八阵' and
-          not (ibuki_front and role=='ibuki_castoria' and p[1]==385)]
+          not (intact and own and role=='ibuki_castoria' and p[1]==385)]
+ if role=='ibuki_castoria' and not intact:return result
  if own and role=='ibuki_castoria':
   cards={(246,385,523).index(p[1]):p for p in result}
   return [cards[i] for i in tactics.ibuki_nps(cards,wave,danger)]
@@ -240,11 +241,12 @@ def choose(im,attack_hint=None):
    if match(im[130:183,x-59:x+59],ref)>.88:
     result=[('石兵八阵',x,113)]+[p for p in result if p[1]!=x]
     break
+ blocked=tactics.locked_cards(im)
+ played=tactics.played_cards(im)
+ result=[p for p in result if p[1] not in blocked and p[1] not in played]
  if ibuki_front and party_ai.own and party_ai.borrowed_role=='ibuki_castoria':
   result=[('伊吹御灵·八脉怒涛',x,y) if x==246 else (name,x,y) for name,x,y in result]
-  result=reserve_np(result,wave,True,'ibuki_castoria',danger)
- elif party_ai.borrowed_role!='ibuki_castoria':
-  result=reserve_np(result,wave,party_ai.own,active_role(),danger)
+ result=reserve_np(result,wave,party_ai.own,active_role(),danger,intact=ibuki_front)
  def weight(x):
   card=im[306:378,x-59:x+59]
   bonus=3 if match(im[195:252,x+10:min(x+72,768)],advantage)>.72 else 0
@@ -263,8 +265,10 @@ def choose(im,attack_hint=None):
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
  boosted=any(p[1]==523 for p in result) and time.monotonic()-skill_times.get('borrowed_np',-999)<60
- result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted)
+ result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played)
  normal=[('普通指令卡',x,300) for x in xs]
+ if blocked or played:info('受限手牌 无法行动%s 已选%s 本次%s',sorted(blocked),sorted(played),[p[1] for p in result+normal])
+ if played:return result+normal
  return break_evade(im,party_ai.quest_key,result,normal,party_ai.borrowed_name) or (result+normal)[:3]
 
 skill_times={}

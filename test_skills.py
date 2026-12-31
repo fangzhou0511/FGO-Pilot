@@ -20,6 +20,8 @@ class DamagePolicy(unittest.TestCase):
                 generic=[('就绪宝具',385,113)]+cards[1:]
                 self.assertEqual(g.reserve_np(generic,3,True,'ibuki_castoria',True),cards[:0:-1])
                 self.assertEqual(g.reserve_np(generic,3,False,'single',True),generic)
+                self.assertEqual(g.reserve_np(cards,3,True,'ibuki_castoria',intact=False),cards[1:])
+                self.assertEqual(g.reserve_np(generic,3,True,'ibuki_castoria',intact=False),generic)
             g.party_ai.quest_key='1000712-4'
             self.assertEqual(g.reserve_np(cards,3,False,'single',True),cards)
 

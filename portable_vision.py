@@ -13,7 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from tactics import WAIT_ENEMY_NP, XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
-from tactics import card_roles, weighted
+from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -99,8 +99,14 @@ def screen(rows, im, templates=None):
     colors = [_color(a, x) for x in XS]
     if tutorial and all(colors[:3]):
         return 'cards'
-    if hud and all(colors):
-        return 'cards'
+    if hud:
+        if all(colors):
+            return 'cards'
+        # The dark selection badge may cover the color of an already
+        # chosen card. Still require every unselected card to be visible.
+        played=played_cards(a,rows)
+        if 1<=len(played)<=2 and all(c or x in played for x,c in zip(XS,colors)):
+            return 'cards'
     return 'unknown'
 
 
@@ -114,7 +120,7 @@ class Card:
 
     @property
     def value(self):
-        return {'R': 1.5, 'B': 1., 'G': .8}[self.color] * (1 + self.critical / 100) * self.affinity
+        return {'R': 1.5, 'B': 1., 'G': .8, 'selected':0.}[self.color] * (1 + self.critical / 100) * self.affinity
 
 
 def _percent(rows, x):
@@ -146,11 +152,13 @@ def inspect_cards(rows, im, templates=None):
     if screen(rows, a, templates) != 'cards':
         return []
     owners = faces(a)
+    played = played_cards(a,rows)
     cards = []
     for x in XS:
         label = next((COLOR_TEXT[s.lower()] for s, u, y in rows
                       if abs(u-x) < 44 and 310 < y < 375 and s.lower() in COLOR_TEXT), '')
         color = _color(a, x) or label
+        if not color and x in played:color='selected'
         if not color:
             return []
         crit = _percent(rows, x) or _local_crit(a, x, templates)
@@ -172,7 +180,7 @@ def np_slots(rows, im, ready=None, templates=None):
         text = any(abs(u-x) < 61 and 122 <= y < 183 and len(s) >= 2
                    and s not in ('目标', '点击', '助战') for s, u, y in rows)
         charged = (ready is not None and i in ready) or hand_meter(a,i)
-        if gold >= 175 and ink >= 200 and (text or charged):
+        if gold >= 175 and ink >= 200 and (text or charged) and not unable(a,x,124,rows):
             slots.append(i)
     return slots
 
@@ -199,11 +207,13 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
     colors = {c.x: c.color for c in cards}
     roles = card_roles(a,owners,role,rows)
     values = weighted(values,roles)
+    blocked,played=locked_cards(a,rows),played_cards(a,rows)
     hand = select(values, owners, crits, colors, roles=roles)
-    chain = (roles[hand[0]]!='helper' and len({owners[x] for x in hand}) == 1
+    chain = (not blocked and not played and roles[hand[0]]!='helper' and len({owners[x] for x in hand}) == 1
              and all(crits[x] == 100 for x in hand))
     threat=enemy_gauges(a)[0]
     slots = [] if chain and not threat else np_slots(rows, a, ready, templates)
+    slots=[i for i in slots if NP_X[i] not in played]
     if slots:
         supports = [i for i in slots if any('石兵八阵' in s and abs(x-NP_X[i])<53
                     and 124<y<187 for s,x,y in rows)]
@@ -221,6 +231,10 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
             slots=early_np(slots,wave,own,role,supports,threat,supports)
         elif len(supports)==1:
             slots=sorted(slots,key=lambda i:i!=supports[0])
+    if blocked or played:
+        nps=[('就绪宝具', NP_X[i], 113) for i in slots]
+        nps,normal=restricted_hand(nps,values,owners,crits,colors,roles,blocked,played)
+        return nps+[('普通指令卡', x, 300) for x in normal]
     if slots:
         remaining = 3 - len(slots)
         same = np_cards(a, NP_X[slots[0]], owners) if len(slots) == 1 else []
