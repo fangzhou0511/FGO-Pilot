@@ -430,6 +430,41 @@ class Synergy(unittest.TestCase):
             self.assertFalse(hold())
             self.assertTrue(hold('2,782','2782'))
 
+    def test_middle_wave_puts_a_confirmed_ibuki_crit_before_her_np(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[23:30,349:441]=(40,5,192)
+        for x in (96,287,478):im[386:389,x:x+71]=(234,120,28)
+        state={150:35,478:9,341:15,288:20,532:29}
+        np_card=[('伊吹御灵·八脉怒涛',246,113)]
+        pair=[('普通指令卡',537,300),('普通指令卡',231,300)]
+        with patch.multiple(party,own=True,borrowed_role='ibuki_castoria',preferences={},
+                            quest_key='1000721-1',mode='aoe',fixed_party=False), \
+             patch.multiple(g,ibuki_front=True,skill_times=state,wave_pair=lambda a:(2,3),
+                            match=lambda *_:.84),patch.object(g.time,'monotonic',return_value=44), \
+             patch.object(g,'ocr',create=True) as ocr,patch.object(tactics,'faces',return_value={}), \
+             patch.object(tactics,'np_cards',return_value=[231]),patch.object(tactics,'rate',return_value=100):
+            def plan(count='还剩1名',hp='93,220',cards=pair):
+                ocr.text_rec.return_value=([(count,.99),('93,220',.97),(hp,.98)],None)
+                return g.ibuki_prehit(im,np_card,cards)
+            self.assertEqual(plan(),pair+np_card)
+            self.assertFalse(plan('还剩2名'))
+            self.assertFalse(plan(hp='3,220'))
+            self.assertFalse(plan(cards=pair[:1]))
+            self.assertFalse(plan(cards=[pair[0]]*2))
+            for number in (235,426,596):
+                with patch.dict(state,{number:28}):self.assertFalse(plan())
+            with patch.dict(state,{150:2}):self.assertFalse(plan())
+            with patch.object(tactics,'rate',return_value=30):self.assertFalse(plan())
+            with patch.object(g,'match',return_value=.4):self.assertFalse(plan())
+            with patch.object(g,'wave_pair',return_value=(2,2)):self.assertFalse(plan())
+            with patch.object(party,'fixed_party',True):self.assertFalse(plan())
+            with patch.object(party,'preferences',{'support':'castoria'}):self.assertFalse(plan())
+            with patch.object(g,'ibuki_front',False):self.assertFalse(plan())
+            im[43:50,398:451]=(30,30,246)
+            self.assertFalse(plan())
+
     def test_opening_chain_demands_verified_guest_and_two_advantaged_busters(self):
         best=(384,691,537)
         owners=dict.fromkeys(best,77)

@@ -462,6 +462,9 @@ def choose(im,attack_hint=None):
  normal=[('普通指令卡',x,300) for x in xs]
  if blocked or played:info('受限手牌 无法行动%s 已选%s 本次%s',sorted(blocked),sorted(played),[p[1] for p in result+normal])
  if played:return result+normal
+ if wave==2 and result and not (blocked or danger or boosted):
+  prep=ibuki_prehit(im,result,normal[:2])
+  if prep:return prep
  return break_evade(im,party_ai.quest_key,result,normal,party_ai.borrowed_name) or (result+normal)[:3]
 
 skill_times={}
@@ -788,6 +791,26 @@ def ibuki_hand_hp(im):
  if (key!=party_ai.quest_key or waves!=total or not 0<=time.monotonic()-at<8
      or tactics.cleanup_hp(im,ocr.text_rec)!=value):return 0
  return value
+
+def ibuki_prehit(im,nps,pair):
+ # The 20+10+10 opener and Ibuki's S3 leave 30+30+20 for wave 3.
+ # Chip the lone second-wave enemy before the five-hit NP. Keep the
+ # selected cards (including any Arts chain) and never assume a refund.
+ if (not ibuki_front or not party_ai.own or party_ai.borrowed_role!='ibuki_castoria'
+     or nps!=[('伊吹御灵·八脉怒涛',246,113)] or len(pair)!=2 or pair[0]==pair[1]
+     or 'ocr' not in globals() or party_ai.preferences.get('support','auto')!='auto'
+     or not party_ai.durable_ibuki_boss() or wave_pair(im)!=(2,3)
+     or party_ai.BOSSES[party_ai.quest_key].get('waves')!=3
+     or not {150,478,341,288,532}<=skill_times.keys() or {235,426,596}&skill_times.keys()
+     or not 0<=time.monotonic()-skill_times[150]<30
+     or not all(tactics.healthy_bar(im,x,38) for x in (96,287,478))):return []
+ same=tactics.np_cards(im,246,tactics.faces(im))
+ if not any(x in same and tactics.rate(im,x)>=80 and match(im[185:256,x+9:x+74],advantage)>.72
+            for _,x,_ in pair):return []
+ hp=tactics.cleanup_hp(im,ocr.text_rec,opening=True)
+ if not 0<hp<=99999:return []
+ info('三波蓝卡 第二波单敌%d HP，先用水伊吹克制高暴击卡压血，再开宝具',hp)
+ return pair+nps
 
 def ibuki_reinforcements(im):
  total=party_ai.elite_reinforcements()
