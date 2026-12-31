@@ -156,10 +156,42 @@ def test_terminal():
                 assert Navigation().observe(covered,action,0,im,'')==([],'')
 
 
+def test_direct_prologue():
+    import logic
+    import party_ai as p
+    im=np.zeros((432,768,3),np.uint8)
+    im[68:107,370:738]=(176,92,10)
+    marker(im,419,82)
+    for section in range(1,9):
+        story=section in (1,2,3,8)
+        title='人类未踏之旅' if section==8 else '序／2018年 12月%s日'%('26' if section<3 else '31')
+        key=str(3000000+section)
+        index={key:dict(war=300,section=section,phases=[1],story=[1] if story else [],title=title,spot='第二部序章')}
+        rows=[('关闭',66,25),('菜单',712,392),(title.replace('／','/').replace(' ',''),527,87),
+              ('第%d节'%section,418,134),('任务进行度',579,113)]
+        if story:rows.append(('无战斗',703,84))
+        with patch.object(p,'QUESTS',index),patch.object(p,'BOSSES',{}),patch('logic.Path.is_file',return_value=False):
+            nav=logic.Navigation()
+            nav.sent(('进入主线章节',535,117),0,im,'')
+            act=logic.decide(rows,im,5)
+            assert act==[('主线任务',504,98)] and p.scene_key==key+'-1'
+            assert nav.observe(rows,act,4,im,'')==(act,'') and not nav.label
+            for i in range(len(rows)):
+                assert not logic.direct_prologue(rows[:i]+rows[i+1:],im)
+            for item in [('关闭',386,338),('终端',733,26),('购买',511,263),
+                         ('第1节',419,132),('确认',372,235),('管理室',66,25)]:
+                assert not logic.direct_prologue(rows+[item],im)
+            assert not logic.direct_prologue(rows,im//2)
+            assert not logic.direct_prologue(rows[:2]+[('其他主线',527,87)]+rows[3:],im)
+            if not story:assert not logic.direct_prologue(rows+[('无战斗',701,84)],im)
+    with patch.object(p,'QUESTS',{}):
+        assert not logic.direct_prologue(rows,im)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(f) for f in
                               (test_map, test_map_template_miss, test_tiamat_cover, test_restart_after_win, test_catalog_notice,
-                               test_quest, test_terminal))
+                               test_quest, test_terminal, test_direct_prologue))
 
 
 if __name__ == '__main__':
@@ -170,4 +202,5 @@ if __name__ == '__main__':
     test_catalog_notice()
     test_quest()
     test_terminal()
+    test_direct_prologue()
     print('Portable map tests passed')

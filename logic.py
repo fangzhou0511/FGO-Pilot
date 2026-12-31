@@ -39,6 +39,34 @@ class EndingCredits:
           and 0<=now-self.started<480)
 
 
+def direct_prologue(rows,im):
+ """The Part 2 prologue opens a quest sheet directly, without a map title."""
+ from portable_map import _arrows,_quest
+ from portable_vision import _blocked
+ if (im is None or im.shape[:2]!=(432,768) or _blocked(rows)
+     or not any(s=='关闭' and x<110 and y<54 for s,x,y in rows)
+     or not any(s=='菜单' and x>610 and y>344 for s,x,y in rows)
+     or any(y<55 and x>450 or s in ('管理室','返回','终端') or s=='关闭' and y>=54
+            for s,x,y in rows)):return None
+ markers=[(x,y) for x,y in _arrows(im) if 401<x<437 and 64<y<108]
+ if len(markers)!=1:return None
+ x,y=markers[0]
+ pt=_quest(rows,im,x,y)
+ if not pt:return None
+ sections=[int(m[1]) for s,u,v in rows if abs(u-x)<22 and 34<v-y<66
+           and (m:=re.fullmatch(r'第([1-8])节',s))]
+ if len(sections)!=1:return None
+ base=str(3000000+sections[0])
+ q=party_ai.QUESTS.get(base,{})
+ if (q.get('war')!=300 or q.get('section')!=sections[0] or q.get('phases')!=[1]
+     or not any(459<u<650 and abs(v-y-5)<14 and party_ai.norm(s)==party_ai.norm(q['title'])
+                for s,u,v in rows)
+     or not any(460<u<640 and 18<v-y<63 and re.search('进行度|消耗|AP',s) for s,u,v in rows)
+     or bool(q['story'])!=any(s=='无战斗' and u>653 and abs(v-y)<22 for s,u,v in rows)):
+  return None
+ return pt,base+'-1'
+
+
 class Navigation:
  """Require evidence of a page change before sending another story tap."""
  CLOSE=('关闭空任务面板','退出未识别关卡面板','退出自由关卡')
@@ -83,6 +111,9 @@ class Navigation:
   if not self.label:return acts,''
   if self.label in self.CLOSE+('进入主线章节',):
    arrived=world and not _blocked(rows)
+   if self.label=='进入主线章节' and label=='主线任务' and panel:
+    direct=direct_prologue(rows,im)
+    arrived=bool(direct and direct[1]==party_ai.scene_key and (x,y)==(direct[0][0]+85,direct[0][1]+22))
    # The first visit to a singularity may jump directly into its prologue.
    if (self.label=='进入主线章节' and label=='剧情跳过' and x>580 and y<95
        and '终端' not in text and not panel and not _blocked(rows)
@@ -369,6 +400,15 @@ def route(rows,im,age=0):
   return party_ai.choose(rows,im)
  headers=''.join(s for s,x,y in rows if x>465 and y<58)
  chapter=party_ai._map_id(headers) or re.search('特异点|异闻带|异闻域|Lostbelt',headers,re.I)
+ if not chapter and '关闭' in text:
+  direct=direct_prologue(rows,im)
+  if direct:
+   pt,key=direct
+   party_ai.plan(rows,im,pt)
+   if party_ai.scene_key!=key:return []
+   quest=party_ai.QUESTS[key.split('-')[0]]['title']
+   info('第二部序章 %s %s',key,quest)
+   return [('主线任务',pt[0]+85,pt[1]+22)]
  if chapter and '关闭' in text:
   pt=locate('next')
   if not pt:
