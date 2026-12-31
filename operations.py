@@ -3,6 +3,7 @@ import logging
 import msvcrt
 import os
 import re
+import unicodedata
 import sys
 import threading
 import time
@@ -113,7 +114,14 @@ def select(roster,uid,cfg,source):
 
 
 def slot_position(rows,im,n,slot):
-    if game.party_ai.saved_party(im,n)[0][0]!='开始任务':
+    # During editing the yellow indicator is behind a translucent overlay.
+    # Never tap a different team. Require the matching header under the overlay.
+    numerals=('I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV')
+    expected='队伍编队'+numerals[n-1]
+    labels=[unicodedata.normalize('NFKC',s).upper().replace(' ','') for s,x,y in rows
+            if 300<x<465 and y<26 and s.startswith('队伍编队')]
+    bright=game.party_ai.saved_party(im,n)[0][0]=='开始任务'
+    if (labels and labels!=[expected]) or (not bright and not (slot and labels==[expected])):
         raise ValueError('未核实队号，请在队伍确认页选择目标队伍')
     title='队伍编制' if slot else '队伍确认'
     if not any(s==title and x>580 and y<52 for s,x,y in rows):

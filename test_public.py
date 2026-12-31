@@ -76,6 +76,12 @@ class PublicTests(unittest.TestCase):
         im[26:34,484:494]=[0,195,216]
         rows=[('队伍确认',695,21),('第三',330,94)]+[('选择',x,183) for x in operations.SLOTS]
         self.assertEqual(operations.slot_position(rows,im,15,0),('编辑空位',70,183))
+        editing=[('队伍编制',695,21),('队伍编队ⅩⅤ',385,14),rows[1],*rows[3:]]
+        dim=im//3
+        self.assertEqual(operations.slot_position(editing,dim,15,1),('编辑空位',190,183))
+        for wrong in (14,1):
+            with self.assertRaises(ValueError):operations.slot_position(editing,dim,wrong,1)
+        with self.assertRaises(ValueError):operations.slot_position(rows,dim,15,0)
         for bad,n in ((rows[:-1],15),(rows,1),(rows[:1]+rows[2:],15)):
             with self.assertRaises(ValueError):operations.slot_position(bad,im,n,0)
 
