@@ -1237,6 +1237,15 @@ def buffs(im):
    return [('展开御主技能',716,185)]
  return []
 
+def attack_visible(im):
+ region=im[330:390,630:730]
+ if match(region,atk)>.84:return True
+ # The same two alternate icons used when preparing a skill. Demand
+ # the wave and at least one HP label before accepting either here.
+ return bool(LOCAL_PROFILE and any(match(region,tactics.pic(name)[342:378,645:715])>.90
+                                   for name in ('frame235','frame203'))
+             and wave_pair(im)[0] and tactics.living(im))
+
 def battle(im,attack_hint=None):
  if match(im[92:140,310:460],target_title)>.87:return []
  moves=choose(im,attack_hint)
@@ -1244,7 +1253,7 @@ def battle(im,attack_hint=None):
  pts=arrows(im)
  if len(pts)==3 and all(160<y<230 for x,y in pts):
   return [('教程指令卡',x,300) for x,y in pts]
- if match(im[330:390,630:730],atk)>.84 and im[342:380,645:715].mean()>100:
+ if attack_visible(im) and im[342:380,645:715].mean()>100:
   return [('攻击',680,360)]
  if len(pts)==1:
   x,y=pts[0]
@@ -1419,7 +1428,7 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
      and (not ibuki_front or 0 not in charged)):return [],False
  # A targeted battery can resolve after the Attack button reappears.
  if waiting and last_action=='技能指定第3位' and 2 not in charged:return [],False
- if waiting and match(im[330:390,630:730],atk)<=.84:return [],False
+ if waiting and not attack_visible(im):return [],False
  return battle(im,attack_hint),False
 
 def revoke_prompt(plan):

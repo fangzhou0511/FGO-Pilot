@@ -130,6 +130,33 @@ class Skills(unittest.TestCase):
             self.assertEqual(g.verify_charge(im,[0]),[0])
             self.assertEqual(g.verify_charge(im,[]),[])
 
+    def test_ocr_attack_requires_right_side_controls(self):
+        import logic
+        im=np.zeros((432,768,3),np.uint8)
+        # The thumbnail strip after the eighth turn had a Buster card,
+        # three gauges and a wave number but no active master controls.
+        rows=[('攻击',688,363),('暴击星',608,421),('宝具',80,412),('战斗场次',494,14)]
+        self.assertEqual(logic.decide(rows,im,0),[])
+        self.assertEqual(logic.decide(rows+[('战斗',565,120)],im,0),[])
+        for label in ('御主','御主技能','战斗菜单','战斗'):
+            with self.subTest(label=label):
+                self.assertEqual(logic.decide(rows+[(label,712,144)],im,0),[('攻击',680,360)])
+
+    def test_alternate_attack_icons_need_living_allies_and_wave(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        ref=np.full_like(im,255)
+        def signal(a,b):
+            return .76 if b is g.atk else .97
+        with patch.multiple(g,LOCAL_PROFILE=True,wave_pair=lambda _: (1,1),match=signal), \
+             patch.multiple(g.tactics,pic=lambda _:ref,living=lambda _:[1,2]):
+            self.assertTrue(g.attack_visible(im))
+            with patch.object(g,'wave_pair',return_value=(0,0)):self.assertFalse(g.attack_visible(im))
+            with patch.object(g.tactics,'living',return_value=[]):self.assertFalse(g.attack_visible(im))
+            with patch.object(g,'LOCAL_PROFILE',False):self.assertFalse(g.attack_visible(im))
+            with patch.object(g,'match',return_value=.84):self.assertFalse(g.attack_visible(im))
+
     def test_hand_waits_for_cards_and_np_title_without_repeating_attack(self):
         import auto_grind as g
         from unittest.mock import patch

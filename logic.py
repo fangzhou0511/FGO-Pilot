@@ -229,7 +229,10 @@ def decide(rows,im,age):
    return hit(('跳过',714,25),'剧情跳过')
  if find('自动战斗',450,0) and has('回合|战斗开始'):
   return hit(find('自动战斗',450,0))
- if find('攻击',625,305,750,398) and has('宝具|暴击星|生命'):
+ # Miniature cards can occupy the Attack button area during an NP.
+ # Require a separate control that disappears during the animation.
+ if (find('攻击',625,305,750,398) and has('宝具|暴击星|生命')
+     and find('御主|御主技能|战斗菜单|战斗|令咒',607,18,761,220)):
   return [('攻击',680,360)]
  # During attack animations three miniature cards can still be read at the right edge.
  cards={i for i,x in enumerate((77,231,384,537,691)) for s,u,y in rows
