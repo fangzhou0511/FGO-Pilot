@@ -118,6 +118,9 @@ def _candidates(title, war, section, phase, spot=''):
         return []
     scores.sort(reverse=True)
     score, key = scores[0]
+    expected=norm(QUESTS[key]['title'])
+    if len(expected)<=3 and title.startswith(expected) and len(title)>len(expected):
+        return []  # Ambiguous extra words on short names can inflate fuzzy scores.
     tied = [k for s,k in scores if s >= score-.06]
     if len({QUESTS[k]['title'] for k in tied}) != 1:
         return []
@@ -153,7 +156,8 @@ def plan(rows, im, pt):
                     and (m := re.search(r'第(\d+)节', s))), None)
     title = norm(''.join(s for s, x, y in sorted(rows, key=lambda r: r[1])
                          if 458 < x < 690 and abs(y-pt[1]-11) < 14
-                         and not re.search('上次执行|推荐|等级|倾向|Main|Quest', s, re.I)))
+                         and not re.search('上次执行|推荐|等级|倾向',s)
+                         and not re.fullmatch(r'main|(?:main)?que(?:st?)?',norm(s))))
     phase = _progress(im, pt)
     # Use the label underneath the enlarged selected node, never neighbouring
     # map labels visible through the overlay.

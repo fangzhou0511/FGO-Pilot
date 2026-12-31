@@ -19,6 +19,20 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_partial_english_quest_badge(self):
+        p=g.party_ai
+        meta=dict(title='炎之村',war=106,section=12,phase=5,phases=[1,2,3,4,5],spot='东之村',
+                  total=5,waves=1,end=[['A','archer',88033],['B','saber',61000]])
+        rows=[('第六特异点',632,42),('第12节',418,134),('上次执行',476,69),
+              ('炎之村',485,87),('Main',490,101),('QUes',546,102)]
+        with patch.multiple(p,QUESTS={'1000619':meta},BOSSES={'1000619-5':meta},
+                            mode='aoe',enemy='',quest_key='',scene_key='',waves=0),patch.object(
+                                p,'_progress',return_value=5):
+            p.plan(rows,None,(418,80))
+            self.assertEqual((p.quest_key,p.mode,p.enemy),('1000619-5','aoe','archer'))
+            p.plan(rows+[('故障',530,87)],None,(418,80))
+            self.assertFalse(p.quest_key)
+
     def test_story_recommendation_uses_current_boss(self):
         r=server.Roster()
         r.add('a','A','single','saber',80,90,16)
