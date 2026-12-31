@@ -629,6 +629,44 @@ class Synergy(unittest.TestCase):
         self.assertEqual(plan(pool,20,levels,1),(341,'军师的指挥',None))
         self.assertEqual(plan({596},80,levels,1),(596,'御主充能',2))
 
+    def test_purple_bar_warns_about_charge_but_cannot_authorize_cleanup(self):
+        import numpy as np
+        # Same enemy at any of the three HUD positions. A depleted first
+        # bar still has another life, even with a four-digit HP reading.
+        with patch.object(party, 'quest_key', '3000115-3'):
+            for x in (96,247,398):
+                im = np.zeros((432,768,3),np.uint8)
+                im[23:30,x-47:x-40] = (164,15,94)
+                self.assertEqual(tactics.enemy_gauges(im),(False,False))
+                self.assertEqual([i for i,*_ in tactics._enemy_bars(im)],[x])
+                self.assertEqual(tactics.cleanup_hp(im,lambda _:self.fail('not a final bar')),0)
+                im[43:50,x:x+30] = (15,44,240)
+                self.assertEqual(tactics.enemy_gauges(im),(True,False))
+                rows=[('还剩1名',556,36),('1,800',x,32)]
+                self.assertFalse(tactics.lone_charged_hp(im,rows=rows))
+                self.assertFalse(tactics.lone_charged_hp(im,rows=rows,drain=True))
+                im[23:30,x-47:x-40] = (23,12,172)
+                self.assertEqual(tactics.enemy_gauges(im),(True,True))
+                self.assertEqual(tactics.lone_charged_hp(im,rows=rows),1800)
+
+    def test_purple_bar_requires_a_dark_rail_and_adjacent_columns(self):
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[43:50,96:149]=(0,0,240)
+        im[23:30,49:51]=(167,23,99)
+        im[21,:]=255
+        self.assertFalse(list(tactics._enemy_bars(im)))
+        im[21,:]=0
+        im[23:30,50]=0
+        im[23:30,51]=(167,23,99)
+        self.assertFalse(list(tactics._enemy_bars(im)))
+        im[23:30,49:60]=(196,180,245)
+        self.assertFalse(list(tactics._enemy_bars(im)))
+        im[23:30,49:60]=(167,23,99)
+        im[23:30,201:231]=(30,0,170)
+        self.assertEqual([x for x,*_ in tactics._enemy_bars(im)],[96,247])
+        self.assertEqual(tactics.enemy_gauges(im),(True,False))
+
     def test_ibuki_rechecks_the_threat_and_castoria_after_each_skill(self):
         import auto_grind as g
         import numpy as np

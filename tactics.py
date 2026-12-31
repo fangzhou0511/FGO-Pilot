@@ -725,7 +725,13 @@ def _enemy_bars(a):
   red=(bar[:,:,2]>125)&(bar[:,:,1]<45)&(bar[:,:,0]<110)
   # Reject red backgrounds in empty enemy slots. A real bar has a dark rail.
   if (a[21,x-44:x+36].max(axis=1)<110).mean()<.65:continue
-  if not (red[:,:12].sum(axis=0)>=4).any():continue
+  if not (red[:,:12].sum(axis=0)>=4).any():
+   # A purple break bar still has a charge gauge. Its remaining HP
+   # cannot establish lethal damage, even if the player can break it.
+   b,g,r=cv.split(bar[:,:12].astype(np.int16))
+   columns=((b>120)&(g<60)&(r>45)&(b>r+25)).sum(axis=0)>=4
+   if not (columns[:-1]&columns[1:]).any():continue
+   red=None
   b,g,r=cv.split(a[43:50,x:x+53])
   yield x,bar,red,bool(((r>205)&(g<135)&(b<145)).sum()>60)
 
@@ -752,6 +758,7 @@ def enemy_gauges(a):
  danger=False; finish=False
  for x,bar,red,charged in _enemy_bars(a):
   danger|=charged
+  if red is None:continue
   finish|=bool(red[:,21:].sum()<10 and (bar[:,21:].max(axis=2)<110).mean()>.60)
  return danger,finish
 
@@ -783,7 +790,7 @@ def lone_charged_hp(a,*,rows=(),read=None,drain=False):
  bars=list(_enemy_bars(a))
  if len(bars)!=1:return 0
  x,bar,red,charged=bars[0]
- if not charged:return 0
+ if red is None or not charged:return 0
  if not drain and (red[:,11:].sum()>4 or (bar[:,11:].max(axis=2)<110).mean()<.75):return 0
  if read is not None:
   # Two different full-width crops catch a truncated leading digit. Do
@@ -805,7 +812,7 @@ def cleanup_hp(a,read,*,opening=False):
  bars=list(_enemy_bars(a))
  if len(bars)!=1:return 0
  x,bar,red,charged=bars[0]
- if charged:return 0
+ if red is None or charged:return 0
  if opening:
   if x!=398 or red[:,15:74].sum()<250:return 0
  elif red[:,18:].sum()>4 or (bar[:,18:].max(axis=2)<110).mean()<.75:return 0
