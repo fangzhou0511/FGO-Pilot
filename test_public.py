@@ -57,6 +57,26 @@ class PublicTests(unittest.TestCase):
             self.assertEqual(plan([1]),[('技能龙之炉心',288,349)])
             self.assertFalse(plan([1]))
 
+    def test_legacy_icon_cannot_spend_saber_buff_at_95_percent(self):
+        rng=np.random.default_rng(95)
+        ref=rng.integers(0,256,(432,768,3),dtype=np.uint8)
+        other=rng.integers(0,256,ref.shape,dtype=np.uint8)
+        ref[408,286:364,2]=200
+        ref[408,364:370,2]=0
+        used={x:g.time.monotonic() for x in (235,341,478,544,596,650)}
+        icon=ref[331:365,271:305]
+        with patch.multiple(g,skill_times=used,pending=None,master_plan=None,front=other,
+                            skills=[('魔力放出',288,icon)],atk=ref[342:378,645:715],
+                            target_title=other[:16,:30],skill_confirm=other[:16,:30],
+                            stage=lambda a:3,lineup=lambda a:False,arts_team=lambda *args:[],
+                            refresh_third=lambda a:None),patch.object(g.Path,'is_file',return_value=True),patch.object(
+                                g.tactics,'pic',side_effect=lambda name: ref if name=='saber_relief' else other):
+            with patch.object(g.tactics,'gauges',return_value=([.6,1,.26],[0,2],False,False)):
+                self.assertFalse(g.buffs(ref))
+                self.assertNotIn(288,used)
+            with patch.object(g.tactics,'gauges',return_value=([.6,1,.26],[0,1,2],False,False)):
+                self.assertEqual(g.buffs(ref),[('技能龙之炉心',288,349)])
+
     def test_miniature_cards_during_attack_are_not_a_hand(self):
         from logic import decide
         im=np.zeros((432,768,3),np.uint8)

@@ -312,7 +312,7 @@ def arts_team(im,ready,urgent):
   pending=(target,now) if target is not None else None
   return [('技能'+key,x,349)]
  return []
-def replacement_skills(im,hp,ready,danger):
+def replacement_skills(im,hp,ready,danger,controlled=None):
  # A replacement can occupy any of the three original slots. Never choose
  # a target from the horizontal order of the surviving portraits alone.
  global pending
@@ -329,12 +329,21 @@ def replacement_skills(im,hp,ready,danger):
   return [('技能'+name,x,349)]
  for i,(x,buttons) in enumerate(((92,(45,97,150)),(281,(235,288,341)),(478,(426,478,532)))):
   if hp[i]<=0:continue
-  if (danger or hp[i]<.42) and portrait(x,front,92):
-   act=cast(i,buttons[2],front,150,'失落星环')
-   if act:return act
+  if portrait(x,front,92):
+   if danger or hp[i]<.42:
+    act=cast(i,buttons[2],front,150,'失落星环')
+    if act:return act
+   if controlled is not None:
+    controlled.add(i)
+    if danger or stage(im)==3:
+     act=cast(i,buttons[0],front,45,'女神的砂糖')
+     if not act and i not in ready:act=cast(i,buttons[1],front,97,'兽之驱动')
+     if act:return act
   if Path('samples/saber_relief.png').is_file():
    saber_ref=tactics.pic('saber_relief')
-   if portrait(x,saber_ref,281) and (danger or stage(im)==3):
+   if portrait(x,saber_ref,281):
+    if controlled is not None:controlled.add(i)
+    if not danger and stage(im)!=3:continue
     act=cast(i,buttons[0],saber_ref,235,'领袖气质')
     if not act and i not in ready:act=cast(i,buttons[2],saber_ref,341,'闪耀之路')
     if not act and i in ready:act=cast(i,buttons[1],saber_ref,288,'龙之炉心')
@@ -432,10 +441,14 @@ def buffs(im):
   return combo(im,hp,ready,urgent,finish)
  arts=arts_team(im,ready,urgent)
  if arts:return arts
- relief=replacement_skills(im,hp,ready,danger)
+ # Icon-only fallback must not overrule a recognized servant waiting for NP.
+ controlled=set()
+ relief=replacement_skills(im,hp,ready,danger,controlled)
  if relief:return relief
  for key,x,t in sorted(skills,key=lambda s:0 if s[0] in ('领导力','全体攻击提升','勇猛') else 1):
   slot=(x-20)//192
+  # Before her rank-up Saber has Instinct in place of the NP charge.
+  if hp[slot]<=0 or (slot in controlled and key!='产星'):continue
   if key in ('闪避','战续','防御提升','全体防御提升') and not urgent:continue
   if key in ('魔力放出','原初之卢恩','神杀者','俄里翁红魔放') and not (urgent or slot in ready):continue
   if key in ('产星','俄里翁战续','俄里翁集星') and not burst:continue
