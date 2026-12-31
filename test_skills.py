@@ -32,6 +32,35 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_recheck_nearly_full_np(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.object(g,'ocr',create=True) as engine:
+            engine.text_rec.return_value=([('９８％',.91),('100%',.95),('92%',.92)],None)
+            self.assertEqual(g.verify_charge(im,[0,1,2]),[1])
+            engine.text_rec.return_value=([('98%',.64),('10.0%',.99)],None)
+            self.assertEqual(g.verify_charge(im,[2,0]),[2,0])
+            self.assertEqual(g.verify_charge(im,[0]),[0])
+            self.assertEqual(g.verify_charge(im,[]),[])
+
+    def test_short_wait_after_battery(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        attack=[('攻击',680,360)]
+        with patch.multiple(g.party_ai,own=True,borrowed_role='ibuki_castoria'), \
+                patch.multiple(g,ibuki_front=True,charged={2},buffs=lambda _:[],
+                               battle=lambda *a:attack,match=lambda a,b:float(a.shape[0]==60)):
+            self.assertEqual(g.local_actions(im,True,3),([],False))
+            self.assertEqual(g.local_actions(im,False,5),(attack,False))
+            g.charged.add(0)
+            self.assertEqual(g.local_actions(im,True,3),(attack,False))
+            g.ibuki_front=False
+            self.assertEqual(g.local_actions(im,True,3),([],False))
+            g.party_ai.borrowed_role='single'
+            self.assertEqual(g.local_actions(im,True,3),(attack,False))
+
     def test_attack_hint_for_obscured_reinforcements(self):
         import auto_grind as g
         from unittest.mock import patch

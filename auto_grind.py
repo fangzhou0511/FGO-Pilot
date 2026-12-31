@@ -461,6 +461,23 @@ def frontline_names(im):
  if len(labels)!=3:return ('','','')
  return tuple(party_ai.norm(name) if confidence>=.78 else '' for name,confidence in labels)
 
+def verify_charge(im,ready):
+ # The last five pixels can look full at 98%. Only veto an apparent
+ # full gauge with a legible near-full percentage, never promote one.
+ if not ready or 'ocr' not in globals():return ready
+ xs=(94,286,478)
+ strips=[cv.resize(im[393:406,xs[i]+35:xs[i]+88],(265,65),interpolation=cv.INTER_CUBIC)
+         for i in ready]
+ labels=ocr.text_rec(strips)[0]
+ if len(labels)!=len(ready):return ready
+ checked=[]
+ for i,(label,score) in zip(ready,labels):
+  text=unicodedata.normalize('NFKC',label).replace(' ','')
+  if score>=.84 and re.fullmatch('9[0-8]%',text):
+   info('NP复核 第%d位显示%s，继续补充',i+1,text)
+  else:checked.append(i)
+ return checked
+
 def castoria_evidence(im,display):
  # The bottom label is truncated to 阿尔托莉雅. After Select Sword goes
  # on cooldown its icon darkens, but the Caster emblem and support tag stay.
@@ -536,6 +553,7 @@ def buffs(im):
   return []
  if max(match(im[324:383,620:740],t) for t in (atk,tactics.pic('frame235')[342:378,645:715],tactics.pic('frame203')[342:378,645:715]))<.81:return []
  hp,ready,danger,finish=tactics.gauges(im)
+ ready=verify_charge(im,ready)
  ibuki_front=False
  refresh_third(im)
  charged.clear()
@@ -730,6 +748,10 @@ def local_actions(im,waiting,age,attack_hint=None):
  if waiting and age<2 and not modal:return [],False
  acts=buffs(im)
  if modal or acts:return acts,modal
+ # A lingering subtitle can cover the names or charge gauges. Re-read a
+ # fresh frame before giving up on an assisted NP. Waiting ends after 5s.
+ if (waiting and party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
+     and (not ibuki_front or 0 not in charged)):return [],False
  if waiting and match(im[330:390,630:730],atk)<=.84:return [],False
  return battle(im,attack_hint),False
 
