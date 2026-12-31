@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import build_spots as spots
 import party_ai as p
+import tactics
 
 
 def pillar(i=0):
@@ -86,3 +87,149 @@ class SolomonTests(unittest.TestCase):
             self.assertEqual(p.borrowed_name,'坂田金时')
             p.tries=9
             self.assertEqual(p.choose(row(2,130,120),None)[0][0],'翻页找输出')
+
+
+def future(phase):
+    return dict(war=108,title='未来',section=12,phase=phase,total=2,waves=1,
+                end=[['魔神王','beastI',1500000 if phase==2 else 1000000]])
+
+
+class FutureTests(unittest.TestCase):
+    def setUp(self):
+        quests={i:dict(war=108,section=12,title='未来',spot='玉座',phases=[1,2])
+                for i in ('1000819','1000825')}
+        bosses={f'{i}-{phase}':future(phase) for i in quests for phase in (1,2)}
+        bosses['1000825-1'].update(waves=0,end=[])
+        self.ctx=patch.multiple(p,QUESTS=quests,BOSSES=bosses,PHASE_SPOTS={},preferences={},
+                                mode='aoe',quest_key='',scene_key='',waves=0,enemy='',tries=0,
+                                borrowed_role='',borrowed_name='',borrowed_class='',borrowed_levels=(),
+                                own=False,fixed_party=False,_can_switch=lambda:True,_ibuki_ready=lambda:True)
+        self.ctx.start()
+        self.addCleanup(self.ctx.stop)
+
+    def plan(self,phase=2):
+        with patch.object(p,'_progress',return_value=phase):
+            p.plan([('终局特异点',630,32),('未来',555,86),('第12节',415,133),('玉座',209,292)],None,(418,75))
+
+    def test_future_keeps_shared_fight_without_inventing_a_quest_id(self):
+        self.plan()
+        self.assertEqual((p.quest_key,p.scene_key),('solomon/12-2',)*2)
+        self.assertEqual((p.mode,p.enemy,p.waves),('single','beastI',1))
+        self.assertTrue(p.goetia_duel())
+        self.assertEqual(p.encounter(p.quest_key),future(2))
+        self.assertNotIn(p.quest_key,p.BOSSES)
+        for changed in (dict(own=False,fixed_party=True),dict(preferences={'mode':'farm'}),
+                        dict(preferences={'support':'single'}),dict(preferences={'enemy':'beastI'}),
+                        dict(quest_key='1000819-1'),dict(enemy='caster'),dict(mode='aoe')):
+            with patch.multiple(p,**changed):
+                self.assertFalse(p.goetia_duel())
+        self.plan(1)
+        self.assertFalse(p.goetia_duel())
+        p.BOSSES['1000825-2']['end'][0][2]=1000000
+        self.plan()
+        self.assertFalse(p.goetia_duel())
+        self.assertFalse(p.encounter('solomon/12-2'))
+
+    def test_future_only_borrows_caster_with_matching_np(self):
+        self.plan()
+        units=[('坂田金时','黄金冲击','berserker','single'),
+               ('阿尔托莉雅卡斯特','承继宿愿希望之剑','berserker','single'),
+               ('阿尔托莉雅卡斯特','环抱着你的希望之星','caster','support')]
+        def row(i):
+            n,t,_,_=units[i]
+            return [('100/100',80,130),(f'从者{n}宝具{t}等级2',245,177)]
+        with patch.object(p,'units',units),patch.object(p,'tab_x',return_value=257):
+            self.assertEqual(p.choose(row(0),None),[('查找术呆',257,77)])
+            self.assertEqual(p.choose(row(1),None)[0][0],'翻页找输出')
+            p.tries=9
+            self.assertFalse(p.choose(row(0),None))
+            self.assertEqual(p.choose(row(2),None)[0][0],'高等级助战')
+            self.assertTrue(p.own)
+            self.assertEqual(p.borrowed_role,'ibuki_castoria')
+
+    def test_defense_charge_uses_observed_np_and_targets_castoria(self):
+        ready={45,97,150,235,288,341,426,478,532}
+        def sequence(readings):
+            buttons=ready.copy()
+            actions=[]
+            for pct in readings:
+                step=tactics.defense_charge(buttons,pct)
+                if step:
+                    buttons.remove(step[0])
+                    actions.append((step[0],step[2]))
+            return actions
+        self.assertEqual(sequence([0,30,60,80,90,100]),
+                         [(235,2),(426,None),(478,2),(341,None),(288,None)])
+        self.assertEqual(sequence([70,100]),[(235,2)])
+        self.assertEqual(sequence([100]),[])
+        self.assertIsNone(tactics.defense_charge({45,97,150,532},77))
+
+    def test_only_protection_first_even_with_a_critical_chain(self):
+        cards=[('石兵八阵',385,113),('就绪宝具',523,113),('伊吹御灵·八脉怒涛',246,113)]
+        self.assertEqual(tactics.future_nps(1,cards,{}),cards[1:2])
+        self.assertIsNone(tactics.future_nps(1,cards[:1],{}))
+        self.assertEqual(tactics.future_nps(1,[],{523:1}),[])
+        self.assertIsNone(tactics.future_nps(1,cards,{77:1,231:2,384:3}))
+        for turn in (2,3):
+            self.assertEqual(tactics.future_nps(turn,cards,{}),[])
+        self.assertEqual(tactics.future_nps(4,cards,{}),cards)
+
+    def test_defensive_charge_and_association_use_slot_three(self):
+        import auto_grind as g
+        import numpy as np
+        self.plan()
+        p.own=True
+        p.borrowed_role='ibuki_castoria'
+        frame=np.zeros((432,768,3),np.uint8)
+        frame[335:362,222:248]=255
+        frame[408,478:545,2]=255
+        names=('伊吹童子','诸葛孔明','阿尔托莉雅')
+        with patch.multiple(g,skill_times={},pending=None,ibuki_front=False,master_plan=None,
+                            frontline_names=lambda _:names,identify_third=lambda _:'术呆',
+                            charge_digits=lambda a,i:{}):
+            self.assertTrue(g.future_team())
+            def act(ready):
+                return g.ibuki_team(frame,[1,1,1],ready,False,protect=True)
+            self.assertEqual(act([0]),[('技能孔明单充',235,349)])
+            self.assertEqual(g.pending[0],2)
+            self.assertEqual(act([0]),[('展开御主技能',716,185)])
+            self.assertEqual(g.master_plan[:2],(596,2))
+            self.assertEqual(g.master_plan[3],'charge_only')
+            self.assertEqual(act([0,2]),[])
+            with self.assertRaises(g.TacticHandoff):
+                act([0])
+            with patch.object(g,'frontline_names',return_value=('伊吹童子','玛修','阿尔托莉雅')):
+                with self.assertRaises(g.TacticHandoff):
+                    act([2])
+
+    def test_stale_hand_cannot_approve_an_unprotected_attack(self):
+        import auto_grind as g
+        cards=[('就绪宝具',523,113),('伊吹御灵·八脉怒涛',246,113)]
+        with patch.object(g,'skill_times',dict(future_turn=1,future_stamp=80)), \
+             patch.object(g.time,'monotonic',return_value=85):
+            self.assertEqual(g.future_hand(cards,{}),(cards[:1],True))
+            with self.assertRaises(g.TacticHandoff):
+                g.future_hand(cards[1:],{})
+            g.skill_times['future_turn']=3
+            self.assertEqual(g.future_hand(cards,{}),([],False))
+            g.skill_times['future_stamp']=70
+            with self.assertRaises(g.TacticHandoff):
+                g.future_hand(cards,{})
+
+    def test_turn_number_requires_consensus(self):
+        import auto_grind as g
+        import numpy as np
+        from unittest.mock import Mock
+        frame=np.zeros((432,768,3),np.uint8)
+        frame[52:62,549:551]=230
+        mock=Mock()
+        with patch.object(g,'ocr',mock,create=True),patch.object(tactics,'pic',return_value=frame):
+            self.assertEqual(g.future_turn(frame),1)
+            mock.text_rec.assert_not_called()
+            later=frame.copy()
+            later[52:62,541:543]=230
+            mock.text_rec.return_value=([('11回合',.99)]*2,None)
+            self.assertEqual(g.future_turn(later),11)
+            mock.text_rec.return_value=([('2回合',.98),('4回合',.99)],None)
+            with self.assertRaises(g.TacticHandoff):
+                g.future_turn(later)

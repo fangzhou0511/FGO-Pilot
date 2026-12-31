@@ -113,7 +113,7 @@ class Session:
         elif label=='主线任务':
             s.pop('farm',None)
             key = getattr(party,'scene_key','') or party.quest_key
-            q = party.BOSSES.get(key,{})
+            q = party.encounter(key) if hasattr(party,'encounter') else party.BOSSES.get(key,{})
             scene = getattr(party,'QUESTS',{}).get(key.partition('-')[0],{})
             title = q.get('title',scene.get('title','剧情或未匹配任务'))
             if q:

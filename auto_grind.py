@@ -196,6 +196,36 @@ def turn_digit(im):
  # Only the upper part of the rightmost digit stays clear of NP card badges.
  return im[51:60,544:552].min(axis=2)
 
+class TacticHandoff(Exception):
+ """No safe automatic action for this confirmed encounter."""
+
+def future_team():
+ return party_ai.own and party_ai.borrowed_role=='ibuki_castoria' and party_ai.goetia_duel()
+
+def future_turn(im):
+ # The OCR can drop the narrow 1 in 1回合. Include the tens position
+ # when matching its glyph, so that 11 does not restart the opening.
+ def first(a):
+  return (a[51:63,536:552].min(axis=2)>163).astype('uint8')*255
+ if match(first(im),first(tactics.pic('frame416')))>.91:return 1
+ crops=[cv.resize(im[49:67,left:right],None,fx=5,fy=5,interpolation=cv.INTER_CUBIC)
+        for left,right in ((536,585),(538,588))]
+ rows=ocr.text_rec(crops)[0]
+ turns=[int(m[1]) for value,score in rows if score>=.88 and
+        (m:=re.fullmatch(r'([1-9][0-9]?)回合',unicodedata.normalize('NFKC',value).strip()))]
+ if len(turns)==2 and turns[0]==turns[1] and turns[0]>1:return turns[0]
+ raise TacticHandoff('盖提亚回合数字不明确，保留当前回合')
+
+def future_hand(cards,played):
+ stamp=skill_times.get('future_stamp',-999)
+ turn=skill_times.get('future_turn',0)
+ if not turn or not 0<=time.monotonic()-stamp<12:
+  raise TacticHandoff('缺少盖提亚当回合的攻击前记录')
+ plan=tactics.future_nps(turn,cards,played)
+ if plan is None:
+  raise TacticHandoff('盖提亚首回合未确认术呆宝具可选')
+ return plan,turn==1
+
 def reinforcement_hint(im,key,sent_at):
  quest=party_ai.BOSSES.get(key,{})
  total=len(quest.get('end',()))
@@ -329,6 +359,9 @@ def choose(im,attack_hint=None):
   result=[('伊吹御灵·八脉怒涛',x,y) if x==246 else (name,x,y) for name,x,y in result]
  intact=ibuki_front if active_role()!='castoria' else time.monotonic()-skill_times.get('arts_front',-999)<15
  result=reserve_np(result,wave,party_ai.own,active_role(),danger,intact=intact,rescue=rescue)
+ must_protect=False
+ if future_team():
+  result,must_protect=future_hand(result,played)
  if rescue and any(p[1]==523 for p in result):info('单体助战低血量 波次%s 提前使用宝具',wave)
  def weight(x):
   card=im[306:378,x-59:x+59]
@@ -347,7 +380,7 @@ def choose(im,attack_hint=None):
  prepare_single=(wave==3 and not party_ai.own and party_ai.mode=='single'
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
- boosted=any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60)
+ boosted=must_protect or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
  cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
           and hold_for_boss(im,wave,danger,rescue))
  drain=(danger and not (blocked or played or rescue or party_ai.own)
@@ -660,7 +693,7 @@ def castoria_evidence(im,display):
          and match(im[374:402,408:441],ref[378:398,412:437])>.89
          and match(im[231:253,493:558],ref[235:249,497:554])>.93)
 
-def ibuki_team(im,hp,ready,danger):
+def ibuki_team(im,hp,ready,danger,*,protect=False):
  global ibuki_front,pending,master_plan
  ibuki_front=False
  if not party_ai._ibuki_ready():return None
@@ -680,6 +713,22 @@ def ibuki_team(im,hp,ready,danger):
  available={x for i in range(3) if ibuki_front or i==slot for x in buttons[i]
             if now-skill_times.get(x,-999)>35 and
             (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
+ if protect:
+  if not ibuki_front:raise TacticHandoff('盖提亚首回合前排身份不明确')
+  if 2 in ready:return []
+  pct=charge_estimates(im,ready,(2,))[2]
+  step=tactics.defense_charge(available,pct)
+  if step:
+   x,name,target=step
+   skill_times[x]=now
+   pending=(target,now) if target is not None else None
+   info('盖提亚首回合 术呆NP约%d%% %s 目标%s',pct,name,'全体' if target is None else '术呆')
+   return [('技能'+name,x,349)]
+  if 80<=pct<100 and 596 not in skill_times:
+   skill_times[596]=now
+   master_plan=(596,2,now,'charge_only')
+   return [('展开御主技能',716,185)]
+  raise TacticHandoff('盖提亚首回合未能充满术呆，保留攻击机会')
  final=tactical_wave(im)==3
  support_np=()
  if (ibuki_front and final and 0 in ready and 288 in available and not {341,426}&available
@@ -829,7 +878,17 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
- water=ibuki_team(im,hp,ready,urgent)
+ protect=False
+ if future_team():
+  # Once the opening has ended the enemy cannot refresh this resistance.
+  turn=4 if skill_times.get('future_turn',0)>=4 else future_turn(im)
+  skill_times.update(future_stamp=now,future_turn=turn)
+  protect=turn==1
+  if turn in (2,3):
+   info('盖提亚第%d回合 宝具耐性持续，保留输出技能与宝具',turn)
+   return []
+ water=ibuki_team(im,hp,ready,urgent,protect=True) if protect else ibuki_team(im,hp,ready,urgent)
+ if protect and water is None:raise TacticHandoff('盖提亚首回合无法核实水伊吹队')
  if water is not None:return water
  if lineup(im):
   if stage(im)==3 or danger:
@@ -1036,7 +1095,10 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  modal=(match(im[85:129,315:455],skill_confirm)>.88 or
         match(im[92:140,310:460],target_title)>.87)
  if waiting and not modal and (age<2 or np_obscured(im)):return [],False
- acts=buffs(im)
+ try:acts=buffs(im)
+ except TacticHandoff:
+  if waiting:return [],False
+  raise
  if modal or acts:return acts,modal
  # A lingering subtitle can cover the names or charge gauges. Re-read a
  # fresh frame before giving up on an assisted NP. Waiting ends after 5s.
@@ -1184,8 +1246,9 @@ def main():
   party_ai.borrowed_name=state.get('support','')
   party_ai.borrowed_class=state.get('support_class','')
   party_ai.borrowed_levels=tuple(state.get('support_levels') or ())
-  party_ai.quest_key=state['key'] if state['key'] in party_ai.BOSSES else ''
-  party_ai.waves=party_ai.BOSSES.get(party_ai.quest_key,{}).get('waves',0)
+  restored=party_ai.encounter(state['key'])
+  party_ai.quest_key=state['key'] if restored else ''
+  party_ai.waves=restored.get('waves',0)
  info('启动 PID=%d',os.getpid())
  ocr=RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1)
  if LOCAL_PROFILE:
@@ -1476,6 +1539,9 @@ def main():
      info('等待 %.0fs %s',now-since,str(rows)[:900])
     stop.wait(2)
    errors=0
+  except TacticHandoff as exc:
+   exit_reason=str(exc)
+   break
   except Exception:
    skill_cache.clear()
    if game_touch is not None:game_touch.close()

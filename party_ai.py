@@ -45,6 +45,8 @@ SERPENT_DUELS=frozenset(('1000711-2','1000712-4'))
 TIAMAT_DUELS=frozenset(('1000721-5','1000721-6'))
 SOLOMON_DUELS=frozenset(('1000802-1','1000802-2','1000802-3','1000818-2','1000821-1',
                          *(f'{n}-1' for n in range(1000830,1000837))))
+FUTURE_PAIR=frozenset(('1000819-2','1000825-2'))
+FUTURE_KEY='solomon/12-2'
 BABYLONIA_DUELS=AVENGER_DUELS|SERPENT_DUELS|TIAMAT_DUELS
 # Beast II has neutral class affinity. These are mechanics, not counters:
 # anti-Divine damage for Scathach, defense down and Divine stun for Enkidu.
@@ -232,6 +234,22 @@ def _lookup(title, war, section, phase, spot=''):
     return choices[0] if len(choices) == 1 and choices[0] in BOSSES else ''
 
 
+def _future_boss(q):
+    return (q.get('war')==108 and q.get('section')==12 and q.get('phase')==2
+            and q.get('title')=='未来' and q.get('waves')==1 and q.get('total')==2
+            and [(c,hp) for _,c,hp in q.get('end',[])]==[('beastI',1500000)])
+
+
+def encounter(key):
+    if key!=FUTURE_KEY:
+        return BOSSES.get(key,{})
+    # CN has two identical chapter 12 rows. Share the strategy and the
+    # retry counter, without claiming to know which record we clicked.
+    if all(_future_boss(BOSSES.get(k,{})) for k in FUTURE_PAIR):
+        return BOSSES['1000819-2']
+    return {}
+
+
 def plan(rows, im, pt):
     global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name, borrowed_class, borrowed_levels
     borrowed_levels = ()
@@ -256,6 +274,9 @@ def plan(rows, im, pt):
     places = labels & known
     spot = places.pop() if len(places) == 1 else ''
     choices = _candidates(title, war, section, phase, spot)
+    if (war==108 and title=='未来' and (section==12 or spot=='玉座')
+            and set(choices)==FUTURE_PAIR and encounter(FUTURE_KEY)):
+        choices=[FUTURE_KEY]
     if len(choices) > 1:
         possibilities = [BOSSES.get(k) for k in choices]
         if all(d and d['end'] for d in possibilities):
@@ -272,11 +293,11 @@ def plan(rows, im, pt):
         info('关底不明确 章节%s 第%s节 %s 进度%s 默认群攻', war, section, title, phase)
         return
     scene_key = choices[0]
-    if scene_key not in BOSSES:
+    q = encounter(scene_key)
+    if not q:
         info('剧情关卡 %s %s 地点%s', scene_key, title, spot)
         return
     quest_key = scene_key
-    q = BOSSES[quest_key]
     waves, end = q['waves'], q['end']
     if end:
         enemy = max(end, key=lambda e: e[2])[1]
@@ -323,6 +344,13 @@ def _auto_encounter():
     if preferences.get('mode','story') != 'story' or preferences.get('enemy'):
         return ''
     return quest_key
+
+
+def goetia_duel():
+    key=_auto_encounter()
+    return ((key==FUTURE_KEY or key in FUTURE_PAIR) and not fixed_party
+            and preferences.get('support','auto')=='auto' and mode=='single'
+            and enemy=='beastI' and _future_boss(encounter(key)))
 
 
 def ciel_duel():
@@ -429,6 +457,7 @@ def choose(rows, im):
     route = priority if len(priority)>=3 else ()
     last_tab = 1+4*(len(route)-1) if route else 9
     can_switch = _can_switch()
+    defend=goetia_duel() and can_switch and _ibuki_ready()
     tiamat=(key in TIAMAT_DUELS and target=='beastII'
             and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==['beastII'])
     special=desired=='single' and (key in AVENGER_DUELS or key in SERPENT_DUELS or tiamat)
@@ -458,6 +487,10 @@ def choose(rows, im):
             kind='crit'
         bonus = duel_bonus(key,cls,kind,name)
         if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
+            continue
+        if defend:
+            if _ibuki_castoria(name,np_name,kind,cls):
+                options.append((lv+180,y,'ibuki_castoria',detail))
             continue
         if special:
             if (tries>=9 and vlad_ready and (kind,cls)==('support','caster')
@@ -547,6 +580,9 @@ def choose(rows, im):
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if defend:
+        if tries==1:return [('查找术呆',tab_x(im,'caster'),77)]
+        return [('翻页找输出',350,351)] if tries<10 else []
     if special:
         if tries==1:return [('筛选对神性枪兵' if tiamat else '筛选克制职阶',tab_x(im,counter),77)]
         if tries==5:return [('筛选狂阶',tab_x(im,'berserker'),77)]

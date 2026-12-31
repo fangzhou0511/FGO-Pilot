@@ -65,6 +65,22 @@ def ibuki_nps(slots,wave,danger):
  order=(1,2,0) if danger or wave==3 else (0,)
  return [i for i in order if i in slots]
 
+def defense_charge(available,pct):
+ # Castoria must survive Goetia's opening NP. Waver's upgraded first
+ # skill also increases overcharge, for two extra hits of protection.
+ if pct>=100:return None
+ for step in ((235,'孔明单充',2),(426,'术呆群充',None),(478,'术呆单充',2),
+              (341,'军师的指挥',None),(288,'军师的忠言',None)):
+  if step[0] in available:return step
+ return None
+
+def future_nps(turn,cards,played):
+ if turn==1:
+  if 523 in played:return []
+  protect=[p for p in cards if p[1]==523]
+  return protect if protect and len(played)<3 else None
+ return [] if turn in (2,3) else cards
+
 def support_charge(choices,missing):
  # At most five verified skills. Compare all affordable subsets, then
  # issue just one cast. The next frame can invalidate the rest of a plan.
