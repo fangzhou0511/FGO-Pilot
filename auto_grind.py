@@ -323,8 +323,14 @@ def choose(im,attack_hint=None):
  boosted=any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60)
  cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
           and hold_for_boss(im,wave,danger,rescue))
+ drain=(danger and not (blocked or played or rescue or party_ai.own)
+        and active_role()=='single' and wave in (1,2) and 'ocr' in globals()
+        and wave_pair(im) in ((1,2),(1,3),(2,3)))
+ before_pair=result
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played,
-                           cleanup=cleanup)
+                           cleanup=cleanup,drain_read=ocr.text_rec if drain else None)
+ if drain and len(before_pair)==2 and result==[('石兵八阵',385,113)]:
+  info('前波单敌，孔明减充能后接助战两张克制红卡，保留单体宝具')
  if cleanup and not result:info('前波单敌低血，主攻红卡收尾，保留关底宝具')
  normal=[('普通指令卡',x,300) for x in xs]
  if blocked or played:info('受限手牌 无法行动%s 已选%s 本次%s',sorted(blocked),sorted(played),[p[1] for p in result+normal])
@@ -1064,6 +1070,16 @@ def restore_skills(snapshot):
 
 def danger_reason(rows):
  text='|'.join(t for t,_,_ in rows)
+ # A loading tip can quote the exact revival and quartz prompts. Require
+ # both anchors and an unobstructed text layout. This is a no-input state,
+ # never an exemption that permits another action behind the loading page.
+ if (any(t=='小贴士' and 340<x<430 and 95<y<140 for t,x,y in rows)
+     and any(re.fullmatch(r'加载中[.。…]*',t) and 525<x<640 and 390<y<432 for t,x,y in rows)
+     and all((t=='小贴士' and 340<x<430 and 95<y<140)
+             or (t.startswith('加载中') and 525<x<640 and 390<y<432)
+             or (140<x<630 and 160<y<292) for t,x,y in rows)
+     and not re.search(r'是否|购买|支付|确认|取消|放弃|决定|退出|重试|确定|^续关$|[|]续关(?:[|]|$)',text)):
+  return '等待加载小贴士'
  if re.search('全灭|战败|战斗失败|挑战未成功|是否[^|]*续关|是否[^|]*继续战斗|挑战失败|放弃续关|复活所有从者|使用令咒复活|^续关$|[|]续关[|]',text):
   return '战败'
  if '清除缓存' in text and '区服选择' in text and ('ios' not in text.lower() or '安卓' in text):
@@ -1230,6 +1246,16 @@ def main():
    elif not acts or acts[0][0].startswith(('技能御主','教程','确认技能')) or farm.awaiting_start:
     rows=read(a)
    reason=danger_reason(rows)
+   if reason=='等待加载小贴士':
+    plan=restore_skills(before_skills)
+    if now-since>90:
+     exit_reason='加载小贴士超时，请检查连接'
+     break
+    if now-report>15:
+     info('等待加载小贴士，未发送操作')
+     report=now
+    stop.wait(.7)
+    continue
    if batch and exclusive and resume.enabled and not resume.phase and any(
        '请点击游戏界面' in s or '区服选择' in s for s,x,y in rows):
     resume.phase='title'

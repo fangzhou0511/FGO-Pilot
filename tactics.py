@@ -316,12 +316,13 @@ def orion_chain(nps,same,colors,crits,values,threat):
  if len(nps)==2:return nps,[last]
  return None
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
  values={}
  resisted=set()
+ effective=set()
  for x in XS:
   a=im[301:385,x-63:x+65]
   colors[x]='R' if sim(a,red)>.72 else 'B' if sim(a,blue)>.72 else 'G'
@@ -329,6 +330,7 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   weak=sim(sign,advantage)>.72 or sim(sign,pic('frame246')[198:225,414:443])>.76
   resist=sim(sign,pic('frame246')[211:240,261:290])>.75
   if resist:resisted.add(x)
+  elif weak:effective.add(x)
   values[x]=dict(R=1.5,B=1,G=.8)[colors[x]]*(1+crits[x]/100)*(1.9 if weak else .5 if resist else 1)
  roles=card_roles(im,owners,role,local=True)
  values=weighted(values,roles)
@@ -338,6 +340,9 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   same=np_cards(im,523,owners)
   if any(colors[x]=='R' and x not in resisted and roles[x]!='helper'
          and (roles[x]=='attacker' or x in same) for x in best):return [],best
+ if (drain_read and len(result)==2 and result[0][:2]==('石兵八阵',385) and result[1][1]==523):
+  pair=drain_pair(im,owners,roles,colors,effective,values,read=drain_read)
+  if pair:return result[:1],pair
  if (not boosted and roles[best[0]]!='helper' and len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
      and not (any(p[0]=='石兵八阵' for p in result) and enemy_gauges(im)[0])):return [],best
  if any(p[0]=='月女神的纯洁之爱' for p in result):
@@ -434,34 +439,53 @@ def enemy_gauges(a):
   finish|=bool(red[:,21:].sum()<10 and (bar[:,21:].max(axis=2)<110).mean()>.60)
  return danger,finish
 
+def healthy_bar(a,x,minimum):
+ b,g,r=cv.split(a[386:389,x:x+79].astype(np.int16))
+ blue=((b>110)&(b>r+60)&(b>g+12)).sum(axis=0)>=2
+ return blue[:3].any() and blue.sum()>=minimum
+
+def drain_pair(a,owners,roles,colors,effective,values,*,rows=(),read=None):
+ # Caller verified an early wave, Waver's NP, and a single-target guest NP.
+ # Delay one turn with the charge drain. Never assume the stun will land.
+ candidates=[x for x in XS if colors[x]=='R' and x in effective and roles[x]=='attacker']
+ if len(candidates)<2:return []
+ portraits=np_cards(a,523,owners)
+ pair=[x for x in candidates if x in portraits]
+ if len(pair)<2 or not all(healthy_bar(a,x,38) for x in (96,287,478)):return []
+ hp=lone_charged_hp(a,read=read,rows=rows,drain=True)
+ if not 2000<hp<=45000:return []
+ return sorted(sorted(pair,key=values.get,reverse=True)[:2],key=values.get)
+
 def hold_burst(a,wave,own,role,*,rows=(),read=None):
  # A charged trash mob with a sliver of HP can bait both Waver and the
  # boss killer. A short *relative* bar alone says nothing about absolute HP.
  if own or role!='single' or wave not in (1,2):return False
- b,g,r=cv.split(a[386:389,478:557].astype(np.int16))
- blue=((b>110)&(b>r+60)&(b>g+12)).sum(axis=0)>=2
- if not blue[:3].any() or blue.sum()<45:return False
+ if not healthy_bar(a,478,45):return False
+ return 0<lone_charged_hp(a,rows=rows,read=read)<=2000
+
+def lone_charged_hp(a,*,rows=(),read=None,drain=False):
  bars=list(_enemy_bars(a))
- if len(bars)!=1:return False
+ if len(bars)!=1:return 0
  x,bar,red,charged=bars[0]
- if not charged or red[:,11:].sum()>4 or (bar[:,11:].max(axis=2)<110).mean()<.75:return False
+ if not charged:return 0
+ if not drain and (red[:,11:].sum()>4 or (bar[:,11:].max(axis=2)<110).mean()<.75):return 0
  if read is not None:
   # Two different full-width crops catch a truncated leading digit. Do
   # not read only the rightmost four digits of a five-digit HP number.
   crops=(a[27:46,532:585],a[20:43,x-37:x+42],a[23:40,x-35:x+38])
   labels=read([cv.resize(c,None,fx=3,fy=3) for c in crops])[0]
   if not labels or len(labels)!=3 or any(not score>=limit for (_,score),limit in
-                                         zip(labels,(.88,.94,.94))):return False
+                                         zip(labels,(.86 if drain else .88,.94,.94))):return 0
   counts=[labels[0][0]]
   digits=[s for s,_ in labels[1:]]
  else:
   counts=[s for s,u,y in rows if 517<u<595 and 29<y<47 and '还剩' in s]
   digits=[s for s,u,y in rows if x-17<u<x+34 and 24<=y<=39]
-  if len(digits)!=1:return False
- if len(counts)!=1 or counts[0] not in ('还剩1名','还剩1久'):return False
+  if len(digits)!=1:return 0
+ if len(counts)!=1 or counts[0] not in ('还剩1名','还剩1久'):return 0
  values=set()
  for s in digits:
   text=unicodedata.normalize('NFKC',s)
-  if not re.fullmatch(r'[1-9][0-9]{0,3}|[1-9],[0-9]{3}',text):return False
+  if not re.fullmatch(r'[1-9][0-9]{0,4}|[1-9][0-9]?,[0-9]{3}',text):return 0
   values.add(int(text.replace(',','')))
- return len(values)==1 and values.pop()<=2000
+ return values.pop() if len(values)==1 else 0

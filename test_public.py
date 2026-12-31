@@ -925,6 +925,20 @@ class PublicTests(unittest.TestCase):
             self.assertFalse(g.decide(rows,im,65))
         self.assertFalse(g.loading_page([('小贴士',134,315),('获得的战利品',138,26)]))
 
+    def test_revival_tip_is_a_no_input_state_not_a_loss(self):
+        rows=[('小贴士',385,118),('【全灭状态的复活】',384,188),
+              ('队伍全灭之后，使用“圣晶石”或者“令咒：灵基复原”',377,223),
+              ('能够让队伍在生命值全满并且能量充能100%的状态下复活。',380,242),
+              ('加载中.',582,414)]
+        self.assertEqual(g.danger_reason(rows),'等待加载小贴士')
+        self.assertTrue(g.skill_risk(rows))
+        self.assertFalse(g.decide(rows,np.zeros((432,768,3),np.uint8),12))
+        for scene in (rows[1:],rows[:-1],rows+[('决定',510,254)],rows+[('取消',256,254)],
+                      rows+[('是否使用圣晶石续关',380,225)],rows+[('重新挑战',380,330)],
+                      [('小贴士',325,44)]+rows[1:],rows[:-1]+[('加载中',65,220)]):
+            self.assertEqual(g.danger_reason(scene),'战败')
+        self.assertEqual(g.danger_reason([('使用圣晶石恢复',372,215)]),'圣晶石保护')
+
     def test_mark_repeat_and_restart(self):
         cfg=settings.validate(dict(mode='farm',quest='练习场',runs=2))
         rows=[('练习场',510,101),('AP20',430,145)]

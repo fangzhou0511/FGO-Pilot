@@ -110,6 +110,47 @@ class Synergy(unittest.TestCase):
                 pair.return_value=counter
                 self.assertFalse(decide())
 
+    def test_waver_drain_requires_two_advantaged_busters_and_healthy_front(self):
+        frame=self.last_mob()
+        frame[23:30,201:280]=(32,12,200)
+        for x in (97,288,478):
+            frame[386:389,x:x+40]=(234,120,28)
+        owners=dict(zip(tactics.XS,[1,3,2,3,1]))
+        roles={x:('attacker' if owners[x]==3 else 'helper') for x in tactics.XS}
+        colors=dict(zip(tactics.XS,'BRBRB'))
+        def decide(hp='41,428',count='还剩1名',weak=(231,537)):
+            return tactics.drain_pair(frame,owners,roles,colors,weak,{231:6,537:8},
+                                      rows=[(hp,261,32),(count,556,37)])
+        with patch.object(tactics,'np_cards',return_value=[231,537]) as faces:
+            self.assertEqual(decide(),[231,537])
+            self.assertEqual(decide('45000'),[231,537])
+            for hp in ('45,001','41,42','2000','141,428','-800','0'):
+                self.assertFalse(decide(hp))
+            self.assertFalse(decide(count='还剩11名'))
+            self.assertFalse(decide(weak=(537,)))
+            with patch.dict(roles,{231:'helper'}):
+                self.assertFalse(decide())
+            with patch.dict(colors,{537:'G'}):
+                self.assertFalse(decide())
+            faces.return_value=[231]
+            self.assertFalse(decide())
+            faces.return_value=[231,537]
+            frame[386:389,310:356]=0
+            self.assertFalse(decide())
+
+    def test_waver_charge_delay_rechecks_hp(self):
+        frame=self.last_mob()
+        def read(value,confidence=.99):
+            def ocr(crops):
+                return [('还剩1久',.88),('41,428',.96),(value,confidence)],None
+            return tactics.lone_charged_hp(frame,read=ocr,drain=True)
+        self.assertEqual(read('41,428'),41428)
+        self.assertEqual(read('41428'),41428)
+        self.assertFalse(read('1,428'))
+        self.assertFalse(read('41,428',.85))
+        frame[43:50,247:275]=0
+        self.assertFalse(read('41,428'))
+
     def test_recheck_truncated_portable_enemy_count(self):
         import auto_grind as g
         frame=self.last_mob()

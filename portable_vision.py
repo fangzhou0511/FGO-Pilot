@@ -13,7 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from tactics import WAIT_ENEMY_NP, XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
-from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand, rescue_single, hold_burst
+from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand, rescue_single, hold_burst, drain_pair
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -214,6 +214,7 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
     threat=enemy_gauges(a)[0]
     wave = next((int(s[0]) for s,x,y in rows if re.fullmatch('[12]/[23]0?',s)
                  and s[0] < s[2] and 518 < x < 578 and y < 31), 0)
+    early_wave = bool(wave)
     if not wave and any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47
                         for s,x,y in rows):
         wave=1
@@ -239,6 +240,11 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
                 return [('普通指令卡', x, 300) for x in hand]
         if wave:
             slots=early_np(slots,wave,own,role,supports,threat,supports,rescue=rescue)
+            if (early_wave and threat and supports==[1] and slots==[1,2]
+                    and role=='single' and not (own or rescue or blocked or played)):
+                pair=drain_pair(a,owners,roles,colors,{c.x for c in cards if c.affinity>1},values,rows=rows)
+                if pair:
+                    return [('就绪宝具',385,113)]+[('普通指令卡',x,300) for x in pair]
         elif len(supports)==1:
             slots=sorted(slots,key=lambda i:i!=supports[0])
     if blocked or played:
