@@ -226,7 +226,7 @@ def choose(im,attack_hint=None):
     result.append(('就绪宝具',x,113))
  if match(im[109:197,180:315],beast_np)>.70:
   result=[('兽冠',246,113)]+[p for p in result if p[1]!=246]
- if (danger or len(result)>1) and Path('samples/waver_combo.png').is_file():
+ if (danger or result) and Path('samples/waver_combo.png').is_file():
   # Identify Waver by the NP title, even after a replacement has entered.
   ref=tactics.pic('waver_combo')[146:174,350:420]
   for x in (246,385,523):
@@ -256,7 +256,7 @@ def choose(im,attack_hint=None):
  prepare_single=(wave==3 and not party_ai.own and party_ai.mode=='single'
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
- result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel)
+ result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role())
  normal=[('普通指令卡',x,300) for x in xs]
  return break_evade(im,party_ai.quest_key,result,normal,party_ai.borrowed_name) or (result+normal)[:3]
 

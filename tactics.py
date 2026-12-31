@@ -130,13 +130,43 @@ def faces(a):
   if sim(a[235:321,y-45:y+44],a[262:292,x-26:x+23])>.81:
    ids[j]=ids[i]
  return dict(zip(XS,ids))
-def select(values,owners,crits,colors,allowed=XS):
+def card_roles(im,owners,role='',rows=(),*,local=False):
+ # Badge and NP portraits follow the actual cards, even after a KO.
+ helpers=set()
+ borrowed=set()
+ for s,u,v in rows:
+  if '助战' in s and 239<=v<=265:
+   borrowed.update(owners[x] for x in XS if x+5<=u<=x+66)
+  if ('石兵八阵' in s or '环抱着你的希望之星' in s) and 124<v<187:
+   for pos in (246,385,523):
+    if abs(u-pos)<53:helpers.update(owners[x] for x in np_cards(im,pos,owners))
+ if local:
+  if (SAMPLES/'waver_combo.png').is_file():
+   face=pic('waver_combo')[262:292,51:100]
+   helpers.update(owners[x] for x in XS if sim(im[237:306,x-45:x+44],face)>.88)
+  if (SAMPLES/'frame240.png').is_file():
+   badge=pic('frame240')[245:260,89:137]
+   borrowed.update(owners[x] for x in XS if sim(im[237:266,x+4:x+70],badge)>.73)
+ if len(borrowed)!=1:borrowed.clear()
+ if role in ('castoria','ibuki_castoria','support'):helpers.update(borrowed)
+ attackers=borrowed-helpers if role in ('single','aoe','crit') else set()
+ return {x:'helper' if o in helpers else 'attacker' if o in attackers else ''
+         for x,o in owners.items()}
+
+def weighted(values,roles):
+ # Heuristic attack and buff estimates. Unknown servants keep neutral weights.
+ return {x:v*{'attacker':1.18,'helper':.73}.get(roles.get(x),1) for x,v in values.items()}
+
+def select(values,owners,crits,colors,allowed=XS,*,roles=None):
+ roles=roles or {}
  def score(seq):
   chain=len({owners[x] for x in seq})==1
-  full=chain and all(crits[x]==100 for x in seq)
+  helper=roles.get(seq[0])=='helper'
+  full=chain and not helper and all(crits[x]==100 for x in seq)
   buster=colors[seq[0]]=='R'
   power=sum(values[x]*(1+i*.2)+(.45 if buster else 0)*(1+crits[x]/100) for i,x in enumerate(seq))
-  return (full,power+(1.9 if chain else 0)+(1.15 if all(colors[x]=='R' for x in seq) else 0))
+  extra=(.38 if helper else 1.9) if chain else 0
+  return (full,power+extra+(1.15 if all(colors[x]=='R' for x in seq) else 0))
  return max(permutations(allowed,3),key=score)
 def charge_chain(a,original,values,owners,crits,colors):
  # Use an Arts chain to top up three different allies before a burst turn.
@@ -181,7 +211,7 @@ def orion_chain(nps,same,colors,crits,values,threat):
  if len(nps)==2:return nps,[last]
  return None
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role=''):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -193,8 +223,10 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   weak=sim(sign,advantage)>.72 or sim(sign,pic('frame246')[198:225,414:443])>.76
   resist=sim(sign,pic('frame246')[211:240,261:290])>.75
   values[x]=dict(R=1.5,B=1,G=.8)[colors[x]]*(1+crits[x]/100)*(1.9 if weak else .5 if resist else 1)
- best=select(values,owners,crits,colors)
- if (len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
+ roles=card_roles(im,owners,role,local=True)
+ values=weighted(values,roles)
+ best=select(values,owners,crits,colors,roles=roles)
+ if (roles[best[0]]!='helper' and len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
      and not (any(p[0]=='石兵八阵' for p in result) and enemy_gauges(im)[0])):return [],best
  if any(p[0]=='月女神的纯洁之爱' for p in result):
   same=[x for x in XS if sim(im[228:323,x-48:x+46],pic('frame240')[262:292,51:100])>.8]
@@ -212,6 +244,8 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   return [],chosen
  if len(result)==1:
   same=np_cards(im,result[0][1],owners)
+  if result[0][0]=='石兵八阵' or any(roles[x]=='helper' for x in same):
+   return result,sorted(sorted(XS,key=values.get,reverse=True)[:2],key=values.get)
   if len(same)>=2:
    # Keep specialized orderings, but never break an available NP brave chain.
    if set(xs[:2])<=set(same):return result,xs
@@ -222,6 +256,8 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   # Preserve known NP owner matches, use expected damage to fill other slots.
   if result[0][0] in ('群攻宝具','五行山','誓约胜利之剑','摩根宝具'):
    return result,sorted(sorted(XS,key=values.get,reverse=True)[:2],key=values.get)
+ if len(result)==2 and any(roles.values()):
+  return result,[max(XS,key=values.get)]
  return result,xs
 
 def living(a):

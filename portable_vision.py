@@ -13,6 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
+from tactics import card_roles, weighted
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -196,8 +197,11 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False):
     owners = {c.x: c.owner for c in cards}
     crits = {c.x: c.critical for c in cards}
     colors = {c.x: c.color for c in cards}
-    hand = select(values, owners, crits, colors)
-    chain = len({owners[x] for x in hand}) == 1 and all(crits[x] == 100 for x in hand)
+    roles = card_roles(a,owners,role,rows)
+    values = weighted(values,roles)
+    hand = select(values, owners, crits, colors, roles=roles)
+    chain = (roles[hand[0]]!='helper' and len({owners[x] for x in hand}) == 1
+             and all(crits[x] == 100 for x in hand))
     threat=enemy_gauges(a)[0]
     slots = [] if chain and not threat else np_slots(rows, a, ready, templates)
     if slots:
@@ -217,7 +221,8 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False):
     if slots:
         remaining = 3 - len(slots)
         same = np_cards(a, NP_X[slots[0]], owners) if len(slots) == 1 else []
-        pool = same if len(same) >= 2 else XS
+        pool = (same if len(same) >= 2 and slots[0] not in supports
+                and not any(roles[x]=='helper' for x in same) else XS)
         hand = sorted(sorted(pool, key=values.get, reverse=True)[:remaining], key=values.get)
     elif not chain:
         hand = charge_chain(a,hand,values,owners,crits,colors)

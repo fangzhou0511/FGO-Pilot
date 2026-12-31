@@ -7,6 +7,32 @@ import cv2 as cv
 from portable_skills import SkillPlan
 
 
+class DamagePolicy(unittest.TestCase):
+    def test_assassin_wave_prefers_borrowed_damage_over_helper_chain(self):
+        from tactics import XS, select, weighted, card_roles
+        owners=dict(zip(XS,[1,2,1,1,3]))
+        colors=dict(zip(XS,'GGRBB'))
+        crits=dict(zip(XS,[20,20,30,10,10]))
+        values=dict(zip(XS,[.8*1.2*1.9,.8*1.2,1.5*1.3*1.9,1.1*1.9,1.1*1.9]))
+        self.assertEqual(set(select(values,owners,crits,colors)),{384,77,537})
+        roles=card_roles(None,owners,'single',[('助战',721,252)])
+        self.assertEqual(roles[691],'attacker')
+        roles.update({x:'helper' for x in XS if owners[x]==1})
+        best=select(weighted(values,roles),owners,crits,colors,roles=roles)
+        self.assertEqual(best,(384,537,691))
+        # No absolute priority if the attacker is resisted.
+        values[691]=.5
+        self.assertNotIn(691,select(weighted(values,roles),owners,crits,colors,roles=roles))
+
+    def test_borrowed_buffer_and_ambiguous_badges(self):
+        from tactics import XS,card_roles
+        owners=dict(zip(XS,[1,1,1,2,3]))
+        rows=[('助战',103,252)]
+        roles=card_roles(None,owners,'ibuki_castoria',rows)
+        self.assertEqual([x for x in XS if roles[x]=='helper'],[77,231,384])
+        self.assertFalse(any(card_roles(None,owners,'aoe',rows+[('助战',730,251)]).values()))
+
+
 def board():
     im = np.zeros((432, 768, 3), np.uint8)
     im[340:380, 646:715] = (250, 135, 0)
