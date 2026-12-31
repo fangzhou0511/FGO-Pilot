@@ -62,6 +62,15 @@ class NPPrep(unittest.TestCase):
         self.assertFalse(b.matches('技能助战·魔力放出',rows))
         self.assertTrue(b.matches('技能助战·魔力放出/魔力放出（逆鳞）',rows))
 
+    def test_relief_saber_verifies_skill_before_confirmation(self):
+        from auto_grind import skill_dialog
+        prompt=[('确认技能',510,254)]
+        rows=[('技能使用',375,109),('龙之炉心B等级6',260,151),('充能时间6',580,150),
+              ('取消',255,254),('决定',512,254)]
+        self.assertEqual(skill_dialog(prompt,rows,'技能龙之炉心',1),prompt)
+        rows[1]=('龙之心EX等级10',260,151)
+        self.assertEqual(skill_dialog(prompt,rows,'技能龙之炉心',1),[('取消未发起技能',255,254)])
+
     def test_selected_class_survives_rollback(self):
         import party_ai as p
         with patch.object(p,'borrowed_class','rider'):

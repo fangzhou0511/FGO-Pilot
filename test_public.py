@@ -379,6 +379,27 @@ class PublicTests(unittest.TestCase):
             self.assertEqual(plan([1]),[('技能龙之炉心',288,349)])
             self.assertFalse(plan([1]))
 
+    def test_third_saber_uses_her_own_slot_after_substitution(self):
+        rng=np.random.default_rng(194)
+        front=rng.integers(0,256,(432,768,3),dtype=np.uint8)
+        other=rng.integers(0,256,front.shape,dtype=np.uint8)
+        im=front.copy()
+        im[253:290,455:501]=other[253:290,258:304]
+        cooldown={x:g.time.monotonic() for x in (426,532)}
+        with patch.multiple(g,front=front,skill_times=cooldown,pending=None,stage=lambda a:3), \
+                patch.object(g.Path,'is_file',return_value=True), \
+                patch.object(g.tactics,'pic',return_value=other):
+            def plan(ready):
+                return g.replacement_skills(im,[0,0,.7],ready,False)
+            self.assertFalse(plan([]))
+            icon=im[326:370,457:499]
+            saved=icon.copy()
+            icon[:]=saved//2
+            self.assertFalse(plan([2]))
+            icon[:]=saved
+            self.assertEqual(plan([2]),[('技能龙之炉心',478,349)])
+            self.assertFalse(plan([2]))
+
     def test_legacy_icon_cannot_spend_saber_buff_at_95_percent(self):
         rng=np.random.default_rng(95)
         ref=rng.integers(0,256,(432,768,3),dtype=np.uint8)

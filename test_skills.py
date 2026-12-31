@@ -147,6 +147,22 @@ class Skills(unittest.TestCase):
             g.party_ai.borrowed_role='single'
             self.assertEqual(g.local_actions(im,True,3),(attack,False))
 
+    def test_check_charge_before_attacking_with_third_slot(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        attack=[('攻击',680,360)]
+        with patch.multiple(g.party_ai,own=False,borrowed_role='single'), \
+                patch.multiple(g,charged={0},buffs=lambda _:[],battle=lambda *a:attack,
+                               match=lambda a,b:float(a.shape[0]==60)):
+            def run(age):
+                label='技能指定第3位'
+                return g.local_actions(im,g.waiting_for_skill(label,age),age,last_action=label)
+            self.assertEqual(run(3.5),([],False))
+            self.assertEqual(run(5.1),(attack,False))
+            g.charged.add(2)
+            self.assertEqual(run(3.5),(attack,False))
+
     def test_attack_hint_for_obscured_reinforcements(self):
         import auto_grind as g
         from unittest.mock import patch

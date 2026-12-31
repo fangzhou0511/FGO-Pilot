@@ -318,6 +318,9 @@ def refresh_third(im):
  return name
 def lineup(im):
  return all(match(im[234:307,x-43:x+46],front[255:288,x-23:x+24])>.74 for x in (92,281))
+def bright_button(im,x):
+ return (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.30
+
 def combo(im,hp,ready,danger,finish=False):
  global pending,master_plan
  now=time.monotonic()
@@ -408,7 +411,7 @@ def combo(im,hp,ready,danger,finish=False):
    master_plan=(596,1,now)
    info('配合 预备孔明先手降防 NP估计%s',npct)
    return [('展开御主技能',716,185)]
- if current=='剑王' and 2 in ready and available(478) and (wave!=2 or 0 not in ready):
+ if current=='剑王' and 2 in ready and available(478) and bright_button(im,478) and (wave!=2 or 0 not in ready):
   return cast(478,'龙之炉心')
  return []
 def arts_team(im,ready,urgent):
@@ -434,10 +437,10 @@ def replacement_skills(im,hp,ready,danger,controlled=None):
  now=time.monotonic()
  def portrait(x,ref,src):
   return match(im[232:309,x-46:x+46],ref[253:290,src-23:src+23])>.82
- def cast(i,x,ref,src,name,target=None):
+ def cast(i,x,ref,src,name,target=None,threshold=.95):
   global pending
   if now-skill_times.get(x,-999)<35:return []
-  if match(im[326:370,x-21:x+21],ref[332:364,src-16:src+16])<.95:return []
+  if match(im[326:370,x-21:x+21],ref[332:364,src-16:src+16])<threshold:return []
   skill_times[x]=now
   pending=None if target is None else (target,now)
   info('替补阵容 第%d位 %s',i+1,name)
@@ -461,7 +464,10 @@ def replacement_skills(im,hp,ready,danger,controlled=None):
     if not danger and stage(im)!=3:continue
     act=cast(i,buttons[0],saber_ref,235,'领袖气质')
     if not act and i not in ready:act=cast(i,buttons[2],saber_ref,341,'闪耀之路')
-    if not act and i in ready:act=cast(i,buttons[1],saber_ref,288,'龙之炉心')
+    if not act and i in ready and bright_button(im,buttons[1]):
+     # The same icon resamples differently in the centre and right slots.
+     if i==2:act=cast(i,478,front,478,'龙之炉心',threshold=.92)
+     else:act=cast(i,buttons[1],saber_ref,288,'龙之炉心')
     if act:return act
    if portrait(x,saber_ref,478):
     act=cast(i,buttons[1],saber_ref,478,'鲜血的传承')
@@ -577,7 +583,7 @@ def borrowed_step(im,hp,ready,danger):
  now=time.monotonic()
  buttons=(426,478,532)
  available={i for i,x in enumerate(buttons,1) if now-skill_times.get(x,-999)>35
-            and (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.30}
+            and bright_button(im,x)}
  if not available:return []
  strips=[cv.resize(im[414:432,392:445],(212,72)),cv.resize(im[412:432,441:578],(411,60))]
  labels=ocr.text_rec(strips)[0]
@@ -825,7 +831,7 @@ def waiting_for_skill(label,age):
  if label=='确认技能' or label.startswith('技能指定'):return 0<=age<5
  return requested_skill(label,age) and age<2
 
-def local_actions(im,waiting,age,attack_hint=None):
+def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  # The Attack button remains visible underneath a skill dialog even when
  # its decision button is unreadable. Suppress all other recognizers then.
  modal=(match(im[85:129,315:455],skill_confirm)>.88 or
@@ -837,6 +843,8 @@ def local_actions(im,waiting,age,attack_hint=None):
  # fresh frame before giving up on an assisted NP. Waiting ends after 5s.
  if (waiting and party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
      and (not ibuki_front or 0 not in charged)):return [],False
+ # A targeted battery can resolve after the Attack button reappears.
+ if waiting and last_action=='技能指定第3位' and 2 not in charged:return [],False
  if waiting and match(im[330:390,630:730],atk)<=.84:return [],False
  return battle(im,attack_hint),False
 
@@ -867,7 +875,8 @@ def skill_dialog(acts,rows,last_action,elapsed):
   if party_ai.borrowed_role=='ibuki_castoria':
    titles.update({'技能术呆蓝放':'选定之剑','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护'})
   expected=titles.get(last_action)
-  mismatch=last_action.startswith(borrowed_skills.PREFIX) and not borrowed_skills.matches(last_action,rows)
+  label=borrowed_skills.PREFIX+'龙之炉心/魔力放出' if last_action=='技能龙之炉心' else last_action
+  mismatch=label.startswith(borrowed_skills.PREFIX) and not borrowed_skills.matches(label,rows)
   if mismatch or (expected and not any(expected in s and 135<=y<=170 for s,x,y in rows)):
    return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
   return [('确认技能',510,254)]
@@ -1039,7 +1048,7 @@ def main():
    exclusive=(batch and farm.exclusive) or collecting
    native=LOCAL_PROFILE and not resume.phase and not exclusive
    waiting=native and waiting_for_skill(last_action,now-last_sent) and not farm.awaiting_start
-   acts,modal=local_actions(im,waiting,now-last_sent,attack_hint) if native else ([],False)
+   acts,modal=local_actions(im,waiting,now-last_sent,attack_hint,last_action) if native else ([],False)
    if waiting and not acts:
     plan=restore_skills(before_skills)
     continue
