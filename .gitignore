@@ -17,6 +17,7 @@
 !/test_borrowed_catalog.py
 !/test_babylonia.py
 !/test_solomon.py
+!/solomon_map.py
 !/babylonia_choices.py
 !/test_babylonia_choices.py
 !/support_levels.py

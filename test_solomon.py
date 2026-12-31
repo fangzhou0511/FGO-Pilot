@@ -19,6 +19,74 @@ def pillar(i=0):
 
 
 class SolomonTests(unittest.TestCase):
+    def test_solomon_seat_needs_its_own_badge_or_visible_arrow(self):
+        import logic
+        import numpy as np
+        world=[('管理室',66,25),('菜单',710,390),('终局特异点',635,42),
+               ('冠位时间神殿所罗门',637,17),('情报室佛劳洛斯',56,61),
+               ('观测所',56,94),('生命院',50,229)]
+        door=world+[('仪式原始圣门',385,248)]
+        im=np.ones((432,768,3),np.uint8)
+        with patch.object(p,'scene_key','1000802-4'),patch.object(p,'quest_key',''), \
+             patch('portable_map._arrows',return_value=[(753,56)]):
+            move=[('平移所罗门地图',569,272,321,275,710)]
+            self.assertEqual(logic.decide(door,im,7),move)
+            self.assertEqual(logic.decide(door,im,1),[])
+            self.assertEqual(logic.decide(door+[('御主任务',224,38)],im,7),[])
+            nav=logic.Navigation()
+            self.assertEqual(nav.observe(door,move,10,im,p.scene_key),(move,''))
+            nav.sent(move[0],10,im,p.scene_key)
+            self.assertEqual(nav.observe(door,move,19,im,p.scene_key),([],''))
+            marker=[('主线地图',423,123)]
+            self.assertEqual(nav.observe(world,marker,20,im,p.scene_key),(marker,''))
+            self.assertFalse(nav.label)
+            self.assertEqual(logic.Navigation().observe(door+[('决定',355,272)],move,20,im,''),([],''))
+
+        rows=world+[('川之座',424,244)]
+        im[149:172,445:469]=(13,115,234)
+        im[162:216,408:424]=(245,140,46)
+        im[162:216,424:440]=244
+        with patch.object(p,'scene_key','1000805-1'),patch.object(p,'quest_key',''):
+            self.assertEqual(logic.decide(rows,im,9),[('主线地图',424,189)])
+            self.assertEqual(logic.decide(rows+[('确定',333,288)],im,9),[])
+            wrong=world+[('Ⅱ之座',424,244)]
+            self.assertFalse(any(a[0]=='主线地图' for a in logic.decide(wrong,im,9)))
+            im[149:172,445:469]=0
+            self.assertFalse(any(a[0]=='主线地图' for a in logic.decide(rows,im,9)))
+
+    def test_red_finale_panel_is_not_a_repeatable_raid(self):
+        import logic
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[70:108,462:657]=(25,30,144)
+        title='观测所佛钮司 最终战'
+        q=dict(war=108,section=31,title=title,spot='Ⅲ之座',phases=[1],requires=[1000805])
+        encounter=dict(q,waves=1,phase=1,total=1,end=[['target','caster',700000]])
+        panel=[('关闭',66,26),('终局特异点',634,42),('所罗门',710,17),('川之座',212,292),
+               ('观测所佛钮司最终战',520,86),('BOSS',488,102),('Battle',542,101),
+               ('任务进行度',575,114),('AP15',489,130)]
+        state={k:getattr(p,k) for k in ('scene_key','quest_key','mode','enemy','waves','own',
+               'tries','borrowed_name','borrowed_role','borrowed_class','borrowed_levels')}
+        with patch.multiple(p,QUESTS={'1000831':q},BOSSES={'1000831-1':encounter},
+                            preferences={},**state),patch.object(logic,'quest',''):
+            action=[('主线任务',503,96)]
+            self.assertEqual(logic.decide(panel,im,15),action)
+            self.assertEqual((p.quest_key,p.mode,p.enemy),('1000831-1','single','caster'))
+            self.assertEqual(logic.Navigation().observe(panel,action,8,im,''),(action,''))
+            self.assertEqual(logic.decide(panel[:5]+[('BossBattle',516,102)]+panel[7:],im,15),action)
+            for bad in (panel[:-1],panel[1:],panel[:5]+panel[7:],
+                        panel[:3]+[('Ⅱ之座',211,293)]+panel[4:],
+                        panel[:4]+[('观测所佛钮司讨伐战',519,86)]+panel[5:],
+                        panel+[('确定',379,320)],panel+[('自由关卡',517,205)],
+                        panel+[('消耗圣晶石',389,196)],panel+[('AP15',480,248)]):
+                self.assertEqual(logic.decide(bad,im,15),[],bad)
+            self.assertEqual(logic.decide(panel,im[:,:,::-1].copy(),15),[])
+            for meta in (dict(q,war=107),dict(q,requires=[]),dict(q,phases=[1,2])):
+                with patch.object(p,'QUESTS',{'1000831':meta}):
+                    self.assertEqual(logic.decide(panel,im,15),[])
+            with patch.object(p,'BOSSES',{}):
+                self.assertEqual(logic.decide(panel,im,15),[])
+
     def test_bond_tutorial_has_its_own_close_button(self):
         import logic
         import cv2 as cv

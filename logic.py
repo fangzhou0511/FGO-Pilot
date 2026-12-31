@@ -9,14 +9,14 @@ quest=''
 class Navigation:
  """Require evidence of a page change before sending another story tap."""
  CLOSE=('关闭空任务面板','退出未识别关卡面板','退出自由关卡')
- TRACK=CLOSE+('主线地图','主线任务','进入主线章节')
+ TRACK=CLOSE+('主线地图','主线任务','进入主线章节','平移所罗门地图')
  def __init__(self):
   self.label=''
   self.count=0
   self.choice_key=None
 
  def sent(self,action,now,im,key):
-  label,x,y=action
+  label,x,y=action[:3]
   if label=='剧情分支':self.choice_key=key
   if label=='主线任务':self.choice_key=None
   if label not in self.TRACK:return
@@ -29,7 +29,7 @@ class Navigation:
 
  def observe(self,rows,acts,now,im,key):
   from portable_vision import _blocked
-  label,x,y=acts[0] if acts else ('',0,0)
+  label,x,y=acts[0][:3] if acts else ('',0,0)
   if label=='剧情分支' and key==self.choice_key:return [],'剧情分支未切换，请核实画面'
   text=''.join(s for s,_,_ in rows)
   top={s for s,u,v in rows if u<115 and v<56}
@@ -39,7 +39,9 @@ class Navigation:
          any(s=='菜单' and u>610 and v>344 for s,u,v in rows))
   # A map marker behind a sheet, or a clipped marker at the right
   # screen edge, is never an acceptable quest target, even on tap one.
-  if (label=='主线地图' and mission_banner(rows)
+  if (label=='平移所罗门地图' and (not world or _blocked(rows) or mission_banner(rows)
+                                  or '终局特异点' not in text or '所罗门' not in text)
+      or label=='主线地图' and mission_banner(rows)
       or label=='主线任务' and not (panel and not empty and 450<x<570 and 40<y<406)
       or label=='主线地图' and not world
       or label in ('主线任务','主线地图','主线推进','进入主线章节') and _blocked(rows)):
@@ -54,6 +56,8 @@ class Navigation:
        and any(s in ('跳过','SKIP') and u>580 and v<95 or
                s=='自动' and u>710 and v>360 for s,u,v in rows)):
     arrived=True
+  elif self.label=='平移所罗门地图':
+   arrived=world and label=='主线地图' and 120<x<700
   elif self.label=='主线地图':
    arrived=panel and (empty or label in self.CLOSE+('主线任务',))
   else:
@@ -68,6 +72,7 @@ class Navigation:
    return acts,''
   elapsed=now-self.at
   if elapsed>=45:return [],'导航未确认 '+self.label
+  if self.label=='平移所罗门地图':return [],''
   if (label!=self.label or elapsed<7 or self.count>=2 or key!=self.key
       or abs(x-self.pos[0])>16 or abs(y-self.pos[1])>24
       or cv.absdiff(self.image,cv.resize(im,(48,27))).mean()>9):
@@ -130,6 +135,15 @@ def decide(rows,im,age):
   if (not (solomon and bond and power and together)
       or has('购买|支付|使用|消耗|确定|前往|确认|取消|是否|召唤|兑换|领取|圣晶|令咒|续关')):return []
   return close_tip(im,'关闭所罗门羁绊说明')
+ if any('最终战' in s or 'boss' in s.lower() for s,x,y in rows if 450<x<685 and 70<y<110):
+  from solomon_map import finale
+  key=finale(rows,im)
+  if key is not None:
+   if not key:return []
+   party_ai.plan(rows,im,(418,74))
+   if party_ai.quest_key!=key:return []
+   quest=party_ai.QUESTS[key.split('-')[0]]['title']
+   return [('主线任务',503,96)]
  if has('该任务没有战斗|是否开始任务'):
   # A story-only modal sits above the map. Its start button is unrelated
   # to the party confirmation and must never fall through to map routing.
@@ -308,6 +322,10 @@ def route(rows,im,age=0):
   from portable_map import locate as locate_map
   from portable_vision import _blocked
   if _blocked(rows):return []
+  if party_ai._map_id(headers)==108 and '终局特异点' in headers and '所罗门' in headers:
+   from solomon_map import pillar_map
+   moves=pillar_map(rows,im,age)
+   if moves is not None:return moves
   pt=locate('next') or locate('mark')
   if pt:return [('主线地图',pt[0],min(380,pt[1]+64))]
   # A moving arrow may miss a local template while still having a clear tip.
