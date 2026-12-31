@@ -788,6 +788,20 @@ class Synergy(unittest.TestCase):
                     with patch.object(g,'borrowed_step',return_value=[]):
                         self.assertEqual(step((0,2)),[('技能水伊吹蓝红强化',97,349)])
                         self.assertEqual(g.pending[0],2)
+            for key in ('3000123-2','3000123-3'):
+                with patch.multiple(party,quest_key=key,russia_mixed=lambda:True), \
+                     patch.multiple(g,skill_times=g.skill_times.copy(),pending=None):
+                    self.assertFalse(step((0,)))
+                    self.assertFalse({97,235,478}&g.skill_times.keys())
+                    with patch.multiple(g,wave_pair=lambda _:(2,2),tactical_wave=lambda _:3,
+                                        borrowed_step=lambda *a,**kw:[]):
+                        self.assertEqual(step((0,2))[0][1],288)
+                        self.assertEqual(step((0,2)),[('技能水伊吹蓝红强化',97,349)])
+                        self.assertEqual(g.pending[0],2)
+                with patch.multiple(party,quest_key=key,russia_mixed=lambda:False), \
+                     patch.multiple(g,skill_times=g.skill_times.copy(),pending=None):
+                    self.assertEqual(step((0,)),[('技能水伊吹蓝红强化',97,349)])
+                    self.assertEqual(g.pending[0],0)
             self.assertEqual(step((0,)),[('技能水伊吹蓝红强化',97,349)])
             self.assertEqual(g.pending[0],0)
             self.assertEqual(step((0,)),[])

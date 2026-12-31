@@ -1001,6 +1001,57 @@ class PublicTests(unittest.TestCase):
             self.assertTrue(f.reason())
             self.assertTrue(farm.Farm(dict(cfg,runs=3),Path(d)).reason())
 
+    def test_russia_mixed_waves_look_for_two_damage_dealers(self):
+        p = g.party_ai
+        units = [('坂田金时','黄金冲击','berserker','single'),
+                 ('坂田金时','夜狼死九黄金疾走','rider','single'),
+                 ('莉莉丝','虚妄乃黑暗的女儿','berserker','single'),
+                 ('摩根','业已无法抵达的理想乡','berserker','aoe'),
+                 ('奥斯曼狄斯','光辉之大复合神殿','rider','single')]
+        def row(name, title, lv=120, np=5, y=115):
+            return [(f'{lv}/{lv}',88,y),('从者'+name,240,y+43),(f'宝具{title}等级{np}A',233,y+69)]
+        weak = row('坂田金时','黄金冲击',lv=90,np=1)
+        lilith = row('莉莉丝','虚妄乃黑暗的女儿',lv=100,np=3)
+        cases = [('3000116-2',14,2,2,'caster',412090), ('3000117-1',15,1,3,'assassin',180044),
+                 ('3000122-1',19,1,3,'assassin',249930), ('3000123-2',20,2,2,'berserker',340893),
+                 ('3000123-3',20,3,2,'berserker',334805)]
+        for key,section,phase,waves,enemy,hp in cases:
+            q = dict(war=301,section=section,phase=phase,waves=waves,end=[['首领',enemy,hp]])
+            with self.subTest(key=key), patch.multiple(
+                    p, quest_key=key, mode='single', waves=waves, enemy=enemy, fixed_party=False,
+                    preferences={}, own=False, units=units, BOSSES={key:q}, tries=0,
+                    borrowed_name='', borrowed_role='', borrowed_class='', borrowed_levels=(10,10,10),
+                    _can_switch=lambda:True, _ibuki_ready=lambda:True):
+                self.assertEqual(p.choose(weak,None)[0][0], '筛选狂阶')
+                self.assertEqual(p.choose(row('坂田金时','夜狼死九黄金疾走'),None)[0][0], '翻页找输出')
+                self.assertEqual(p.choose(row('坂田金时','黄金冲击',np=2),None)[0][0], '翻页找输出')
+                self.assertEqual(p.choose(lilith + row('坂田金时','黄金冲击',y=253),None),
+                                 [('高等级助战',335,283)])
+                self.assertTrue(p.ibuki_single_guest())
+                self.assertEqual(p.choose(lilith,None)[0][0], '高等级助战')
+                self.assertEqual(p.borrowed_name,'莉莉丝')
+                self.assertTrue(p.ibuki_single_guest())
+                with patch.object(p,'borrowed_levels',(10,10,9)):
+                    self.assertFalse(p.ibuki_single_guest())
+                p.tries=4
+                self.assertEqual(p.choose(weak,None)[0][0], '高等级助战')
+                p.tries=9
+                self.assertNotEqual(p.choose(row('摩根','业已无法抵达的理想乡'),None)[0][0], '高等级助战')
+                p.tries=0
+                for change in (dict(war=302),dict(waves=1),dict(phase=5),dict(section=21),
+                               dict(end=[['首领',enemy,hp+1]]),dict(end=q['end']*2)):
+                    with patch.dict(q,change):
+                        self.assertFalse(p.russia_mixed())
+                for prefs in ({'mode':'farm'},{'support':'aoe'},{'enemy':'assassin'},{'party':2},{'auto_party':False}):
+                    with patch.object(p,'preferences',prefs):
+                        self.assertFalse(p.russia_mixed())
+                with patch.object(p,'_ibuki_ready',return_value=False):
+                    self.assertEqual(p.choose(weak,None)[0][0], '高等级助战')
+                if enemy=='caster':
+                    p.tries=4
+                    self.assertEqual(p.choose([],None)[0][:2], ('筛选克制职阶',p.TABS['rider']))
+                    self.assertEqual(p.choose(row('奥斯曼狄斯','光辉之大复合神殿'),None)[0][0], '高等级助战')
+
     def test_captain_search_prefers_golden_and_keeps_arts_team_fallback(self):
         p=g.party_ai
         key='3000114-2'

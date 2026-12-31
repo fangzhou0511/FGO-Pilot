@@ -517,6 +517,30 @@ def elite_reinforcements():
     return 0
 
 
+# https://fgo.wiki/w/第一异闻带 — AoE first, then one boss.
+# Verify section, phase, wave count and final enemy together. A single
+# boss in another section does not imply Ibuki can clear its opening.
+MIXED_RUSSIA = {
+    '3000116-2': (14,2,2,'caster',412090),
+    '3000117-1': (15,1,3,'assassin',180044),
+    '3000122-1': (19,1,3,'assassin',249930),
+    '3000123-2': (20,2,2,'berserker',340893),
+    '3000123-3': (20,3,2,'berserker',334805),
+}
+
+
+def russia_mixed():
+    expected=MIXED_RUSSIA.get(_auto_encounter())
+    if (not expected or fixed_party or mode!='single' or preferences.get('party',1)!=1
+            or preferences.get('support','auto')!='auto' or not preferences.get('auto_party',True)):
+        return False
+    q=BOSSES.get(quest_key,{})
+    section,phase,count,cls,hp=expected
+    return (q.get('war')==301 and q.get('section')==section and q.get('phase')==phase
+            and q.get('waves')==waves==count and enemy==cls
+            and [(c,h) for _,c,h in q.get('end',())]==[(cls,hp)])
+
+
 def russia_captain():
     # Section 12-2 ends at the captain's first break. The list contains
     # 99 regular enemies, not 100 simultaneous targets.
@@ -650,6 +674,7 @@ def choose(rows, im):
     vlad_ready=(special or throne) and can_switch and len(_portraits(15))==2
     ibuki = (automatic and desired=='aoe' and can_switch and (_ibuki_group(key) or preferences.get('_batch_aoe',False))
              and _ibuki_ready())
+    mixed=russia_mixed() and can_switch and _ibuki_ready()
     captain=ibuki and russia_captain()
     if captain and tries<5:desired='single'
     options = []
@@ -715,6 +740,15 @@ def choose(rows, im):
             if tries<9 and cls not in (counter,'berserker'):
                 continue
             if cls==counter and not tiamat:bonus+=40
+        if mixed and tries<4:
+            # The formation still requires a verified level-10 battery.
+            # If that evidence is absent, keep the ordinary ST formation.
+            title={'坂田金时':'黄金冲击','莉莉丝':'虚妄乃黑暗的女儿'}.get(name)
+            if (title and lv>=100 and (kind,cls)==('single','berserker')
+                    and (power:=re.match(title+r'等级([3-5])(?!\d)',np_name))):
+                score=lv+5*int(power[1])+5*(name=='坂田金时')
+                options.append((score,y,kind,detail))
+            continue
         if captain and tries<5:
             if (lv>=100 and (kind,cls,name)==('single','berserker','坂田金时')
                     and re.match(r'黄金冲击等级[3-5](?!\d)',np_name)):
@@ -735,7 +769,7 @@ def choose(rows, im):
         if (desired=='castoria' or fallback) and '卡斯特' in detail and kind=='support' and cls=='caster':
             options.append((lv+180, y, 'castoria', detail))
             continue
-        if strict_duel and (kind!='single' or not cls or _affinity(cls)<0):
+        if (strict_duel or mixed) and (kind!='single' or not cls or _affinity(cls)<0):
             continue
         if route and (kind!=desired or cls not in route or (cls=='berserker' and tries<last_tab)):
             continue
@@ -836,6 +870,9 @@ def choose(rows, im):
         return [('筛选狂阶', tab_x(im,'berserker'), 77)]
     if tries in (2, 3, 4, 6, 7, 8, 10, 11, 12):
         return [('翻页找输出', 350, 351)]
+    if mixed and target in COUNTER:
+        if tries==5:return [('筛选克制职阶',tab_x(im,COUNTER[target]),77)]
+        if tries==9:return [('查找术呆',tab_x(im,'caster'),77)]
     if tries == 5 and desired == 'single' and can_switch:
         return [('查找术呆', tab_x(im,'caster'), 77)]
     if tries in (5, 9):

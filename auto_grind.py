@@ -1017,7 +1017,13 @@ def split_damage(im,hp,ready,names,available,npct,now):
    if 97 in available and guest==borrowed_skills.KINTOKI:return cast(97,'水伊吹蓝红强化',2)
    return []
  if 150 in available and npct<100:return cast(150,'水伊吹自充')
- if 97 in available and 0 in ready and not captain:return cast(97,'水伊吹蓝红强化',0)
+ # Both Minotaur fights open with at most 32,245 HP per enemy.
+ # Save Summer Cheerleader for Kintoki, unless the party needs a rescue.
+ short_opening=((current,total)==(1,2) and party_ai.quest_key in ('3000123-2','3000123-3')
+                and party_ai.russia_mixed() and guest==borrowed_skills.KINTOKI
+                and not threat and min(hp)>.42)
+ if 97 in available and 0 in ready and not (captain or short_opening):
+  return cast(97,'水伊吹蓝红强化',0)
  if not boss and 80<=npct<100 and 596 not in skill_times:
   skill_times[596]=now
   master_plan=(596,0,now,'charge_only')
