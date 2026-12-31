@@ -1093,6 +1093,25 @@ class Synergy(unittest.TestCase):
         roles[384]='helper'
         self.assertFalse(spend())
 
+    def test_ibuki_uses_wavers_dual_purpose_charge_on_the_last_wave(self):
+        def step(np,buttons=(150,235,288,478),**kw):
+            options=dict(team=True,final=True,np_boost=True)
+            options.update(kw)
+            return tactics.ibuki_step(0,buttons,np,**options)
+        for pct in (70,79,80,84,90,99):
+            self.assertEqual(step(pct),(235,'孔明单充',0))
+            self.assertEqual(step(pct,{235,288,478},caster_charge=(25,15)),(235,'孔明单充',0))
+        self.assertEqual(step(84,{235,288,341,426,478})[0],341)
+        self.assertEqual(step(84,{235,288,426,478})[0],426)
+        self.assertEqual(step(84,{235,478},final=False)[0],478)
+        self.assertEqual(step(84,{235,478},np_boost=False)[0],478)
+        self.assertEqual(step(84,{478,288})[0],478)
+        self.assertEqual(step(84,team=False)[0],150)
+        self.assertEqual(step(69)[0],150)
+        self.assertEqual(step(100),(235,'孔明宝威',0))
+        self.assertEqual(step(100,{288,478},support_np=(80,60)),(478,'术呆单充',1))
+        self.assertIsNone(step(100,{288,478},support_np=(40,60)))
+
     def test_waver_tops_up_support_chain_with_ibuki_already_full(self):
         def step(gauges,final=True,team=True,buttons=(288,)):
             return tactics.ibuki_step(0,buttons,100,team=team,final=final,

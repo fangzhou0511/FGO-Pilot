@@ -151,7 +151,10 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
    if missing>0:return 235,'孔明单充',0
    if np_boost:return 235,'孔明宝威',0
   if 426 in available:return 426,'术呆群充',None
- if c in available and missing>0:
+ # Waver's first skill will be used for NP damage anyway. If it covers
+ # the gap, keep Ibuki's battery and Castoria's transfer for another NP.
+ waver_finish=team and slot==0 and final and np_boost and 235 in available and 0<missing<=30
+ if c in available and missing>0 and not waver_finish:
   # A verified small top-up can save S3 for an additional wave.
   if team and slot==0 and not (final or danger) and missing<=30:
    top_up=support_charge([p for p in small if p[1] in available],missing)
@@ -177,6 +180,7 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
      if 0<need<=caster_charge[1]+group:
       if need>caster_charge[1]:return 288,'孔明补齐辅助宝具',None
       return 478,'术呆单充',target
+  if waver_finish:return 235,'孔明单充',0
   if final and np_boost and 235 in available and np_percent>=100:
    return 235,'孔明宝威',0
  if np_percent>=100:return None

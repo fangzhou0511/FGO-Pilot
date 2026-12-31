@@ -180,6 +180,29 @@ class PublicTests(unittest.TestCase):
             p.plan(rows,None,(418,77))
             self.assertFalse(p.scene_key)
 
+    def test_russia_choice_notice_is_not_a_formation_or_an_empty_map(self):
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('永久冻土帝国阿纳斯塔西娅',603,16),('关闭',66,26),('LostbeltNo.1A.D.1570?',660,41),
+              ('本关卡的战斗内容会随着',384,176),('对话时的剧情选择而发生变化。',378,200),
+              ('取消',264,338),('开始',504,339),('菜单',712,392)]
+        for key in ('3000110-1','3000118-2'):
+            with patch.object(g.party_ai,'quest_key',key):
+                n=g.Navigation()
+                n.sent(('主线任务',503,102),0,im,key)
+                action=[('剧情前开始',504,339)]
+                self.assertEqual(g.decide(rows,im,3),action)
+                self.assertEqual(n.observe(rows,action,3,im,key),(action,''))
+                self.assertFalse(n.label)
+                for i in (0,1,3,4,5,6):
+                    self.assertEqual(g.decide(rows[:i]+rows[i+1:],im,3),[])
+                for extra in [('取消',260,339),('开始',711,394),('使用圣晶石',470,236),
+                              ('消耗',726,85),('确认',525,335),('未知提示',395,275)]:
+                    self.assertEqual(g.decide(rows+[extra],im,3),[])
+                self.assertEqual(g.decide(rows[:6]+[('开始',264,338)],im,3),[])
+        for key in ('','3000109-1','3000119-2','1000714-1'):
+            with patch.object(g.party_ai,'quest_key',key):
+                self.assertEqual(g.decide(rows,im,3),[])
+
     def test_story_only_prompt(self):
         im=np.zeros((432,768,3),np.uint8)
         rows=[('关闭',66,26),('第七特异点',622,40),('无战斗',702,83),
