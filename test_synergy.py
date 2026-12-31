@@ -10,6 +10,27 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_phantasmoon_rechecks_the_two_batteries_before_spending_waver(self):
+        actor=b.PHANTASMOON
+        self.assertEqual(b.identify('Phantasmoon','pretender','者等级112phantasmoon'),actor)
+        self.assertEqual(b.identify('Phantasmoon','','身披角色者等级112Phantasmoon'),actor)
+        self.assertIsNone(b.identify('Phantasmoon','pretender','魔术师等级112Phantasmoon'))
+        self.assertEqual(b.charge_amount(actor,1,'地球心律',20,(10,7,6)),30)
+        self.assertIsNone(b.plan(actor,'single',1,[],67,{1,2,3}))
+        self.assertFalse(b.waver_target(actor,'single',3,[],67,{1,2,3}))
+        self.assertFalse(b.master_bridge(actor,'single',3,[],67,{1,2,3}))
+        self.assertEqual(b.plan(actor,'single',3,[],67,{1,2,3})[0],1)
+        self.assertEqual(b.plan(actor,'single',3,[],87,{2,3})[0],2)
+        self.assertFalse(b.waver_target(actor,'single',3,[],87,{2,3}))
+        self.assertTrue(b.waver_target(actor,'single',3,[],50,{2,3}))
+        self.assertTrue(b.master_bridge(actor,'single',3,[],40,{2,3},waver=True))
+        self.assertFalse(b.master_bridge(actor,'single',3,[],40,{3},waver=True))
+        self.assertIsNone(b.target_self(actor,'single',3,[],99,{3}))
+        self.assertIsNone(b.target_self(actor,'single',3,[2],100,{2,3}))
+        self.assertEqual(b.target_self(actor,'single',3,[2],100,{3}),b.PREFIX+'Blue Glass Moon')
+        self.assertEqual(b.targeted_slot(actor),3)
+        self.assertEqual(b.targeted_slot(('摩根','berserker')),2)
+
     def test_single_damage_card_after_np_retains_critical_weight(self):
         xs=[537,231,77,384,691]
         roles=dict(zip(tactics.XS,['helper']*4+['attacker']))

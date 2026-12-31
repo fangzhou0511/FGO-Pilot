@@ -194,6 +194,7 @@ def _prompt(rows, a, expected):
 
 WAVER_CHARGE = borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
 SELF_TARGET = {
+    borrowed_skills.PREFIX+'Blue Glass Moon': borrowed_skills.PHANTASMOON,
     borrowed_skills.PREFIX+'夏日啦啦队队长': ('伊吹童子','berserker'),
     borrowed_skills.PREFIX+'原初之卢恩': ('斯卡哈','lancer'),
     borrowed_skills.PREFIX+'原初之卢恩补充': ('斯卡哈','lancer'),
@@ -321,7 +322,7 @@ class SkillPlan:
         if can_target:
             label=borrowed_skills.target_self(*context,waver=waver,**status)
             if SELF_TARGET.get(label)==actor:
-                return (3,(2,actor,2),label)
+                return (3,(2,actor,borrowed_skills.targeted_slot(actor)),label)
         return None
 
     def decide(self, rows, im, now):

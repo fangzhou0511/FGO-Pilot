@@ -7,7 +7,7 @@ from tactics import early_np
 
 PREFIX = '技能助战·'
 CLASSES = dict(剑士='saber', 弓兵='archer', 枪兵='lancer', 骑兵='rider',
-               魔术师='caster', 暗匿者='assassin', 狂战士='berserker',
+               魔术师='caster', 暗匿者='assassin', 狂战士='berserker', 身披角色者='pretender',
                裁定者='ruler', 复仇者='avenger', 月之癌='moonCancer', 月癌='moonCancer', 他人格='alterEgo', 兽='beastEresh')
 
 
@@ -30,6 +30,7 @@ def identify(name, cls, display):
 
 KINTOKI = ('坂田金时', 'berserker')
 LILITH = ('莉莉丝', 'berserker')
+PHANTASMOON = ('Phantasmoon', 'pretender')
 CIEL = ('谜之代行者C.I.E.L', 'moonCancer')
 
 
@@ -42,6 +43,7 @@ def kintoki_waver(percent, self_ready):
 # Only use a level curve checked for this skill. Other skills retain their
 # reviewed floor, even if the name or class looks similar.
 _CURVES = {
+    '地球心律': 1,
     '如丑陋之恋': 2,
     '动物会话': 2, '沙滩启示录': 2, '渴望的魅力': 1, '龙之心': 1,
     '千里眼（超越）': 1, '闪耀之路': 1, '天魔波旬': 2, '民之睿智': 2,
@@ -71,12 +73,18 @@ def castoria_charge(levels):
     return 20 + (level_bonus(levels,1) or 0), 10 + (level_bonus(levels,2) or 0)
 
 
+def targeted_slot(key):
+    return 3 if key == PHANTASMOON else 2
+
+
 def target_self(key, role, wave, ready, percent, available, *, levels=(), waver=False,
                 danger=False, rescue=False):
     """Verified targeted skills only. Caller must also verify the ally chooser."""
-    if (wave not in (1,2,3) or 2 not in available or
+    if (wave not in (1,2,3) or targeted_slot(key) not in available or
             not may_fire(key,role,wave,ready,danger,rescue)):
         return None
+    if key == PHANTASMOON and 2 in ready and not {1,2}.intersection(available):
+        return PREFIX+'Blue Glass Moon'
     if key == ('伊吹童子','berserker') and 2 in ready:
         return PREFIX+'夏日啦啦队队长'
     if key == ('斯卡哈','lancer') and (2 in ready or (not waver and 80 <= percent < 100)):
@@ -110,6 +118,10 @@ def waver_target(key, role, wave, ready, percent, available, *, danger=False,
         return False
     if key == KINTOKI and level_bonus(levels,2) is None:
         return kintoki_waver(percent,2 in available)
+    if key == PHANTASMOON and 1 in available:
+        # Measure the result of the variable party charge before deciding
+        # whether to add Waver. S2 can still give 20 to the guest.
+        return False
     pool = [(charge_amount(key, slot, titles[0], floor, levels), kind)
             for slot, titles, kind, _, floor in RULES[key] if floor and slot in available]
     missing = 100 - percent
@@ -131,6 +143,10 @@ def master_bridge(key, role, wave, ready, percent, available, *, levels=(), wave
     if (wave != 3 or 2 in ready or not 0 <= percent < 80
             or not may_fire(key,role,wave,ready,False,False)):
         return False
+    if key == PHANTASMOON:
+        if 1 in available:
+            return False
+        return 80 <= percent + (30 if waver else 0) + (20 if 2 in available else 0) < 100
     charges = [0]
     for slot, titles, _, _, floor in RULES[key]:
         if (floor and slot in available and titles[0] in _CURVES
@@ -148,6 +164,10 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
     full = 2 in ready
     if not full and (wave == 0 or not 0 <= percent < 100):
         return None
+    if key == PHANTASMOON and 1 in available:
+        # Her party-wide NP boost and overcharge can benefit a second
+        # attacker in this very turn even if she still needs face cards.
+        return 1, PREFIX+'地球心律'
     if ciel_duel and key==CIEL and role=='single' and wave==3:
         # Mana Factory grants NP at turn end. Do not include it in the
         # current gauge. Blood Ring redraws the hand for Ciel and charges
@@ -197,9 +217,14 @@ def matches(label, rows):
     if not label.startswith(PREFIX):
         return False
     allowed = {norm(t) for t in label[len(PREFIX):].split('/') if t}
-    titles = [s for s, x, y in rows if 158 < x < 475 and 133 < y < 172]
-    if not titles or not any('充能时间' in s and 482 < x < 649 and 133 < y < 172
-                             for s, x, y in rows):
+    # A four-line description can start at y=170. Use the cooldown as
+    # the title baseline and retain every qualifier on that line.
+    baseline = [y for s,x,y in rows if '充能时间' in s and 482<x<649 and 137<y<164]
+    if len(baseline)!=1:
+        return False
+    titles = [s for s,x,y in sorted(rows,key=lambda r:r[1])
+              if 158<x<475 and 133<y<165 and abs(y-baseline[0])<=9]
+    if not titles:
         return False
     title = unicodedata.normalize('NFKC', ''.join(titles)).replace(' ', '')
     title = re.sub(r'(?:等级|Lv\.?)\d{1,2}$', '', title, flags=re.I)

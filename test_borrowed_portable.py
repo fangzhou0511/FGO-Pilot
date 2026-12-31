@@ -105,6 +105,22 @@ class PortableBorrowedTest(unittest.TestCase):
         self.assertFalse(plan.decide(rows,dim,62))
         self.assertEqual(plan.decide(rows,im,66), [('技能助战·怪力',426,349)])
 
+    def test_phantasmoon_third_skill_requires_verified_ally_chooser(self):
+        with patch.multiple(p.party,borrowed_name='Phantasmoon',borrowed_class='pretender'):
+            plan=p.SkillPlan()
+            im,rows=waver_board(100,name='身披角色者等级112Phantasmoon')
+            im[330:364,206:260]=0
+            im[330:364,401:503]=0
+            self.assertEqual(plan.decide(rows,im,1),[('技能助战·Blue Glass Moon',532,349)])
+            modal,prompt=dialog(im,rows,'Blue Glass Moon EX 等级10')
+            prompt.append(('获得暴击星＋己方单体的暴击星集中度提升',342,181))
+            self.assertEqual(plan.decide(prompt,modal,3),[('确认技能',510,254)])
+            pic,target=chooser(im,rows)
+            self.assertEqual(plan.decide(target,pic,4),[('技能指定第3位',573,232)])
+            self.assertFalse(plan.decide(target,pic,5))
+            self.assertTrue(p.borrowed_skills.matches('技能助战·Red Star Vamp',
+                dialog(im,rows,'Red Star Vamp EX 等级10')[1]))
+
     def test_lilith_recognizes_only_her_reviewed_resistance_drawback(self):
         with patch.multiple(p.party,borrowed_name='莉莉丝',borrowed_levels=(1,1,10)):
             im,rows=board(name='狂战士等级100莉莉丝',percent=50)

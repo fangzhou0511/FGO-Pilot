@@ -138,6 +138,20 @@ class NPPrep(unittest.TestCase):
         self.assertFalse(b.matches('技能助战·魔力放出',rows))
         self.assertTrue(b.matches('技能助战·魔力放出/魔力放出（逆鳞）',rows))
 
+    def test_long_skill_body_does_not_extend_title_or_hide_a_warning(self):
+        from auto_grind import skill_dialog
+        rows=[('技能使用',375,109),('RedStarVampEX等级10',320,151),('充能时间6',581,150),
+              ('自身的技指令卡性能提升',412,170),('取消',255,254),('决定',512,254)]
+        label=b.PREFIX+'Red Star Vamp'
+        confirm=[('确认技能',510,254)]
+        self.assertEqual(skill_dialog(confirm,rows,label,1),confirm)
+        self.assertFalse(skill_dialog(confirm,rows+[('支付',412,170)],label,1))
+        self.assertFalse(b.matches(label,rows+[('充能时间',563,154)]))
+        self.assertFalse(b.matches(label,rows[:1]+[('RedStarVampEX等级10',320,170)]+rows[2:]))
+        parts=rows[:1]+[('Vamp EX 等级10',382,152),('Red Star',236,149)]+rows[2:]
+        self.assertTrue(b.matches(label,parts))
+        self.assertFalse(b.matches(label,parts+[('（伪）',312,150)]))
+
     def test_relief_saber_verifies_skill_before_confirmation(self):
         from auto_grind import skill_dialog
         prompt=[('确认技能',510,254)]

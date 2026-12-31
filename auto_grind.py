@@ -982,9 +982,10 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
                                     waver=waver,danger=danger,rescue=rescue)
  if target:
   pending=(guest,now)
-  skill_times[buttons[1]]=now
+  x=buttons[borrowed_skills.targeted_slot(key)-1]
+  skill_times[x]=now
   info('助战自选 %s %s 目标%d',key[0],target,guest+1)
-  return [(target,buttons[1],349)]
+  return [(target,x,349)]
  if waver and strategist is not None and hp[strategist] and borrowed_skills.waver_target(
      key,role,wave,ready,pct,available,danger=danger,rescue=rescue,levels=levels,boost=True,targeted=True):
   x=LANES[strategist][0]

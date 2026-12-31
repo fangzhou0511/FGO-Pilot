@@ -17,6 +17,12 @@ form, paying HP, or using defensive/critical skills as a substitute for damage.
 """
 
 RULES = {
+    ('Phantasmoon', 'pretender'): [
+        # S1 is party-wide and S2 adds a separate, fixed 20% battery.
+        # Blue Glass Moon asks for an ally and uses the targeted path.
+        (1, ('地球心律',), 'mixed', 3, 20),
+        (2, ('Red Star Vamp',), 'mixed', 3, 20),
+    ],
     ('莉莉丝', 'berserker'): [
         # S3 lowers her mental debuff resistance. S1 charms the current
         # enemy for only one turn, so keep it last for the NP special attack.
