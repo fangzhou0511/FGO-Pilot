@@ -10,6 +10,34 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_mhx_defence_down_and_attack_after_waver(self):
+        key = b.identify('谜之女主角X', 'assassin', '暗匿者等级90女主角X')
+        self.assertEqual(key, ('谜之女主角X', 'assassin'))
+        self.assertEqual(b.identify('女主角Ｘ', 'assassin', '等级90谜之女主角X'), key)
+        self.assertIsNone(b.identify('谜之女主角X', 'assassin', '狂战士等级90女主角X'))
+        self.assertIsNone(b.identify('谜之女主角X', 'assassin', '暗匿者等级90女主角X〔Alter〕'))
+        self.assertIsNone(b.identify('谜之女主角X', '', '等级90女主角X'))
+        self.assertFalse(b.waver_target(key, 'single', 3, [], 69, {1,2,3}))
+        self.assertTrue(b.waver_target(key, 'single', 3, [], 70, {1,2,3}))
+        self.assertIsNone(b.plan(key, 'single', 3, [], 99, {1,2,3}))
+        self.assertIsNone(b.plan(key, 'single', 1, [2], 100, {1,2,3}))
+        self.assertEqual(b.plan(key, 'single', 3, [2], 100, {1,2,3}),
+                         (1, b.PREFIX+'支援炮击XEX'))
+        self.assertEqual(b.plan(key, 'single', 3, [2], 100, {2,3}),
+                         (3, b.PREFIX+'银河流星剑XEX'))
+        self.assertIsNone(b.plan(key, 'single', 3, [2], 100, {2}))
+
+    def test_mhx_qualified_titles_include_ex_in_the_skill_name(self):
+        for name, rank in [('支援炮击XEX', 'EX'), ('银河流星剑XEX', 'A')]:
+            def matches(s):
+                return b.matches(b.PREFIX + name, [(s,265,148),('充能时间7',545,147)])
+            self.assertTrue(matches(name + ' ' + rank + ' 等级10'))
+            self.assertTrue(matches(name + ' 等级10'))
+            self.assertFalse(matches(name[:-3] + ' ' + rank + ' 等级10'))
+            self.assertFalse(matches(name + '（伪） ' + rank))
+            self.assertFalse(matches(name[:-2] + ' 等级10'))
+            self.assertFalse(matches('剑士之星 C++ 等级10'))
+
     def test_prologue_arts_before_second_np(self):
         xs=tactics.XS
         roles=dict(zip(xs,['helper']*3+['attacker']*2))

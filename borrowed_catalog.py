@@ -200,6 +200,12 @@ RULES = {
         (3, ('龙告令咒',), 'mixed', 1, 20),
         (2, ('魔术',), 'buff', 1, 0),
     ],
+    ('谜之女主角X', 'assassin'): [
+        # Only the strengthened XEX titles give universal DEF down / ATK up.
+        # Her second skill can grant invincibility. Save it for danger.
+        (1, ('支援炮击XEX',), 'buff', 3, 0),
+        (3, ('银河流星剑XEX',), 'buff', 3, 0),
+    ],
     ('“山中老人”', 'assassin'): [
         (2, ('信仰的加护',), 'buff', 3, 0),
         (3, ('晚钟，归途',), 'mixed', 3, 20),
@@ -264,6 +270,7 @@ RULES = {
 
 ALIASES = {key: (key[0],) for key in RULES}
 ALIASES.update({
+    ('谜之女主角X', 'assassin'): ('谜之女主角X', '女主角X'),
     ('阿尔托莉雅·潘德拉贡', 'archer'): ('阿尔托莉雅·潘德拉贡', '阿尔托莉雅'),
     ('雾都弃子', 'assassin'): ('雾都弃子', '杰克', '开膛手杰克'),
     ('谜之代行者C.I.E.L', 'moonCancer'): ('谜之代行者C.I.E.L', 'C.I.E.L'),

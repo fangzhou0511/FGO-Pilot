@@ -271,5 +271,8 @@ def matches(label, rows):
         return False
     title = unicodedata.normalize('NFKC', ''.join(titles)).replace(' ', '')
     title = re.sub(r'(?:等级|Lv\.?)\d{1,2}$', '', title, flags=re.I)
-    title = re.sub(r'(?:EX|[A-E])[-+]*$', '', title, flags=re.I)
+    # XEX belongs to the title even when OCR omits the separate rank.
+    # Try the complete title before removing a single trailing rank.
+    if norm(title) not in allowed:
+        title = re.sub(r'(?:EX|[A-E])[-+]*$', '', title, flags=re.I)
     return norm(title) in allowed and (label != KAMA_OC or kama_effect(rows))

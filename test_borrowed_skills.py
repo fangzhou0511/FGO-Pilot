@@ -54,6 +54,36 @@ class NPPrep(unittest.TestCase):
         self.assertIsNone(step(100,{2}))
         self.assertNotEqual(b.plan(('坂田金时','rider'),'single',3,[2],100,{3}),(3,'技能助战·天性的肉体'))
 
+    def test_local_mhx_rechecks_badge_and_title_after_waver(self):
+        import auto_grind as g
+        import numpy as np
+        im = np.zeros((432,768,3), dtype=np.uint8)
+        with patch.multiple(g.party_ai, borrowed_name='谜之女主角X', borrowed_class='assassin',
+                            borrowed_role='single', own=False), patch.object(g, 'ocr', create=True) as ocr, \
+                patch.object(g.Path, 'is_file', return_value=True), patch.object(g, 'guest_badge') as badge, \
+                patch.multiple(g, skill_times={}, pending=None, tactical_wave=lambda _:3,
+                               bright_button=lambda a,x:True):
+            ocr.text_rec.return_value = ([('暗匿者',.99), ('等级90女主角X',.99)], None)
+            def step(level):
+                return g.borrowed_step(im, [1]*3, [2] if level==100 else [], False,
+                                       waver=235 not in g.skill_times, guest_pct=level)
+            badge.return_value = False
+            self.assertFalse(step(70))
+            badge.return_value = True
+            self.assertEqual(step(70), [('技能孔明支援输出',235,349)])
+            self.assertEqual(g.pending[0], 2)
+            self.assertFalse(step(99))
+            first = step(100)
+            self.assertEqual(first, [('技能助战·支援炮击XEX',426,349)])
+            self.assertIsNone(g.pending)
+            controls = [('技能使用',385,100), ('取消',250,250), ('决定',510,254), ('充能时间7',545,147)]
+            def dialog(title):
+                return g.skill_dialog([('确认技能',510,254)], controls+[(title,258,147)], first[0][0], 1)
+            self.assertEqual(dialog('支援炮击 EX 等级10'), [('取消未发起技能',250,250)])
+            self.assertEqual(dialog('支援炮击XEX EX 等级10'), [('确认技能',510,254)])
+            self.assertEqual(step(100), [('技能助战·银河流星剑XEX',532,349)])
+            self.assertFalse(step(100))
+
     def test_local_kintoki_and_waver_recheck_after_every_tap(self):
         import auto_grind as g
         import numpy as np
