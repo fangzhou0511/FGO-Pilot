@@ -19,6 +19,36 @@ def pillar(i=0):
 
 
 class SolomonTests(unittest.TestCase):
+    def test_last_ring_needs_name_counter_and_two_identical_one_hp_reads(self):
+        import auto_grind as g
+        import numpy as np
+        from types import SimpleNamespace
+        a=np.zeros((432,768,3),np.uint8)
+        a[27:37,426:429]=230
+        values=[('人王盖提亚',.98),('还剩1名',.97),('1',.98),('1',.96)]
+        boss={'war':108,'section':14,'waves':1,'end':[['','caster',1000000]]}
+        rec=SimpleNamespace(text_rec=lambda tiles:(values,0))
+        with patch.multiple(p,quest_key='1000821-1',BOSSES={'1000821-1':boss},
+                            preferences={},fixed_party=False), \
+             patch.multiple(g,skill_times={},wave_pair=lambda _: (1,1)),patch.object(g,'ocr',rec,create=True):
+            for index,value in enumerate((('魔神王盖提亚',.99),('还剩2名',.99),('11',.99),('1',.72))):
+                old=values[index]
+                values[index]=value
+                self.assertFalse(g.king_last_point(a))
+                values[index]=old
+            with patch.object(p,'quest_key','1000818-2'):
+                self.assertFalse(g.king_last_point(a))
+            with patch.object(p,'preferences',{'mode':'farm'}):
+                self.assertFalse(g.king_last_point(a))
+            a[23:29,350:360,2]=210
+            self.assertFalse(g.king_last_point(a))
+            a[23:29,350:360,2]=0
+            a[27:37,416:419]=243
+            self.assertFalse(g.king_last_point(a))
+            a[27:37,416:419]=0
+            self.assertTrue(g.king_last_point(a))
+            self.assertFalse(g.king_last_point(a))
+
     def test_pillar_finales_display_story_sections_without_changing_ids(self):
         for i in range(7):
             key=f'{1000830+i}-1'

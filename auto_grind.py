@@ -844,6 +844,27 @@ def castoria_evidence(im,display):
          and match(im[374:402,408:441],ref[378:398,412:437])>.89
          and match(im[231:253,493:558],ref[235:249,497:554])>.93)
 
+def king_last_point(im):
+ # After the tenth ring, the enemy can have exactly 1 HP and *no*
+ # visible red rail. This is not a generic threshold for other bosses.
+ key=party_ai._auto_encounter()
+ if (key!='1000821-1' or party_ai.fixed_party or 'king_point' in skill_times
+     or 'ocr' not in globals() or wave_pair(im)!=(1,1)):return False
+ boss=party_ai.BOSSES.get(key,{})
+ if (boss.get('war')!=108 or boss.get('section')!=14 or boss.get('waves')!=1
+     or [(c,h) for _,c,h in boss.get('end',())]!=[('caster',1000000)]):return False
+ if (im[23:30,349:441].max(axis=2)<110).mean()<.95:return False
+ white=im[26:37,352:434].min(axis=2)>165
+ if white[:,:70].any() or not 2<=white.any(axis=0).sum()<=5:return False
+ boxes=((348,9,422,24),(532,27,585,46),(380,22,434,41),(395,23,434,41))
+ result=ocr.text_rec([cv.resize(im[t:b,l:r],None,fx=4,fy=4,interpolation=cv.INTER_CUBIC)
+                      for l,t,r,b in boxes])[0]
+ if (not result or len(result)!=4 or any(not c>=.94 for _,c in result)
+     or [s for s,_ in result]!=['人王盖提亚','还剩1名','1','1']):return False
+ skill_times['king_point']=time.monotonic()
+ info('人王盖提亚第十指环后剩1 HP，本回合直接选牌')
+ return True
+
 def ibuki_cleanup(im,hp):
  # Only one attempt per wave. If it fails, spend skills normally next turn.
  if (not party_ai.own or party_ai.borrowed_role!='ibuki_castoria'
@@ -1293,6 +1314,7 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ if not (urgent or ready) and all(hp) and king_last_point(im):return []
  if party_ai.goetia_opening(party_ai.quest_key):
   # Phase one ends on the enemy's charge. Keep the heal above and
   # Waver's defense, without spending turns preparing a damage chain.
