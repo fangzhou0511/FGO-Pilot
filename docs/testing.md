@@ -8,6 +8,14 @@
 | 2 · 关底与配合 | [助战选择](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Selection)、[指令卡优先级](https://github.com/Fate-Grand-Automata/FGA/wiki/Card-Priority)、[炎之村攻略](https://appmedia.jp/fategrandorder/1307106)。角色签名和同名不同职阶曾干扰识别，单体关还可能借来辅助。 | 限定助战行位置，联合核对姓名和宝具。按关底判断单体与群体，对反转崔斯坦优先筛选单体剑阶。卡牌评分加入暴击与同人连携。实机记录见下文，特殊机制仅覆盖已核实关卡。 |
 | 3 · 通用运行和资源保护 | [本地图像建档](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Image-Maker)、[ADB](https://developer.android.com/tools/adb)、[Atlas Academy](https://api.atlasacademy.io/docs)。初版离开开发机的截图目录无法运行。重启后技能选人框可能残留，刚选完的同一帧也会被再次点击。 | 通用视觉、标定与本机模板分开。技能目标发送后增加冷却。引入仓库名单、空队校验和经验卡双重核对。以 Git 暂存清单导出独立目录运行测试，拒绝读取原工作区的模板。 |
 
+<a id="023-bride"></a>
+
+## 0.1.23 · 花嫁尼禄与终端
+
+参考[尼禄·克劳狄乌斯〔新娘〕技能表](https://fgo.wiki/w/尼禄·克劳狄乌斯〔新娘〕)。狮子王战核对到首回合充能已满，二、三技能指定第三位，孔明和两名输出依次使用宝具。第二回合一技能指定第三位。其他立绘、前排阵亡后的技能配合仍需独立验证。
+
+终端入口用两帧相同章节、不同动画位置的画面回放。第二帧的旧模板分数仅 0.447，改由箭头形状与附近章节标题定位。两帧叠加居中确认文字后均不再点击。合成用例另测缺少模板、圣晶石召唤、取消及关闭。
+
 <a id="022-ibuki"></a>
 
 ## 0.1.22 · 水伊吹和术呆

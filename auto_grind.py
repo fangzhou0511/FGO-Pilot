@@ -233,6 +233,8 @@ front[332:364,219:251]=private_pic('frame482')[332:364,219:251]
 third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448','超人俄里翁':'frame235'}
 if LOCAL_PROFILE and Path('samples/ibaraki.png').is_file():
  third_refs['茨木']='ibaraki'
+if LOCAL_PROFILE and Path('samples/nero_bride.png').is_file():
+ third_refs['花嫁尼禄']='nero_bride'
 riders={'太公望':'taigong','奥斯曼狄斯':'ozy'}
 for name,ref in riders.items():
  if LOCAL_PROFILE and Path('samples',ref+'.png').is_file():
@@ -243,7 +245,7 @@ def identify_third(im):
  return name if score>.8 else ''
 def active_role():
  if third in ('剑王','狂阿周那','达芬奇','太公望'):return 'aoe'
- if third in ('狂库','茨木','奥斯曼狄斯'):return 'single'
+ if third in ('狂库','茨木','奥斯曼狄斯','花嫁尼禄'):return 'single'
  return party_ai.borrowed_role
 def refresh_third(im):
  global third
@@ -292,6 +294,14 @@ def combo(im,hp,ready,danger,finish=False):
  if available(150) and (danger or hp[0]<.42):return cast(150,'失落星环')
  if available(97) and 0 not in ready and (npct[0]>=18 or wave not in (1,2)) and not (wave==1 and 2 in ready):
   return cast(97,'兽之驱动')
+ if (current=='花嫁尼禄' and party_ai.borrowed_role=='single' and hp[2]>0
+     and '尼禄' in party_ai.borrowed_name and '新娘' in party_ai.borrowed_name):
+  ref=tactics.pic('nero_bride')
+  for x,label in tactics.bride_skills(npct[2],wave==3,danger):
+   if (now-skill_times.get(x,-999)>35
+       and match(im[326:370,x-21:x+21],ref[332:364,x-16:x+16])>.93
+       and (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25):
+    return cast(x,label,2)
  if current=='剑王' and available(532) and 2 not in ready and npct[2]>=18:return cast(532,'光辉之路')
  if current=='狂阿周那' and 2 not in ready and npct[2]>=18 and now-skill_times.get(478,-999)>35 and match(im[326:370,457:499],tactics.pic('arjuna')[332:364,462:494])>.93:
   return cast(478,'阿周那充能')
@@ -701,6 +711,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
  if not skill_controls(rows) or skill_risk(rows):return []
  if requested_skill(last_action,elapsed):
   titles={'技能水伊吹群攻强化':'盛夏的女神','技能水伊吹自充':'沙滩启示录','技能水伊吹蓝红强化':'夏日啦啦队队长'}
+  titles.update({'技能'+s:s for s in ('予天以星','予地以花','予人以爱')})
   if party_ai.borrowed_role=='ibuki_castoria':
    titles.update({'技能术呆蓝放':'选定之剑','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护'})
   expected=titles.get(last_action)

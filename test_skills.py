@@ -32,6 +32,32 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_bride_targets_and_charge(self):
+        from tactics import bride_skills
+        import auto_grind as g
+        from unittest.mock import patch
+        self.assertEqual(bride_skills(95,False),())
+        self.assertEqual(bride_skills(100,True),((478,'予地以花'),(532,'予人以爱')))
+        self.assertEqual(bride_skills(53,False,True)[-1],(426,'予天以星'))
+        rows=[('技能使用',376,109),('取消',255,255),('决定',512,255)]
+        acts=[('确认技能',510,254)]
+        im=np.full((432,768,3),255,np.uint8)
+        im[408,:,:]=0
+        with patch.multiple(g,skill_times={},pending=None,master_plan=None,
+                            identify_third=lambda _:'花嫁尼禄',tactical_wave=lambda _:3,
+                            match=lambda a,b:1.0), patch.object(g.tactics,'pic',return_value=im), \
+                patch.multiple(g.party_ai,borrowed_role='single',borrowed_name='尼禄【新娘】'):
+            g.skill_times.update(dict.fromkeys((45,97,150,288,341),g.time.monotonic()))
+            for x,label in bride_skills(50,True):
+                action=g.combo(im,[1]*3,[],False)
+                self.assertEqual(action,[('技能'+label,x,349)])
+                self.assertEqual(g.pending[0],2)
+                self.assertEqual(g.skill_dialog(acts,rows+[(label+' EX',355,151)],action[0][0],2),acts)
+                self.assertEqual(g.skill_dialog(acts,rows,action[0][0],2),[('取消未发起技能',255,255)])
+            g.skill_times.pop(478)
+            g.party_ai.borrowed_name='尼禄'
+            self.assertEqual(g.combo(im,[1]*3,[],False),[])
+
     def test_ibuki_opening_and_reserves(self):
         import auto_grind as g
         import tactics as t

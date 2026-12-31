@@ -36,7 +36,7 @@ class Navigation:
   # screen edge, is never an acceptable quest target, even on tap one.
   if (label=='主线任务' and not (panel and not empty and 450<x<570 and 40<y<406)
       or label=='主线地图' and not world
-      or label in ('主线任务','主线地图','主线推进') and _blocked(rows)):
+      or label in ('主线任务','主线地图','主线推进','进入主线章节') and _blocked(rows)):
    acts=[]
    label=''
   if not self.label:return acts,''
@@ -125,18 +125,21 @@ def decide(rows,im,age):
  if has('从者强化|技能强化|强化确认|强化素材|是否进行强化合成|强化对象|素材选择'):return []
  if has('好友列表|好友搜索|好友数|解除好友|好友申请列表'):return []
  if find('终端',600,0,768,55):
-  if not Path('templates/terminal_next.png').is_file():
-   from portable_map import locate
-   pt=locate(rows,im,'terminal')
-   return [('进入主线章节',*pt)] if pt else []
-  marker=cv.imread('templates/terminal_next.png')
-  _,score,_,(_,y)=cv.minMaxLoc(cv.matchTemplate(im[:,610:715],marker,cv.TM_CCOEFF_NORMED))
-  if score>.78 and 40<y<350:
-   chapter=find('.*(特异点|异闻带|异闻域|序章|终局|Lostbelt|地狱界曼荼罗|序／2018).*',375,y,625,y+75)
-   if chapter:
-    info('终端主线 %s',chapter[0])
-    return [('进入主线章节',535,y+65)]
-  return []
+  from portable_vision import _blocked
+  from portable_map import locate
+  if _blocked(rows) or any(s in ('关闭','返回') for s,_,_ in rows):return []
+  path=Path('templates/terminal_next.png')
+  marker=cv.imread(str(path)) if path.is_file() else None
+  if marker is not None and marker.shape[0]<=im.shape[0] and marker.shape[1]<=105:
+   _,score,_,(_,y)=cv.minMaxLoc(cv.matchTemplate(im[:,610:715],marker,cv.TM_CCOEFF_NORMED))
+   if score>.78 and 40<y<350:
+    chapter=find('.*(特异点|异闻带|异闻域|序章|终局|Lostbelt|地狱界曼荼罗|序／2018).*',375,y,625,y+75)
+    if chapter:
+     info('终端主线 %s',chapter[0])
+     return [('进入主线章节',535,y+65)]
+  # The animated arrow can move several pixels relative to the chapter.
+  pt=locate(rows,im,'terminal')
+  return [('进入主线章节',*pt)] if pt else []
  if has('确认购买|支付|消耗道具确认|确定要|是否执行|是否消耗|是否使用|是否继续') and not has('是否.*跳过'):
   return hit(find('取消|否',90,180,385,400),'取消未知操作') if age>=60 else []
  found=route(rows,im,age) if im.any() else []

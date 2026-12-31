@@ -63,6 +63,13 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False):
   return min(choices,key=lambda p:(p[0]<missing-1,abs(p[0]-missing)))[1:]
  return None
 
+def bride_skills(np_percent,last,danger=False):
+ # Reserve a targeted battery when a full gauge can be spent this turn.
+ if not (last or danger):return ()
+ steps=[(478,'予地以花'),(532,'予人以爱')]
+ if np_percent<100:steps.append((426,'予天以星'))
+ return tuple(steps)
+
 def rider_skills(actor,last,charged,ally_ready,urgent=False):
  # Untargeted skills only. Ozymandias improves Imperial Privilege's
  # success rate with Protection of the Sun God on the same turn.

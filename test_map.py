@@ -57,6 +57,7 @@ def test_quest():
 
 
 def test_terminal():
+    from logic import decide, Navigation
     im = np.zeros((432, 768, 3), np.uint8)
     rows = [('终端', 735, 18), ('第六特异点', 439, 276)]
     marker(im, 660, 276)
@@ -65,6 +66,15 @@ def test_terminal():
     assert locate(rows+[('购买', 439, 301)], im, 'terminal') is None
     assert locate(rows+[('确认', 439, 301)], im, 'terminal') is None
     assert locate(rows, im[:, :700], 'terminal') is None
+    action=[('进入主线章节',535,310)]
+    old=np.random.default_rng(8).integers(0,255,(28,36,3),dtype=np.uint8)
+    for template in (old,im[245:293,630:690].copy(),None):
+        with patch('logic.Path.is_file',return_value=True), patch('logic.cv.imread',return_value=template):
+            assert decide(rows,im,1)==action
+            for warning in ('确认','是否消耗','圣晶石召唤','取消','关闭'):
+                covered=rows+[(warning,380,252)]
+                assert not decide(covered,im,1)
+                assert Navigation().observe(covered,action,0,im,'')==([],'')
 
 
 def load_tests(loader, tests, pattern):
