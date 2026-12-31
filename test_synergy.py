@@ -857,6 +857,25 @@ class Synergy(unittest.TestCase):
             match.return_value=0.
             self.assertEqual(g.local_actions(frame,True,3),(request,False))
 
+    def test_star_flash_on_incoming_guest_does_not_fake_np(self):
+        import auto_grind as g
+        import numpy as np
+        import portable_skills as portable
+        a=np.zeros((432,768,3),np.uint8)
+        living=patch.object(tactics,'living',return_value=[0,1,2])
+        with living,patch.object(g,'charge_digits',return_value={}):
+            for x in (94,286,478):
+                a[408,x+77:x+82,2]=238
+            a[408,286:368,2]=216
+            a[408,478:494,2]=195
+            self.assertEqual(tactics.gauges(a)[1],[1])
+            self.assertEqual(g.charge_estimates(a,[1]),{0:0,1:100,2:20})
+            self.assertEqual(portable._percent(a,[],2),20)
+            self.assertTrue(b.waver_target(b.KINTOKI,'single',3,[],20,{2},levels=(10,10,10)))
+            a[408,478:560,2]=207
+            a[408,505:507,2]=0
+            self.assertEqual(tactics.gauges(a)[1],[1,2])
+
     def test_correct_gauge_only_with_corroborated_digits(self):
         import auto_grind as g
         import numpy as np

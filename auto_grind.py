@@ -748,8 +748,7 @@ def charge_estimates(im,ready,slots=(0,1,2)):
  digits=charge_digits(im,[i for i in slots if i not in ready])
  result={}
  for i in slots:
-  x=(94,286,478)[i]
-  bar=min(99,round(100*(im[408,x:x+82,2]>120).mean()))
+  bar=min(99,round(100*tactics.filled_np(im,i)/82))
   value=digits.get(i,bar)
   if value>=100 or abs(value-bar)>5:value=bar
   result[i]=100 if i in ready else value

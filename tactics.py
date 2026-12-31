@@ -548,6 +548,19 @@ def hand_meter(a,i):
  b,g,r=a[408,x+73:x+82].mean(axis=0)
  return bool(r>=90 and r-g>=22 and g-b>=18)
 
+def filled_np(a,i):
+ # An incoming crit star can light the right cap of an almost empty
+ # meter. Do not count detached light after a long gap as charge.
+ x=(94,286,478)[i]
+ lit=a[408,x:x+82,2]>120
+ n=int(lit.sum())
+ if n<74 and lit[-5:].any():
+  hits=np.flatnonzero(lit)
+  gap=np.flatnonzero(np.diff(hits)>7)
+  if hits[0]>7:return 0
+  if len(gap):return int(gap[0])+1
+ return n
+
 def gauges(a):
  hp=[]; ready=[]
  alive=living(a)
@@ -556,7 +569,7 @@ def gauges(a):
    hp.append(0.)
    continue
   hp.append(max(.001,float((a[387,x:x+83,0]>130).mean())))
-  if a[408,x+77:x+82,2].mean()>125:ready.append(i)
+  if a[408,x+77:x+82,2].mean()>125 and filled_np(a,i)>=74:ready.append(i)
  return hp,ready,*enemy_gauges(a)
 
 def _enemy_bars(a):

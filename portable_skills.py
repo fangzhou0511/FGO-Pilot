@@ -8,7 +8,7 @@ import numpy as np
 import borrowed_skills
 import party_ai as party
 from portable_vision import normalize, screen, _rows
-from tactics import enemy_gauges, hold_burst, pending_reinforcements, rescue_single, rider_skills
+from tactics import enemy_gauges, filled_np, hold_burst, pending_reinforcements, rescue_single, rider_skills
 
 
 PROTECTED = re.compile(
@@ -153,8 +153,7 @@ def _actor(rows, i, profiles, verified=False):
 
 
 def _np(a, i):
-    x = (94, 286, 478)[i]
-    return (a[408, x:x+82, 2] > 120).mean()
+    return filled_np(a,i)/82
 
 
 def _final_group(rows):
