@@ -300,6 +300,34 @@ class Synergy(unittest.TestCase):
             g.skill_times['eresh_relay']=(party.quest_key,monotonic()-20)
             self.assertEqual(order(),cards)
 
+    def test_guest_reread_requires_two_full_names_and_same_level(self):
+        import auto_grind as g
+        from unittest.mock import Mock
+        im=g.np.zeros((432,768,3),g.np.uint8)
+        chosen='妖精骑士兰斯洛特'
+        noisy='等100妖精骑士兰斯洛持'
+        clean='等100'+chosen
+        actor=('梅柳齐娜','lancer')
+        def read(first=noisy,second=clean,third=clean,score=.85,kind='枪宾',conf=.71,
+                 badge=True,strict=False,slot=2):
+            engine=Mock()
+            engine.text_rec.side_effect=[([(kind,conf),(first,.89)],None),
+                                         ([(second,score),(third,.91)],None)]
+            with patch.object(g,'ocr',engine,create=True), patch.object(g,'guest_badge',return_value=badge):
+                key=g.read_guest(im,slot,chosen,'lancer',require_class=strict)
+                return key,engine.text_rec.call_count
+        self.assertEqual(read(),(actor,2))
+        self.assertEqual(read(first=clean),(actor,1))
+        self.assertEqual(read(second='等级100'+chosen,slot=1),(actor,2))
+        self.assertEqual(read(kind='枪兵',conf=.98,strict=True,slot=0),(actor,2))
+        for case in [dict(first='等级100坂田金时'),dict(first='等级100兰斯洛持'),
+                     dict(first='等级100妖精骑士崔斯坦'),dict(score=.72),dict(second=noisy),
+                     dict(third=noisy),dict(third='等120'+chosen),dict(first='等90妖精骑士兰斯洛持'),
+                     dict(first='妖精骑士兰斯洛持'),dict(badge=False),dict(strict=True),
+                     dict(kind='剑士',conf=.98),dict(second='等级100兰斯洛特')]:
+            with self.subTest(case=case):
+                self.assertIsNone(read(**case)[0])
+
     def test_lancer_melusine_pairs_stars_with_waver_without_switching_np(self):
         actor=('梅柳齐娜','lancer')
         self.assertEqual(b.identify('妖精骑士兰斯洛特','lancer','枪兵等级100兰斯洛特'),actor)
@@ -1092,6 +1120,23 @@ class Synergy(unittest.TestCase):
         self.assertFalse(spend(hp=13231))
         roles[384]='helper'
         self.assertFalse(spend())
+
+    def test_ibuki_saves_battery_when_damage_buffs_cover_the_gap(self):
+        def plan(pct,skills,amount=30,final=True,boost=True):
+            return tactics.ibuki_step(0,skills,pct,team=True,final=final,
+                                      np_boost=boost,caster_charge=(amount,15))[0]
+        pool={150,235,288,341,426,478}
+        self.assertEqual(plan(60,pool),341)
+        self.assertEqual(plan(70,pool-{341}),426)
+        self.assertEqual(plan(100,pool-{341,426}),235)
+        self.assertEqual(plan(60,pool-{235}),341)
+        self.assertEqual(plan(60,pool-{235},25),150)
+        self.assertEqual(plan(40,pool,20),341)
+        self.assertEqual(plan(39,pool,20),150)
+        self.assertEqual(plan(68,pool-{341,426}),150)
+        self.assertEqual(plan(70,pool-{341,426}),235)
+        self.assertEqual(plan(60,pool,final=False),150)
+        self.assertEqual(plan(60,pool,boost=False),150)
 
     def test_ibuki_uses_wavers_dual_purpose_charge_on_the_last_wave(self):
         def step(np,buttons=(150,235,288,478),**kw):

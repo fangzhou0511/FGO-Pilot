@@ -1188,7 +1188,26 @@ def read_guest(im,guest,name,cls,*,require_class=False):
  if len(labels)!=2 or labels[1][1]<.78:return None
  if require_class and (labels[0][1]<.84 or borrowed_skills.CLASSES.get(labels[0][0])!=cls):return None
  display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
- return borrowed_skills.identify(name,cls,display)
+ key=borrowed_skills.identify(name,cls,display)
+ if key or not cls or not name:return key
+ # A one-glyph discrepancy can request a second look, never a cast.
+ # Only accept the complete name selected on the support screen, twice,
+ # with the same level, class context and support badge on this frame.
+ seen=borrowed_skills.CLASSES.get(labels[0][0])
+ if seen and seen!=cls:return None
+ expected=borrowed_skills.norm(name)
+ first=re.fullmatch(r'(?:等[级級]?|lv)?([1-9]\d{0,2})([一-鿿]{4,})',borrowed_skills.norm(labels[1][0]))
+ if not first or int(first[1])>120 or len(first[2])!=len(expected):return None
+ if (sum(a!=b for a,b in zip(first[2],expected))!=1 or not borrowed_skills.has_plan(name,cls)
+     or any(first[2]==borrowed_skills.norm(s) for group in borrowed_skills.ALIASES.values() for s in group)
+     or not guest_badge(im,guest)):return None
+ checks=ocr.text_rec([cv.resize(im[414:432,441+offset:578+offset],(411,54)),
+                       cv.resize(im[414:432,443+offset:578+offset],(405,54),interpolation=cv.INTER_CUBIC)])[0]
+ if not checks or len(checks)!=2 or not all(score>=.84 and re.fullmatch(
+     r'(?:等[级級]?|lv)?'+first[1]+re.escape(expected),borrowed_skills.norm(text)) for text,score in checks):return None
+ key=borrowed_skills.identify(name,cls,checks[0][0])
+ if key:info('助战姓名复核 第%d位 两次完整读到%s 等级%s',guest+1,key[0],first[1])
+ return key
 
 
 # These fights launch directly from the story, without a support selection.
