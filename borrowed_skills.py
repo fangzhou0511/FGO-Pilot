@@ -36,6 +36,8 @@ def identify(name, cls, display):
     return matches[0] if len(matches) == 1 else None
 
 
+OZYMANDIAS = ('奥斯曼狄斯', 'rider')
+ARCHER_ARTORIA = ('阿尔托莉雅·潘德拉贡', 'archer')
 KINTOKI = ('坂田金时', 'berserker')
 LILITH = ('莉莉丝', 'berserker')
 PHANTASMOON = ('Phantasmoon', 'pretender')
@@ -51,7 +53,7 @@ def kintoki_waver(percent, self_ready):
 # Only use a level curve checked for this skill. Other skills retain their
 # reviewed floor, even if the name or class looks similar.
 _CURVES = {
-    '地球心律': 1,
+    '地球心律': 1, '吻魔': 2,
     '如丑陋之恋': 2,
     '动物会话': 2, '沙滩启示录': 2, '渴望的魅力': 1, '龙之心': 1,
     '千里眼（超越）': 1, '闪耀之路': 1, '天魔波旬': 2, '民之睿智': 2,
@@ -115,6 +117,19 @@ def may_fire(key, role, wave, ready, danger, rescue):
                                              danger, rescue=rescue)
 
 
+def opening_skill(key, available, full):
+    """Read the resulting meter before allocating another servant's NP charge."""
+    if key == OZYMANDIAS and 3 in available and (not full or 2 in available):
+        # The one-turn success buff also matters when the gauge is full.
+        return 3, PREFIX+'太阳神的加护'
+    if key == ARCHER_ARTORIA and 1 in available:
+        # Both versions boost Arts. Never assume the upgraded charge.
+        return 1, PREFIX+'夏日水花飞溅！'
+    if key == PHANTASMOON and 1 in available:
+        return 1, PREFIX+'地球心律'
+    return None
+
+
 def waver_target(key, role, wave, ready, percent, available, *, danger=False,
                  rescue=False, levels=(), boost=False, targeted=False):
     """Allocate one verified targeted charge. A new frame plans the next cast."""
@@ -126,9 +141,7 @@ def waver_target(key, role, wave, ready, percent, available, *, danger=False,
         return False
     if key == KINTOKI and level_bonus(levels,2) is None:
         return kintoki_waver(percent,2 in available)
-    if key == PHANTASMOON and 1 in available:
-        # Measure the result of the variable party charge before deciding
-        # whether to add Waver. S2 can still give 20 to the guest.
+    if opening_skill(key, available, False):
         return False
     pool = [(charge_amount(key, slot, titles[0], floor, levels), kind)
             for slot, titles, kind, _, floor in RULES[key] if floor and slot in available]
@@ -151,9 +164,9 @@ def master_bridge(key, role, wave, ready, percent, available, *, levels=(), wave
     if (wave != 3 or 2 in ready or not 0 <= percent < 80
             or not may_fire(key,role,wave,ready,False,False)):
         return False
+    if opening_skill(key, available, False):
+        return False
     if key == PHANTASMOON:
-        if 1 in available:
-            return False
         return 80 <= percent + (30 if waver else 0) + (20 if 2 in available else 0) < 100
     charges = [0]
     for slot, titles, _, _, floor in RULES[key]:
@@ -172,10 +185,11 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
     full = 2 in ready
     if not full and (wave == 0 or not 0 <= percent < 100):
         return None
-    if key == PHANTASMOON and 1 in available:
-        # Her party-wide NP boost and overcharge can benefit a second
-        # attacker in this very turn even if she still needs face cards.
-        return 1, PREFIX+'地球心律'
+    opener = opening_skill(key, available, full)
+    if opener:
+        return opener
+    if key == OZYMANDIAS and 2 in available:
+        return 2, PREFIX+'皇帝特权'
     if ciel_duel and key==CIEL and role=='single' and wave==3:
         # Mana Factory grants NP at turn end. Do not include it in the
         # current gauge. Blood Ring redraws the hand for Ciel and charges

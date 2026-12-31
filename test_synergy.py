@@ -10,6 +10,48 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_ozymandias_pairs_success_rate_before_privilege(self):
+        actor=('奥斯曼狄斯','rider')
+        for pct,ready in ((35,[]),(80,[]),(100,[2])):
+            args=(actor,'single',3,ready,pct,{1,2,3})
+            self.assertEqual(b.plan(*args),(3,b.PREFIX+'太阳神的加护'))
+            self.assertFalse(b.master_bridge(*args,waver=True))
+            self.assertFalse(b.waver_target(*args))
+        self.assertEqual(b.plan(actor,'single',3,[],55,{1,2}),(2,b.PREFIX+'皇帝特权'))
+        self.assertEqual(b.plan(actor,'single',3,[2],100,{1,2}),(2,b.PREFIX+'皇帝特权'))
+        self.assertEqual(b.plan(actor,'single',3,[2],100,{1,3})[0],1)
+        self.assertIsNone(b.plan(actor,'single',3,[2],100,{3}))
+        self.assertIsNone(b.plan(actor,'single',1,[],45,{1,2,3}))
+        self.assertTrue(b.waver_target(actor,'single',3,[],75,{1,2}))
+        self.assertFalse(b.matches(b.PREFIX+'皇帝特权',[('皇帝特权（伪）',320,151),('充能时间',543,149)]))
+
+    def test_archer_charge_depends_on_actual_skill(self):
+        chloe=('克洛伊·冯·爱因兹贝伦','archer')
+        self.assertEqual(b.charge_amount(chloe,3,'吻魔',30,(1,1,6)),40)
+        self.assertTrue(b.waver_target(chloe,'single',3,[],20,{2,3},levels=(1,1,10)))
+        self.assertFalse(b.waver_target(chloe,'single',3,[],20,{2,3},levels=(1,1,6)))
+        self.assertTrue(b.master_bridge(chloe,'single',3,[],20,{2,3},levels=(1,1,6),waver=True))
+        self.assertIsNone(b.plan(chloe,'single',3,[],50,{2,3},levels=(1,1,6)))
+        self.assertEqual(b.plan(chloe,'single',3,[],50,{2,3},levels=(1,1,10))[0],3)
+        self.assertEqual(b.plan(chloe,'single',3,[2],100,{2,3})[0],2)
+        archer=('阿尔托莉雅·潘德拉贡','archer')
+        self.assertEqual(b.identify(*archer,'弓兵等级90阿尔托莉雅'),archer)
+        self.assertIsNone(b.identify(*archer,'剑士等级90阿尔托莉雅'))
+        self.assertIsNone(b.identify(*archer,'魔术师等级90阿尔托莉雅'))
+        self.assertIsNone(b.plan(archer,'single',1,[],75,{1,2,3}))
+        for pct in (45,70,90):
+            args=(archer,'single',3,[],pct,{1,2,3})
+            self.assertFalse(b.waver_target(*args))
+            self.assertFalse(b.master_bridge(*args,waver=True))
+            self.assertEqual(b.plan(*args),(1,b.PREFIX+'夏日水花飞溅！'))
+        self.assertTrue(b.waver_target(archer,'single',3,[],75,{2,3}))
+        self.assertFalse(b.waver_target(archer,'single',3,[],45,{2,3}))
+        self.assertEqual(b.plan(archer,'single',3,[2],100,{2,3}),(3,b.PREFIX+'沙滩之花'))
+        self.assertIsNone(b.plan(archer,'single',3,[2],100,{2}))
+        orion=('俄里翁','archer')
+        self.assertIsNone(b.identify(*orion,'弓兵等级90超人俄里翁'))
+        self.assertEqual(b.plan(orion,'single',3,[2],100,{1,2,3}),(1,b.PREFIX+'女神的宠爱'))
+
     def test_phantasmoon_rechecks_the_two_batteries_before_spending_waver(self):
         actor=b.PHANTASMOON
         self.assertEqual(b.identify('Phantasmoon','pretender','者等级112phantasmoon'),actor)
