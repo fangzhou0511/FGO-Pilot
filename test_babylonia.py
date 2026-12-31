@@ -54,6 +54,51 @@ class ShuffledTeam(unittest.TestCase):
             self.assertEqual(g.hold_evaded_np(im,cards),cards)
             self.assertIsNone(g.evade_candidate(im,g.borrowed_skills.LILITH))
 
+    def test_evade_icon_uses_gold_strokes_on_red_background(self):
+        import auto_grind as g
+        import numpy as np
+        rng=np.random.default_rng(29)
+        icon=np.zeros((12,13,3),np.uint8)
+        mask=rng.random((12,13))<.18
+        icon[mask]=rng.integers((0,96,196),(75,192,245),(mask.sum(),3))
+        strip=np.full((19,110,3),(64,35,171),np.uint8)
+        strip[3:15,5:18][mask]=icon[mask]+3
+        self.assertLess(g.match(strip,icon),.90)
+        self.assertTrue(g.gold_evade(strip,icon))
+        wrong=strip.copy()
+        wrong[3:15,5:18][mask]=(22,220,218)
+        self.assertFalse(g.gold_evade(wrong,icon))
+        self.assertFalse(g.gold_evade(np.roll(strip,3,axis=0),icon))
+
+    def test_evade_rechecks_ozymandias_and_ibuki_before_np(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[51:60,544:548]=255
+        single=('就绪宝具',523,113)
+        strip=('就绪宝具',246,113)
+        control=('石兵八阵',385,113)
+        names=['等级90伊吹童子','等级90诸葛孔明','等级120坂田金时']
+        with patch.multiple(p,preferences={},fixed_party=False,quest_key='q',own=False,
+                            borrowed_name='坂田金时',borrowed_class='berserker',borrowed_role='single',
+                            ibuki_single_guest=lambda:True), patch.object(g,'ocr',create=True), \
+             patch.object(g.time,'monotonic',return_value=4), \
+             patch.multiple(g,skill_times={},charged={0,2},guest_badge=lambda a,i:i==2,
+                            wave_pair=lambda a:(3,3),evade_target=lambda a:300,frontline_names=lambda a:names):
+            g.note_evade(im,1)
+            self.assertEqual(g.hold_evaded_np(im,[single,strip,control]),[control,strip,single])
+            self.assertEqual(g.hold_evaded_np(im,[single]),[])
+            g.skill_times.clear()
+            g.note_evade(im,1)
+            names[0]='等级90太空埃列什基伽勒'
+            self.assertEqual(g.hold_evaded_np(im,[strip,single]),[strip])
+            p.borrowed_name,p.borrowed_class=g.borrowed_skills.OZYMANDIAS
+            names[2]='等级90奥斯曼狄斯'
+            g.skill_times.clear()
+            g.note_evade(im,1)
+            self.assertEqual(g.hold_evaded_np(im,[single]),[])
+            self.assertEqual(g.hold_evaded_np(im,[single]),[single])
+
     def test_only_three_shuffles_and_verified_waver_skills(self):
         import auto_grind as g
         for key,(cls,hp) in p.SHUFFLE_DUELS.items():

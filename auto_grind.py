@@ -252,6 +252,18 @@ def tactical_wave(im,attack_hint=None):
    return 1
  return wave
 
+def gold_evade(strip,icon):
+ if match(strip,icon)>.90:return True
+ # The gold strokes are opaque but the transparent surround changes
+ # radically against a red backdrop. Compare only the colored pixels
+ # on the status row, never the moving scenery above and below it.
+ b,_,r=cv.split(icon.astype(np.int16))
+ mask=((r>175)&(r-b>70)).astype(np.uint8)
+ n=int(mask.sum())
+ if n<16:return False
+ delta=cv.matchTemplate(strip[3:15],icon,cv.TM_SQDIFF,mask=mask)
+ return cv.minMaxLoc(delta)[0]<n*3*13**2
+
 def evade_target(im):
  # This calibration is for the gold Evade icon, not Tristan's one-hit
  # harp. Only a living enemy with a unique blue target outline counts.
@@ -266,11 +278,11 @@ def evade_target(im):
  left=marked[0]
  if not any(abs(x-96-left)<=2 for x,_,_,_ in bars):return None
  icon=tactics.pic('ushi5_ready')[63:75,319:332]
- if match(im[60:79,left:left+110],icon)>.90:return left
+ if gold_evade(im[60:79,left:left+110],icon):return left
  return None
 
 def evade_candidate(im,actor):
- if (actor not in (borrowed_skills.KINTOKI,borrowed_skills.PHANTASMOON) or party_ai.own
+ if (actor not in (borrowed_skills.KINTOKI,borrowed_skills.PHANTASMOON,borrowed_skills.OZYMANDIAS) or party_ai.own
      or party_ai.fixed_party or party_ai.borrowed_role!='single' or not party_ai._auto_encounter()
      or party_ai.preferences.get('support','auto')!='auto' or party_ai.quest_key=='1000630-2'):
   return None
@@ -279,6 +291,10 @@ def evade_candidate(im,actor):
  pair=wave_pair(im)
  if not pair[0] or ('held_evade',pair,left) in skill_times:return None
  return pair,left
+
+def mixed_purge(ready,names):
+ return (0 in ready and party_ai.ibuki_single_guest()
+         and '伊吹童子' in names[0] and '诸葛孔明' in names[1])
 
 def note_evade(im,now):
  skill_times.pop('evade',None)
@@ -289,21 +305,30 @@ def note_evade(im,now):
  guests=[i for i in charged if guest_badge(im,i)]
  if len(guests)!=1:return
  slot=guests[0]
- if borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,frontline_names(im)[slot])!=actor:return
+ names=frontline_names(im)
+ if borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,names[slot])!=actor:return
+ # Only the known mixed party has Water Ibuki as the opening damage
+ # dealer. Confirm she can act as well as checking her name on both views.
+ purge=slot==2 and mixed_purge(charged,names)
  digit=turn_digit(im)
  if digit.std()>=22:
-  skill_times['evade']=(party_ai.quest_key,actor,slot,candidate,now,digit.copy())
+  skill_times['evade']=(party_ai.quest_key,actor,slot,candidate,now,digit.copy(),purge)
 
 def hold_evaded_np(im,cards):
  record=skill_times.get('evade')
  if not record:return cards
- quest,actor,slot,candidate,stamp,digit=record
+ quest,actor,slot,candidate,stamp,digit,purge=record
  x=(246,385,523)[slot]
  if (quest!=party_ai.quest_key or not 0<=time.monotonic()-stamp<8
      or not any(c[1]==x and c[0]!='石兵八阵' for c in cards)
-     or match(turn_digit(im),digit)<.87 or evade_candidate(im,actor)!=candidate
-     or borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,frontline_names(im)[slot])!=actor):
+     or match(turn_digit(im),digit)<.87 or evade_candidate(im,actor)!=candidate):
   return cards
+ names=frontline_names(im)
+ if borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,names[slot])!=actor:return cards
+ if (purge and mixed_purge(charged,names)
+     and any(c[1]==246 and c[0] in ('就绪宝具','伊吹御灵·八脉怒涛') for c in cards)):
+  info('目标回避 先用水伊吹解除防御强化，再接助战单体宝具')
+  return sorted(cards,key=lambda c:(385,246,523).index(c[1]))
  skill_times[('held_evade',*candidate)]=stamp
  info('当前目标回避 第%d位%s保留单体宝具一回合',slot+1,actor[0])
  return [c for c in cards if c[1]!=x]
@@ -1104,7 +1129,8 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  if guest!=2:ready=[2 if i==guest else guest if i==2 else i for i in ready]
  levels=party_ai.borrowed_levels
  if (key==borrowed_skills.KINTOKI and 2 in ready and 1 in available
-     and not danger and evade_candidate(im,key)):
+     and not danger and evade_candidate(im,key)
+     and not (guest==2 and mixed_purge(ready,frontline_names(im)))):
   available.discard(1)
  healthy=(key==borrowed_skills.KAMA and 'kama_oc' not in skill_times
           and tactics.healthy_hp_bar(im,guest))
