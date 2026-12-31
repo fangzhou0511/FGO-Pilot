@@ -46,6 +46,10 @@ UNITS=[
     ('未知杀阶','新宝具','assassin','single'),
     ('中立输出','单体攻击','saber','single'),
     ('逆克制输出','单体攻击二','ruler','single'),
+    ('斯卡哈','贯穿死翔之枪','lancer','single'),
+    ('斯卡哈','蹴穿死翔之枪','assassin','aoe'),
+    ('恩奇都','世人啊，冀以锁系神明','lancer','single'),
+    ('其他枪兵','另一支长枪','lancer','single'),
 ]
 
 
@@ -91,6 +95,48 @@ class Babylonia(unittest.TestCase):
             p.tries=11
             self.assertEqual(p.choose(row(16),None)[0][0],'高等级助战')
             self.assertFalse(p.own)
+
+    def test_tiamat_divine_not_class_counter(self):
+        p.enemy='beastII'
+        for key in p.TIAMAT_DUELS:
+            p.quest_key=key
+            p.tries=0
+            self.assertEqual(p.choose(row(4,120),None),[('筛选对神性枪兵',177,77)])
+            self.assertEqual(p.choose(row(20)+row(18,y=250),None),[('高等级助战',335,280)])
+            self.assertEqual(p.borrowed_name,'斯卡哈')
+            self.assertEqual(p.choose(row(20),None)[0][0],'高等级助战')
+            self.assertEqual(p.borrowed_name,'恩奇都')
+            for other in (row(19),row(21),row(13),[('90/90',80,130),('从者斯卡哈',240,177)]):
+                p.tries=1
+                self.assertEqual(p.choose(other,None)[0][0],'翻页找输出')
+            p.tries=4
+            self.assertEqual(p.choose(row(19),None),[('筛选狂阶',338,77)])
+            self.assertEqual(p.choose(row(4,120),None)[0][0],'高等级助战')
+            self.assertFalse(p.own)
+            p.tries=9
+            self.assertEqual(p.choose(row(13),None)[0][0],'高等级助战')
+            self.assertTrue(p.own)
+            p.preferences={'support':'single'}
+            self.assertEqual(p.choose(row(4),None)[0][0],'高等级助战')
+            p.preferences={}
+            with patch.dict(p.BOSSES,{key:{'end':[['A','lancer',1]]}}):
+                self.assertEqual(p.choose([],None),[('筛选狂阶',338,77)])
+
+    def test_beast_group_checks_full_composition(self):
+        p.enemy='beastII'
+        p.mode='aoe'
+        with patch.object(p,'_ibuki_ready',return_value=True):
+            for key in ('1000718-5','1000721-4'):
+                p.quest_key=key
+                self.assertEqual(p.choose(row(5),None),[('查找术呆',257,77)])
+                self.assertEqual(p.choose(row(13),None)[0][0],'高等级助战')
+                self.assertTrue(p.own and p.borrowed_role=='ibuki_castoria')
+                with patch.dict(p.BOSSES,{key:{'end':[['A','beastII',1]]*2}}):
+                    self.assertFalse(p._ibuki_group(key))
+            for key in p.TIAMAT_DUELS:
+                self.assertFalse(p._ibuki_group(key))
+            with patch.dict(p.BOSSES,{'other':p.BOSSES['1000721-4']}):
+                self.assertFalse(p._ibuki_group('other'))
 
     def test_serpent_strict_class_identity_and_alignment(self):
         p.enemy='rider'

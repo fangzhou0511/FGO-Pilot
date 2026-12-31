@@ -10,6 +10,23 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_enkidu_upgraded_charge_and_divine_combo(self):
+        key=('恩奇都','lancer')
+        def step(percent,level):
+            return b.plan(key,'single',3,[2] if percent==100 else [],percent,{1,3},
+                          levels=(10,10,level))
+        self.assertIsNone(step(49,10))
+        self.assertIsNone(step(59,6))
+        self.assertEqual(step(60,6),(3,'技能助战·民之睿智'))
+        self.assertEqual(step(50,10),(3,'技能助战·民之睿智'))
+        self.assertEqual(step(100,10),(1,'技能助战·变容'))
+        self.assertTrue(b.waver_target(key,'single',3,[],20,{3},levels=(10,10,10)))
+        self.assertFalse(b.waver_target(key,'single',3,[],20,{3},levels=(10,10,6)))
+        def prompt(title):
+            return b.matches(step(50,10)[1],[(title,330,152),('充能时间10',567,152)])
+        self.assertTrue(prompt('民之睿智 A+ 等级10'))
+        self.assertFalse(prompt('完全的形态 A 等级10'))
+
     def test_ciel_redraw_requires_automatic_avenger_duel(self):
         with patch.multiple(party,preferences={},fixed_party=False,own=False,
                             quest_key='1000714-5',enemy='avenger',mode='single'):

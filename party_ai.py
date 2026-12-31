@@ -42,7 +42,11 @@ WITH_RECOMMENDED = dict(saber=126, archer=163, lancer=199, rider=236, caster=272
                         assassin=309, berserker=345, avenger=382, alterEgo=382, moonCancer=382)
 AVENGER_DUELS=frozenset(('1000709-3','1000714-5','1000715-5','1000715-6'))
 SERPENT_DUELS=frozenset(('1000711-2','1000712-4'))
-BABYLONIA_DUELS=AVENGER_DUELS|SERPENT_DUELS
+TIAMAT_DUELS=frozenset(('1000721-5','1000721-6'))
+BABYLONIA_DUELS=AVENGER_DUELS|SERPENT_DUELS|TIAMAT_DUELS
+# Beast II has neutral class affinity. These are mechanics, not counters:
+# anti-Divine damage for Scathach, defense down and Divine stun for Enkidu.
+TIAMAT_LANCERS={'斯卡哈':'贯穿死翔之枪','恩奇都':'世人啊冀以锁系神明'}
 # Atlas CN nice_servant traits, keyed by class and normalized CN identity.
 # Only audited, non-Good single-target attackers may challenge the winged serpent.
 # 600500 (Jack) is 雾都弃子 in CN. 700100 has alignmentMadness.
@@ -333,6 +337,11 @@ def ciel_duel():
 def _ibuki_group(key):
     # Never infer an ordinary group from the default "aoe" of an unknown node.
     group=BOSSES.get(key,{}).get('end',[])
+    # Only the audited mixed wave and the Eleven Bel Lahmu encounter.
+    # Do not generalize Beast II to every Beast or single-target fight.
+    if key in ('1000718-5','1000721-4'):
+        expected=['beastII','lancer','lancer'] if key=='1000718-5' else ['beastII']*11
+        return sorted(c for _,c,_ in group)==expected
     standard={'saber','archer','lancer','rider','caster','assassin','berserker',
               'ruler','avenger','moonCancer','alterEgo','pretender'}
     return (bool(key) and key not in CAMELOT_CLASSES and len(group)>1
@@ -405,8 +414,10 @@ def choose(rows, im):
     route = priority if len(priority)>=3 else ()
     last_tab = 1+4*(len(route)-1) if route else 9
     can_switch = _can_switch()
-    special=desired=='single' and key in BABYLONIA_DUELS
-    counter='assassin' if key in SERPENT_DUELS else 'moonCancer'
+    tiamat=(key in TIAMAT_DUELS and target=='beastII'
+            and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==['beastII'])
+    special=desired=='single' and (key in AVENGER_DUELS or key in SERPENT_DUELS or tiamat)
+    counter='lancer' if tiamat else 'assassin' if key in SERPENT_DUELS else 'moonCancer'
     # The XV preset has Berserker Vlad (700700, alignmentEvil) in slot 1.
     # formation() rechecks both portraits before it will actually start.
     vlad_ready=special and can_switch and len(_portraits(15))==2
@@ -440,6 +451,15 @@ def choose(rows, im):
                 continue
             if kind!='single' or not cls or _affinity(cls)<0:
                 continue
+            if tiamat:
+                partner=(cls=='lancer' and name in TIAMAT_LANCERS and
+                         np_name.startswith(TIAMAT_LANCERS[name]))
+                if partner:
+                    bonus+=65 if name=='斯卡哈' else 45
+                elif tries<5 or (tries<9 and cls!='berserker'):
+                    continue
+                elif cls=='lancer' and name in TIAMAT_LANCERS:
+                    continue  # ambiguous NP text, including the Assassin namesake
             if key in SERPENT_DUELS:
                 if name not in SERPENT_DPS.get(cls,()):continue
                 if np_name and not any(n==name and c==cls and title and np_name.startswith(title)
@@ -449,7 +469,7 @@ def choose(rows, im):
                 continue
             if tries<9 and cls not in (counter,'berserker'):
                 continue
-            if cls==counter:bonus+=40
+            if cls==counter and not tiamat:bonus+=40
         if ibuki:
             if tries<5:
                 if _ibuki_castoria(name,np_name,kind,cls):
@@ -511,7 +531,7 @@ def choose(rows, im):
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
     if special:
-        if tries==1:return [('筛选克制职阶',tab_x(im,counter),77)]
+        if tries==1:return [('筛选对神性枪兵' if tiamat else '筛选克制职阶',tab_x(im,counter),77)]
         if tries==5:return [('筛选狂阶',tab_x(im,'berserker'),77)]
         if tries==9 and vlad_ready:return [('查找术呆',tab_x(im,'caster'),77)]
         if tries==(11 if vlad_ready else 9):return [('筛选克制职阶',tab_x(im,None),77)]
