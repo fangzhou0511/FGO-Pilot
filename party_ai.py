@@ -517,16 +517,46 @@ def elite_reinforcements():
     return 0
 
 
+def russia_captain():
+    # Section 12-2 ends at the captain's first break. The list contains
+    # 99 regular enemies, not 100 simultaneous targets.
+    # https://gamewith.jp/fgo/article/show/98168
+    if (_auto_encounter()!='3000114-2' or fixed_party or mode!='aoe' or waves!=1
+            or preferences.get('support','auto')!='auto' or preferences.get('party',1)!=1
+            or not preferences.get('auto_party',True)):
+        return False
+    q=BOSSES.get(quest_key,{})
+    group=q.get('end',())
+    return (q.get('war')==301 and q.get('section')==12 and q.get('phase')==2
+            and q.get('waves')==1 and len(group)==100 and group[6][2]==260950
+            and all(c=='assassin' and (i==6 or 0<hp<40000) for i,(_,c,hp) in enumerate(group)))
+
+
+def russia_ghosts():
+    # The Avenger is in the first group of wave 3. Waiting for the final
+    # three enemies would let the ghosts buff him each turn.
+    # https://gamewith.jp/fgo/article/show/98189
+    if (_auto_encounter()!='3000115-3' or fixed_party or mode!='aoe' or waves!=3
+            or preferences.get('support','auto')!='auto'):
+        return False
+    q=BOSSES.get(quest_key,{})
+    group=q.get('end',())
+    return (q.get('war')==301 and q.get('section')==13 and q.get('phase')==3 and q.get('waves')==3
+            and len(group)==11 and tuple(group[1][1:])==('avenger',147760)
+            and all(i==1 or c=='assassin' and 0<hp<30000 for i,(_,c,hp) in enumerate(group)))
+
+
 def ibuki_single_guest():
     """A known AoE front plus a max-battery guest for a later solo boss."""
     key=_auto_encounter()
     q=BOSSES.get(key,{})
     last=q.get('end',())
     battery={'坂田金时':1,'莉莉丝':2}.get(norm(borrowed_name))
+    solo=(mode=='single' and waves in (2,3) and len(last)==1
+          and last[0][1] in ('saber','archer','lancer','rider','caster','assassin','berserker'))
     return bool(not own and not fixed_party and key and q.get('war',0)>=107
-                and q.get('waves')==waves and waves in (2,3) and len(last)==1
-                and last[0][1] in ('saber','archer','lancer','rider','caster','assassin','berserker')
-                and mode==borrowed_role=='single' and preferences.get('support','auto')=='auto'
+                and q.get('waves')==waves and (solo or (battery==1 and russia_captain()))
+                and borrowed_role=='single' and preferences.get('support','auto')=='auto'
                 and borrowed_class=='berserker' and battery is not None
                 and len(borrowed_levels)==3 and borrowed_levels[battery]==10
                 and _can_switch() and _ibuki_ready())
@@ -620,6 +650,8 @@ def choose(rows, im):
     vlad_ready=(special or throne) and can_switch and len(_portraits(15))==2
     ibuki = (automatic and desired=='aoe' and can_switch and (_ibuki_group(key) or preferences.get('_batch_aoe',False))
              and _ibuki_ready())
+    captain=ibuki and russia_captain()
+    if captain and tries<5:desired='single'
     options = []
     alternate = []
     for s, x, y in rows:
@@ -683,8 +715,13 @@ def choose(rows, im):
             if tries<9 and cls not in (counter,'berserker'):
                 continue
             if cls==counter and not tiamat:bonus+=40
+        if captain and tries<5:
+            if (lv>=100 and (kind,cls,name)==('single','berserker','坂田金时')
+                    and re.match(r'黄金冲击等级[3-5](?!\d)',np_name)):
+                options.append((lv+240,y,'single',detail))
+            continue
         if ibuki:
-            if tries<5:
+            if tries<(9 if captain else 5):
                 if _ibuki_castoria(name,np_name,kind,cls):
                     options.append((lv+180,y,'ibuki_castoria',detail))
                 continue
@@ -762,9 +799,12 @@ def choose(rows, im):
         if tries==(11 if vlad_ready else 9):return [('筛选克制职阶',tab_x(im,None),77)]
         if tries<=12:return [('翻页找输出',350,351)]
         return []
-    if ibuki and tries==1:
+    if captain and tries<5:
+        if tries==1:return [('筛选狂阶',tab_x(im,'berserker'),77)]
+        return [('翻页找输出',350,351)]
+    if ibuki and tries==(5 if captain else 1):
         return [('查找术呆',tab_x(im,'caster'),77)]
-    if ibuki and tries==5:
+    if ibuki and tries==(9 if captain else 5):
         return [('筛选狂阶',tab_x(im,'berserker'),77)]
     if desired=='castoria':
         if tries==1:return [('查找术呆',tab_x(im,'caster'),77)]

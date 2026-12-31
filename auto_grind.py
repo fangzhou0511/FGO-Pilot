@@ -243,9 +243,55 @@ def reinforcement_hint(im,key,sent_at):
  if digit.std()<22:return None
  return key,sent_at,digit
 
+def captain_bar(im):
+ # A single purple break gauge belongs to the captain. Require a second
+ # signal from the enemy HUD before targeting, not the reinforcement count.
+ candidates=[]
+ for left in (0,150,300):
+  b,g,r=cv.split(im[23:30,left+48:left+75])
+  if ((b>110)&(g<60)&(r>50)&(r<170)).sum()>=18:candidates.append(left)
+ return candidates[0] if len(candidates)==1 else None
+
+def captain_action(im):
+ if not party_ai.russia_captain() or wave_pair(im)!=(1,1):return []
+ left=captain_bar(im)
+ if left is None or 'ocr' not in globals():return []
+ marked=selected_bars(im)
+ if len(marked)!=1:return []
+ if skill_times.get('captain')!=left:
+  crops=(im[23:40,left+67:left+143],im[24:40,left+61:left+146],
+         im[10:22,left+47:left+108],im[9:23,left+46:left+116])
+  labels=ocr.text_rec([cv.resize(c,None,fx=4,fy=4,interpolation=cv.INTER_CUBIC) for c in crops])[0]
+  if not labels or len(labels)!=4:return []
+  full=all(conf>=.9 and re.fullmatch('260,?950',unicodedata.normalize('NFKC',s))
+           for s,conf in labels[:2])
+  named=all(conf>=.84 and party_ai.norm(s)=='杀戮猎兵长' for s,conf in labels[2:])
+  if not (full or named):return []
+  skill_times['captain']=left
+  info('百人增援 核实杀戮猎兵长 第%d列，等候目标标记',left//150+1)
+ if marked!=[left]:return [('锁定杀戮猎兵长',left+74,24)]
+ return []
+
+def captain_guard(im):
+ if not party_ai.russia_captain() or wave_pair(im)!=(1,1):return []
+ action=captain_action(im)
+ if action or tactical_wave(im)==3:return action
+ # Even with a single free position, the seventh enemy must be on the
+ # field after six kills. Never use that count to infer its position.
+ remaining=remaining_enemies(im,.93)
+ if remaining is not None and 3<remaining<=94:
+  raise TacticHandoff('请核对杀戮猎兵长目标')
+ return []
+
 def tactical_wave(im,attack_hint=None):
  wave=stage(im)
  if wave not in (0,3):return wave
+ if party_ai.russia_captain():
+  target=skill_times.get('captain')
+  if (wave==3 and target is not None and wave_pair(im)==(1,1)
+      and captain_bar(im)==target and selected_bars(im)==[target]):return 3
+  return 1
+ if wave==3 and party_ai.russia_ghosts() and wave_pair(im)==(3,3):return 3
  count=remaining_enemies(im)
  if count is not None and count>3:
   info('仍有后续敌人，按首批敌人分配技能与宝具')
@@ -954,7 +1000,8 @@ def split_damage(im,hp,ready,names,available,npct,now):
  if 45 in available:return cast(45,'水伊吹群攻强化')
  if waver(341):return cast(341,'双输出军师的指挥')
  threat=tactics.enemy_gauges(im)[0]
- boss=current==total
+ captain=party_ai.russia_captain()
+ boss=current==total and (not captain or tactical_wave(im)==3)
  if waver(288) and (boss or threat or 90<=npct<100):
   return cast(288,'双输出军师的忠言')
  if boss or threat or hp[2]<=.42:
@@ -966,7 +1013,7 @@ def split_damage(im,hp,ready,names,available,npct,now):
    if 97 in available and guest==borrowed_skills.KINTOKI:return cast(97,'水伊吹蓝红强化',2)
    return []
  if 150 in available and npct<100:return cast(150,'水伊吹自充')
- if 97 in available and 0 in ready:return cast(97,'水伊吹蓝红强化',0)
+ if 97 in available and 0 in ready and not captain:return cast(97,'水伊吹蓝红强化',0)
  if not boss and 80<=npct<100 and 596 not in skill_times:
   skill_times[596]=now
   master_plan=(596,0,now,'charge_only')
@@ -1461,6 +1508,8 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ objective=captain_guard(im)
+ if objective:return objective
  if party_ai.quest_key in SOLO_GUESTS:
   return solo_guest_step(im,hp,ready,now)
  if party_ai.quest_key==MASH_SURVIVAL:

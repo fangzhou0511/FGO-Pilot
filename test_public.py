@@ -1001,6 +1001,92 @@ class PublicTests(unittest.TestCase):
             self.assertTrue(f.reason())
             self.assertTrue(farm.Farm(dict(cfg,runs=3),Path(d)).reason())
 
+    def test_captain_search_prefers_golden_and_keeps_arts_team_fallback(self):
+        p=g.party_ai
+        key='3000114-2'
+        group=[['杂兵','assassin',28000] for _ in range(100)]
+        group[6]=['队长','assassin',260950]
+        q=dict(war=301,section=12,phase=2,waves=1,end=group)
+        units=[('阿尔托莉雅卡斯特','环抱着你的希望之星','caster','support'),
+               ('坂田金时','黄金冲击','berserker','single'),('摩根','业已无法抵达的理想乡','berserker','aoe')]
+        gold=[('120/120',88,115),('从者坂田金时',240,158),('宝具黄金冲击等级5A',233,184)]
+        caster=[('90/90',88,115),('从者阿尔托莉雅·卡斯特',240,158),('宝具环抱着你的希望之星等级2',233,184)]
+        with patch.multiple(p,quest_key=key,mode='aoe',waves=1,enemy='assassin',preferences={},
+                            fixed_party=False,own=False,units=units,BOSSES={key:q},tries=0,
+                            borrowed_name='',borrowed_class='',borrowed_role='',borrowed_levels=(10,10,10),
+                            _can_switch=lambda:True,_ibuki_ready=lambda:True):
+            self.assertEqual(p.choose(caster,None)[0][0],'筛选狂阶')
+            self.assertEqual(p.choose(gold,None)[0][0],'高等级助战')
+            self.assertEqual(p.borrowed_role,'single')
+            self.assertTrue(p.ibuki_single_guest())
+            with patch.object(p,'borrowed_levels',(10,9,10)):
+                self.assertFalse(p.ibuki_single_guest())
+            p.tries=4
+            self.assertEqual(p.choose(gold[:-1]+[('宝具黄金冲击等级1',233,184)],None)[0][0],'查找术呆')
+            self.assertEqual(p.choose(caster,None)[0][0],'高等级助战')
+            self.assertEqual(p.borrowed_role,'ibuki_castoria')
+            for change in (dict(phase=1),dict(section=13),dict(war=302),dict(waves=2),
+                           dict(end=group[:-1]),dict(end=group[::-1])):
+                with patch.dict(q,change):
+                    self.assertFalse(p.russia_captain())
+            for prefs in ({'mode':'farm'},{'support':'aoe'},{'enemy':'assassin'},{'party':2}):
+                with patch.object(p,'preferences',prefs):
+                    self.assertFalse(p.russia_captain())
+
+    def test_reinforcement_objective_requires_live_selection(self):
+        from unittest.mock import Mock
+        p=g.party_ai
+        im=np.zeros((432,768,3),np.uint8)
+        reader=Mock()
+        with patch.multiple(p,russia_captain=lambda:True),patch.object(g,'ocr',reader,create=True), \
+                patch.multiple(g,skill_times={},wave_pair=lambda a:(1,1),remaining_enemies=lambda *a:94):
+            self.assertEqual(g.tactical_wave(im),1)
+            self.assertEqual(g.captain_action(im),[])
+            with self.assertRaises(g.TacticHandoff):
+                g.captain_guard(im)
+            with patch.object(g,'remaining_enemies',return_value=97):
+                self.assertEqual(g.captain_guard(im),[])
+            reader.text_rec.assert_not_called()
+            im[23:30,203:220]=(173,16,107)
+            reader.text_rec.return_value=([('260,950',.98),('260950',.97),('',0),('',0)],None)
+            with patch.object(g,'selected_bars',return_value=[300]):
+                self.assertEqual(g.captain_action(im),[('锁定杀戮猎兵长',224,24)])
+                self.assertEqual(g.tactical_wave(im),1)
+            with patch.object(g,'selected_bars',return_value=[150]):
+                self.assertEqual(g.captain_action(im),[])
+                self.assertEqual(g.tactical_wave(im),3)
+                im[23:30,203:220]=0
+                self.assertEqual(g.tactical_wave(im),1)
+            g.skill_times.clear()
+            im[23:30,203:220]=(173,16,107)
+            with patch.object(g,'selected_bars',return_value=[0]):
+                for labels in [[('260,950',.97),('26,095',.97),('',0),('',0)],
+                               [('260,950',.97),('260,950',.6),('杀戮猎兵',1),('杀戮猎兵',1)],[]]:
+                    reader.text_rec.return_value=(labels,None)
+                    self.assertEqual(g.captain_action(im),[])
+                reader.text_rec.return_value=([('',0),('',0),('杀戮猎兵长',.96),('杀戮猎兵长',.97)],None)
+                self.assertEqual(g.captain_action(im)[0][0],'锁定杀戮猎兵长')
+                im[23:30,53:70]=(173,16,107)
+                self.assertEqual(g.captain_action(im),[])
+            with patch.object(g,'wave_pair',return_value=(1,2)):
+                self.assertEqual(g.captain_action(im),[])
+
+    def test_ghosts_do_not_hide_the_last_wave_avenger(self):
+        key='3000115-3'
+        group=[['幽灵','assassin',23000] for _ in range(11)]
+        group[1]=['首领','avenger',147760]
+        q=dict(war=301,section=13,phase=3,waves=3,end=group)
+        with patch.multiple(g.party_ai,quest_key=key,mode='aoe',waves=3,preferences={},fixed_party=False,
+                            own=True,borrowed_role='ibuki_castoria',BOSSES={key:q}), \
+                patch.multiple(g,wave_pair=lambda a:(3,3),remaining_enemies=lambda a:11):
+            self.assertEqual(g.tactical_wave(None),3)
+            with patch.dict(q,phase=2):
+                self.assertEqual(g.tactical_wave(None),1)
+            with patch.object(g,'wave_pair',return_value=(2,3)):
+                self.assertEqual(g.tactical_wave(None),2)
+            with patch.object(g.party_ai,'preferences',{'mode':'farm'}):
+                self.assertEqual(g.tactical_wave(None),1)
+
     def test_ibuki_party_route(self):
         p=g.party_ai
         key='1000701-1'

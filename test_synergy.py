@@ -749,6 +749,17 @@ class Synergy(unittest.TestCase):
             state.update({0:70,1:10,2:30})
             self.assertEqual(step(),[('技能水伊吹自充',150,349)])
             state[0]=100
+            with patch.multiple(party,waves=1,russia_captain=lambda:True), \
+                 patch.multiple(g,wave_pair=lambda _:(1,1),skill_times=g.skill_times.copy()):
+                self.assertFalse(step((0,)))
+                self.assertFalse({97,235,478}&g.skill_times.keys())
+                self.assertEqual(g.reserve_np([('就绪宝具',246,113),('就绪宝具',523,113)],
+                                              1,False,'single'),[('就绪宝具',246,113)])
+                with patch.object(g,'tactical_wave',return_value=3):
+                    self.assertEqual(step((0,))[0][1],288)
+                    with patch.object(g,'borrowed_step',return_value=[]):
+                        self.assertEqual(step((0,2)),[('技能水伊吹蓝红强化',97,349)])
+                        self.assertEqual(g.pending[0],2)
             self.assertEqual(step((0,)),[('技能水伊吹蓝红强化',97,349)])
             self.assertEqual(g.pending[0],0)
             self.assertEqual(step((0,)),[])
