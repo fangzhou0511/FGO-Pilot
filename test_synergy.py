@@ -80,6 +80,7 @@ class Synergy(unittest.TestCase):
         self.assertTrue(prompt('民之睿智 A+ 等级10'))
         self.assertFalse(prompt('完全的形态 A 等级10'))
 
+    @patch.dict(party.BOSSES,{key:{'end':[['目标','avenger',1]]} for key in party.AVENGER_DUELS})
     def test_ciel_redraw_requires_automatic_avenger_duel(self):
         with patch.multiple(party,preferences={},fixed_party=False,own=False,
                             quest_key='1000714-5',enemy='avenger',mode='single'):

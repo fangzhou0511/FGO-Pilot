@@ -96,6 +96,7 @@ class Babylonia(unittest.TestCase):
             self.assertEqual(p.choose(row(16),None)[0][0],'高等级助战')
             self.assertFalse(p.own)
 
+    @patch.dict(p.BOSSES,{key:{'end':[['目标','beastII',1]]} for key in p.TIAMAT_DUELS})
     def test_tiamat_divine_not_class_counter(self):
         p.enemy='beastII'
         for key in p.TIAMAT_DUELS:
@@ -122,6 +123,8 @@ class Babylonia(unittest.TestCase):
             with patch.dict(p.BOSSES,{key:{'end':[['A','lancer',1]]}}):
                 self.assertEqual(p.choose([],None),[('筛选狂阶',338,77)])
 
+    @patch.dict(p.BOSSES,{'1000718-5':{'end':[['甲','lancer',1],['乙','lancer',1],['丙','beastII',2]]},
+                          '1000721-4':{'end':[[str(n),'beastII',1] for n in range(11)]}})
     def test_beast_group_checks_full_composition(self):
         p.enemy='beastII'
         p.mode='aoe'
