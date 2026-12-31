@@ -1,5 +1,6 @@
 """Exclusive, bounded jobs. Never navigates from an unknown game screen."""
 import logging
+import json
 import msvcrt
 import os
 import re
@@ -137,7 +138,8 @@ def slot_position(rows,im,n,slot):
 
 def team_for(roster,cfg):
     if cfg['auto_party']:
-        result=roster.recommend(cfg['enemy'],cfg['target'],policy=cfg)
+        path=Path('status.json')
+        result=roster.suggest(cfg,json.loads(path.read_text('utf8')) if path.exists() else {})
         team=result['team']
     else:
         index={e['id']:e for e in roster.entries()}

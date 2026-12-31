@@ -96,7 +96,7 @@ def command(body):
             return dict(message='已保存，新设置将在下次任务生效')
         cfg=settings.load()
         if action=='recommend':
-            result=roster.recommend(cfg['enemy'],cfg['target'],policy=cfg)
+            result=roster.suggest(cfg,read(ROOT/'status.json'))
             return dict(message=result['reason'],team=result['team'])
         if busy():
             raise ValueError('当前有任务占用模拟器，请先停止')

@@ -349,6 +349,24 @@ class Roster:
             if item.get('name') and item.get('role') in ROLES and self._allowed(item, policy):
                 yield item
 
+    def suggest(self,cfg,status):
+        """Share quest selection between the console and on-device party editor."""
+        auto=(cfg['mode']=='story' and not cfg['enemy']
+              and status.get('activity') in ('选关','编队','战斗','出战','战败','剧情')
+              and status.get('mode') in ('aoe','single') and status.get('enemy')
+              and re.fullmatch(r'\d+-\d+',status.get('key','')))
+        mode=status['mode'] if auto else cfg['target']
+        enemy=status['enemy'] if auto else cfg['enemy']
+        policy=dict(cfg)
+        if auto and status['key'] in ('1000619-3','1000619-4'):
+            policy['advantage']='saber'
+        if auto and status['key'] in ('1000622-1','1000624-1'):
+            policy['advantage']='avenger'
+        result=self.recommend(enemy,mode,policy=policy)
+        if auto:
+            result['reason']='按当前主线关底推荐。'+result['reason']
+        return result
+
     def recommend(self, enemy='', mode='aoe', budget=100, policy=None, slots=5):
         """Choose owned servants. Caller reserves the borrowed slot and CE costs."""
         if mode not in ('single', 'aoe') or type(slots) is not int or not 1 <= slots <= 6:
@@ -356,6 +374,7 @@ class Roster:
         if type(budget) is not int or budget < 0:
             raise ValueError('budget must be a nonnegative integer')
         policy = policy or {}
+        advantage=policy.get('advantage',COUNTERS.get(enemy))
         preferred = set(policy.get('preferred', []))
         candidates = [entry for entry in self._eligible(policy) if entry['cost'] is not None]
         # 0/1 knapsack with additional flags for carry, support and matching buffs.
@@ -375,9 +394,9 @@ class Roster:
                     value = entry['level'] + 35 * (entry['id'] in preferred)
                     if not support:
                         value += 20*(entry['role']==mode)
-                        if COUNTERS.get(enemy)==cls:
+                        if advantage==cls:
                             value += 35
-                        elif COUNTERS.get(cls)==enemy:
+                        elif not policy.get('advantage') and COUNTERS.get(cls)==enemy:
                             value -= 65
                         elif cls=='berserker':
                             value += 10
@@ -408,7 +427,7 @@ class Roster:
         team = [deepcopy(self._items[uid]) for _,uid in order]
         lead = team[0]
         notes = ['单体' if lead['role']=='single' else '群体']
-        if COUNTERS.get(enemy)==lead['class_name']:
+        if advantage==lead['class_name']:
             notes.append('职阶克制')
         if len(team)>1 and team[1]['role']=='support':
             notes.append(f"辅助 {team[1]['name']}")

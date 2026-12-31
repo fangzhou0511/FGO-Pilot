@@ -19,6 +19,18 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_story_recommendation_uses_current_boss(self):
+        r=server.Roster()
+        r.add('a','A','single','saber',80,90,16)
+        r.add('b','B','single','lancer',90,90,16)
+        r.add('c','C','aoe','berserker',90,90,16)
+        status=dict(activity='战斗',enemy='archer',key='1000619-4',mode='single')
+        cfg=settings.validate({})
+        self.assertEqual(r.suggest(cfg,status)['team'][0]['id'],'a')
+        self.assertEqual(r.suggest(dict(cfg,enemy='archer',target='single'),status)['team'][0]['id'],'b')
+        self.assertEqual(r.suggest(dict(cfg,mode='farm'),status)['team'][0]['id'],'c')
+        self.assertEqual(r.suggest(cfg,dict(status,activity='结算'))['team'][0]['id'],'c')
+
     def test_skill_rollback_when_no_tap_was_sent(self):
         from portable_skills import SkillPlan
         with patch.multiple(g,master_plan=(596,2,10),pending=None,skill_times={596:10}):
