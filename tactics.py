@@ -1,0 +1,149 @@
+from itertools import permutations,combinations
+import cv2 as cv
+import numpy as np
+from functools import lru_cache
+from pathlib import Path
+
+SAMPLES=Path(__file__).resolve().parent/'samples'
+
+XS=(77,231,384,537,691)
+def sim(a,b):
+ return cv.minMaxLoc(cv.matchTemplate(a,b,cv.TM_CCOEFF_NORMED))[1]
+@lru_cache(None)
+def pic(f):
+ image=cv.imdecode(np.fromfile(SAMPLES/(f+'.png'),dtype=np.uint8),cv.IMREAD_COLOR)
+ if image is None:raise ValueError('Invalid template '+f)
+ return cv.resize(image,(768,432),interpolation=cv.INTER_AREA)
+def gray(a):
+ return cv.cvtColor(a,cv.COLOR_BGR2GRAY)
+def glyph(a):
+ # Suppress the moving background behind the outlined digits.
+ g=gray(a).astype(np.float32)
+ return g-cv.GaussianBlur(g,(7,7),1.5)
+
+# Position-specific samples account for the fractional scaling of each column.
+# A dash is blank, X is 100%.
+crit_examples={
+ 'frame153':'--1--','frame163':'1--1-','frame168':'-41-1','frame173':'47---',
+ 'frame189':'2-X57','frame240':'4--X6','frame246':'43X7-','frame252':'11655',
+ 'frame261':'113-2','frame269':'2--42','frame270':'5-1-3','frame302':'2-428',
+ 'frame422':'2-321','redcrit':'6-1X-','arjuna_np':'-3-34',
+ 'vlad_np':'--99-','herc_chain':'-41-1','dual_np':'--81-','scathach':'----1'}
+def crit_templates():
+ for f,labels in crit_examples.items():
+  if not (SAMPLES/(f+'.png')).is_file():continue
+  y=230 if f=='frame246' else 226
+  for x,c in zip(XS,labels):
+   if c=='-':continue
+   n=100 if c=='X' else int(c)*10
+   w=45 if n==100 else 30
+   yield n,glyph(pic(f)[y-11:y+12,x-w:x+11])[2:-2,2:-2]
+@lru_cache(1)
+def _rates():
+ return tuple(crit_templates())
+def rate(a,x):
+ g=glyph(a[207:246,x-49:x+24])
+ # A two-digit "10" must never match the first two digits of "100".
+ s,n=max(((sim(g[:,0 if n==100 else 15:59],t),n) for n,t in _rates()),default=(0.,0))
+ return n if s>.66 else 0
+def faces(a):
+ ids=list(XS)
+ for i,j in combinations(range(5),2):
+  x,y=XS[i],XS[j]
+  if sim(a[235:321,y-45:y+44],a[262:292,x-26:x+23])>.81:
+   ids[j]=ids[i]
+ return dict(zip(XS,ids))
+def select(values,owners,crits,colors,allowed=XS):
+ def score(seq):
+  chain=len({owners[x] for x in seq})==1
+  full=chain and all(crits[x]==100 for x in seq)
+  buster=colors[seq[0]]=='R'
+  power=sum(values[x]*(1+i*.2)+(.45 if buster else 0)*(1+crits[x]/100) for i,x in enumerate(seq))
+  return (full,power+(1.9 if chain else 0)+(1.15 if all(colors[x]=='R' for x in seq) else 0))
+ return max(permutations(allowed,3),key=score)
+def np_cards(im,x,owners):
+ # Use the visible NP portrait, independent of the servant's initial position.
+ portrait=im[64:128,x-57:x+57]
+ scores={p:max(sim(portrait,im[y:y+23,p-20:p+17]) for y in (261,268,275)) for p in XS}
+ lead=max(scores,key=scores.get)
+ if scores[lead]<.82:return []
+ return [p for p in XS if owners[p]==owners[lead] and scores[p]>.70]
+def optimize(im,result,xs,red,blue,advantage):
+ owners=faces(im)
+ crits={x:rate(im,x) for x in XS}
+ colors={}
+ values={}
+ for x in XS:
+  a=im[301:385,x-63:x+65]
+  colors[x]='R' if sim(a,red)>.72 else 'B' if sim(a,blue)>.72 else 'G'
+  sign=im[185:256,x+9:x+74]
+  weak=sim(sign,advantage)>.72 or sim(sign,pic('frame246')[198:225,414:443])>.76
+  resist=sim(sign,pic('frame246')[211:240,261:290])>.75
+  values[x]=dict(R=1.5,B=1,G=.8)[colors[x]]*(1+crits[x]/100)*(1.9 if weak else .5 if resist else 1)
+ best=select(values,owners,crits,colors)
+ if len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100:return [],best
+ if len(result)==1 and result[0][0]=='月女神的纯洁之爱':
+  same=[x for x in XS if sim(im[228:323,x-48:x+46],pic('frame240')[262:292,51:100])>.8]
+  if len(same)>=2:return result[:1],sorted(sorted(same,key=values.get,reverse=True)[:2],key=values.get)
+ if not result:return [],best
+ if len(result)==1:
+  same=np_cards(im,result[0][1],owners)
+  if len(same)>=2:
+   # Keep specialized orderings, but never break an available NP brave chain.
+   if set(xs[:2])<=set(same):return result,xs
+   return result,sorted(sorted(same,key=values.get,reverse=True)[:2],key=values.get)
+  if result[0][0] in ('兽冠','就绪宝具','尚未知晓的无垢湖光'):
+   return result,sorted(sorted(XS,key=values.get,reverse=True)[:2],key=values.get)
+ if len(result)==1 and owners[xs[0]]!=owners[xs[1]]:
+  # Preserve known NP owner matches, use expected damage to fill other slots.
+  if result[0][0] in ('群攻宝具','五行山','誓约胜利之剑','摩根宝具'):
+   return result,sorted(sorted(XS,key=values.get,reverse=True)[:2],key=values.get)
+ return result,xs
+
+def living(a):
+ # The HP labels stay in the original party slots even after a KO.
+ return [i for i,x in enumerate((82,273,464))
+         if sim(a[380:397,x-17:x+17],pic('frame239')[383:393,73:90])>.74]
+
+def target_x(a,slot):
+ alive=living(a)
+ if slot not in alive:return None
+ # Locate lit portraits against the darkened selection dialog.
+ region=a[162:293,110:658]
+ mask=(region.max(axis=2)>88).astype(np.float32)
+ col=mask.sum(axis=0)
+ runs=[]
+ occupied=cv.morphologyEx((col>9).astype(np.uint8)[None,:],cv.MORPH_CLOSE,np.ones((1,19),np.uint8))[0]
+ edges=np.flatnonzero(np.diff(np.r_[0,occupied,0]))
+ for start,end in edges.reshape(-1,2):
+  if end-start>=32:
+   if end-start>175:return None
+   runs.append((110+int(start),110+int(end)))
+ if len(runs)!=len(alive):return None
+ left,right=runs[alive.index(slot)]
+ center=(left+right)//2
+ if not 140<=center<=630:return None
+ # Keep canonical centers only when they are inside detected portraits.
+ nominal=195+189*slot
+ return nominal if abs(nominal-center)<28 and left+10<nominal<right-10 else center
+
+def gauges(a):
+ hp=[]; ready=[]
+ alive=living(a)
+ for i,x in enumerate((94,286,478)):
+  if i not in alive:
+   hp.append(0.)
+   continue
+  hp.append(max(.001,float((a[387,x:x+83,0]>130).mean())))
+  if a[408,x+77:x+82,2].mean()>125:ready.append(i)
+ danger=False; finish=False
+ for x in (96,247,398):
+  bar=a[23:30,x-49:x+43]
+  red=(bar[:,:,2]>125)&(bar[:,:,1]<45)&(bar[:,:,0]<110)
+  # Reject red backgrounds in empty enemy slots. A real bar has a dark rail.
+  if (a[21,x-44:x+36].max(axis=1)<110).mean()<.65:continue
+  if not (red[:,:12].sum(axis=0)>=4).any():continue
+  b,g,r=cv.split(a[43:50,x:x+53])
+  danger|=bool(((r>205)&(g<135)&(b<145)).sum()>60)
+  finish|=bool(red[:,21:].sum()<10 and (bar[:,21:].max(axis=2)<110).mean()>.60)
+ return hp,ready,danger,finish

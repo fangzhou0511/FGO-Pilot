@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>星轨 · FGO Pilot</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <svg width="46" height="46" viewBox="-24 -24 48 48" aria-hidden="true">
+      <circle r="15" fill="none" stroke="#97c7fa" stroke-width="1.4"/>
+      <ellipse rx="24" ry="7" transform="rotate(-38)" fill="none" stroke="#97c7fa" stroke-width="1.5"/>
+      <path fill="#fff" d="M0 -15 3 -3 11 0 3 3 0 15 -3 3 -11 0 -3 -3Z"/>
+      <circle cx="16" cy="-14" r="3.2" fill="#ffca70"/>
+    </svg>
+    <div>星轨<small>FGO PILOT</small></div>
+  </div>
+  <nav aria-label="控制台页面">
+    <a href="#home" data-icon="home">运行总览</a>
+    <a href="#task" data-icon="compass">任务配置</a>
+    <a href="#team" data-icon="users">从者与编队</a>
+    <a href="#safe" data-icon="shield">资源保护</a>
+    <a href="#log" data-icon="logs">运行日志</a>
+  </nav>
+  <div class="local"><p data-icon="device">本地控制台</p>MuMu 12 · 国服 FGO</div>
+</aside>
+<main>
+  <header>
+    <h1 id="title">运行总览</h1>
+    <div class="actions">
+      <span id="connection" role="status">正在连接</span>
+      <button data-command="start" data-icon="play" class="primary" disabled>启动</button>
+      <button data-command="stop" data-icon="stop" class="danger" disabled>停止</button>
+    </div>
+  </header>
+  <div id="banner" class="warning" role="status" hidden></div>
+  <div id="conflict" class="warning" hidden>配置已在其他页面更改。请重新载入后再编辑。 <button id="reload">重新载入</button></div>
+  <div id="notice" role="status" hidden></div>
+  <section id="home">
+    <div class="hero">
+      <div class="eyebrow"><span id="runState">等待连接</span><span id="runKind">任务进度</span></div>
+      <h2 id="quest">等待读取关卡</h2>
+      <div id="progress" hidden><div id="segments"></div><span id="step"></span></div>
+      <div id="detail"></div>
+    </div>
+    <div id="reason" class="warning" hidden></div>
+    <div class="metrics card">
+      <div><span data-icon="flag">累计结算</span><strong id="wins">—</strong></div>
+      <div><span data-icon="layers">战斗波次</span><strong id="wave">—</strong></div>
+      <div><span data-icon="repeat">本段出战</span><strong id="attempt">—</strong></div>
+      <div><span data-icon="fruit">苹果确认</span><strong id="apples">—</strong></div>
+    </div>
+    <div class="split overview">
+      <article class="card">
+        <div class="bar"><h2>最近操作</h2><a href="#log">全部日志 →</a></div>
+        <ol id="latest" class="timeline"></ol>
+      </article>
+      <article class="card">
+        <div class="bar"><h2>战斗信息</h2><a href="#team">查看编队 →</a></div>
+        <dl>
+          <dt>出战队伍</dt><dd id="usedParty"></dd>
+          <dt>关底职阶</dt><dd id="enemy"></dd>
+          <dt>输出策略</dt><dd id="strategy"></dd>
+          <dt>助战从者</dt><dd id="support"></dd>
+          <dt>本段战败</dt><dd id="loss"></dd>
+        </dl>
+      </article>
+    </div>
+    <article class="card preview">
+      <div class="bar"><h2>模拟器画面</h2><button id="togglePreview" disabled>显示截图</button></div>
+      <p id="previewHint">截图默认隐藏，以免显示账号信息。</p>
+      <img id="preview" hidden alt="最近一帧模拟器画面">
+    </article>
+  </section>
+  <section id="task" hidden>
+    <div class="hero plan">
+      <div class="eyebrow"><span id="draftLabel">执行预览</span></div>
+      <h2 id="planTitle">等待任务</h2>
+      <p id="planSummary"></p>
+    </div>
+    <div class="split">
+      <article class="card fields">
+        <h2>目标任务</h2>
+        <fieldset><legend>模式</legend>
+          <div class="switch"><label><input type="radio" name="mode" value="story">推进主线</label>
+          <label><input type="radio" name="mode" value="farm">重复刷本</label></div>
+        </fieldset>
+        <p id="storyHint">跟随主线标记推进。遇到无法确认的关卡时，等待接手。</p>
+        <div id="farm" class="fields" hidden>
+          <label>关卡标题<input data-field="quest" maxlength="80" placeholder="完整填写游戏中显示的关卡名"></label>
+          <label>计划次数<input data-field="runs" type="number" min="1" max="999"></label>
+          <p>先保存配置。停机后打开对应的关卡列表，再标记目标。重新标记会将已完成次数清零。</p>
+          <button data-command="mark" data-icon="flag">标记关卡</button>
+        </div>
+      </article>
+      <article class="card fields">
+        <h2>助战与队伍</h2>
+        <label>助战偏好<select data-field="support"><option value="auto">自动判断</option><option value="single">单体输出</option><option value="aoe">群体输出</option><option value="castoria">阿尔托莉雅·卡斯特</option></select></label>
+        <div class="pair">
+          <label>敌方职阶<select data-field="enemy"></select></label>
+          <label>关底类型<select data-field="target"><option value="aoe">多名敌人</option><option value="single">单名敌人</option></select></label>
+        </div>
+        <p id="formationHint"></p>
+        <a href="#team">调整队伍与名单 →</a>
+        <div class="limits">
+          <strong class="safe" data-icon="shield">禁止使用圣晶石</strong>
+          <a href="#safe" id="fruitHint">设置苹果 →</a>
+        </div>
+      </article>
+    </div>
+  </section>
+  <section id="team" hidden>
+    <article class="card fields">
+      <div class="bar">
+        <h2>出战阵容</h2>
+        <div class="actions"><button data-command="recommend">推荐阵容</button><button data-command="compose" class="primary">写入队伍</button></div>
+      </div>
+      <div class="toolbar"><label>队伍 <select data-field="party"></select></label>
+      <label><input type="checkbox" data-field="auto_party">自动选人</label>
+      <label><input type="checkbox" data-field="locked">允许锁定从者出战</label></div>
+      <ol id="slots" aria-label="自定义阵容"></ol>
+      <p>自定义时按加入顺序编队。写入前请停机，在队伍确认页切到目标空队。助战必须在第 3 位，其余 5 个位置必须为空。不会覆盖已有阵容。</p>
+      <div id="recommended" hidden></div>
+    </article>
+    <article class="card fields">
+      <div class="bar"><h2>从者仓库 <small id="unitCount"></small></h2><button data-command="scan" data-icon="scan">扫描仓库</button></div>
+      <p>扫描前请停机并打开从者选择页。点击名称校正识别结果。消耗值未知的从者不会参与推荐。白名单为空时不限制人选，黑名单排除对应从者。关闭锁定选项也会排除锁定状态未知的从者。</p>
+      <div class="toolbar">
+        <input type="search" id="filter" aria-label="查找从者" placeholder="搜索名字或编号">
+        <select id="classFilter" aria-label="按职阶筛选"></select>
+        <select id="listFilter" aria-label="按名单筛选"><option value="">全部名单</option><option value="allow">白名单</option><option value="deny">黑名单</option><option value="train_ids">可强化</option></select>
+      </div>
+      <div class="table"><table><thead><tr><th>从者</th><th>职阶 / 定位</th><th>等级</th><th>消耗</th><th>名单</th><th>可强化</th><th>编队</th></tr></thead><tbody id="roster"></tbody></table></div>
+      <div class="bar"><small id="pageCount"></small><div class="actions"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
+    </article>
+  </section>
+  <section id="safe" hidden>
+    <article class="card fields">
+      <div class="bar"><h2>体力恢复</h2><strong class="safe" data-icon="shield">禁止使用圣晶石</strong></div>
+      <p>只允许使用勾选的果实。全部取消后不使用苹果。</p>
+      <div class="fruit">
+        <label><input type="checkbox" value="gold">黄金果实</label>
+        <label><input type="checkbox" value="silver">白银果实</label>
+        <label><input type="checkbox" value="bronze">青铜果实</label>
+        <label><input type="checkbox" value="copper">赤铜果实</label>
+      </div>
+    </article>
+    <article class="card fields">
+      <div class="bar"><h2>强化策略</h2><label class="inline"><input type="checkbox" data-field="auto_train">允许名单内经验强化</label></div>
+      <div class="pair caps">
+        <label>从者等级上限<input data-field="level_cap" type="number" min="1" max="120"></label>
+        <label>普通技能上限<input data-field="skill_cap" type="number" min="1" max="6"></label>
+        <label>充能技能上限<input data-field="np_cap" type="number" min="1" max="10"></label>
+      </div>
+      <p>先到从者仓库勾选可强化对象，再启用许可并保存。停机后打开强化对象选择页，手动发起一次强化。每次最多为一名符合条件的从者喂一批经验卡，可能消耗量子，完成后请重新扫描。技能上限仅用于计划。</p>
+      <div class="bar"><a href="#team" id="trainHint">管理强化名单 →</a><button data-command="train">强化一批</button></div>
+    </article>
+  </section>
+  <section id="log" hidden>
+    <article class="card fields">
+      <div class="bar"><h2>本地记录</h2><button id="freeze">暂停滚动</button></div>
+      <div class="toolbar">
+        <select id="source" aria-label="日志来源"><option value="logs">操作日志</option><option value="events">关键事件</option></select>
+        <input type="search" id="logQuery" aria-label="日志关键词" placeholder="按关键词筛选">
+        <small id="lines"></small>
+      </div>
+      <pre id="console" tabindex="0" aria-label="最近日志"></pre>
+    </article>
+  </section>
+  <footer hidden id="changes">
+    <span>配置尚未保存</span>
+    <div class="actions"><button id="reset">放弃更改</button><button class="primary" data-command="save">保存配置</button></div>
+  </footer>
+</main>
+<dialog id="confirm">
+  <form method="dialog" class="fields">
+    <h2 id="confirmTitle">确认操作</h2>
+    <p id="confirmText"></p>
+    <div class="actions"><button autofocus value="cancel">取消</button><button value="accept" class="primary">确认执行</button></div>
+  </form>
+</dialog>
+<dialog id="edit">
+  <form class="fields" id="editForm">
+    <h2>校正从者信息</h2>
+    <p>只修正本地仓库识别结果。</p>
+    <label>名称<input name="name" required maxlength="64"></label>
+    <label>职阶<select name="class_name" required></select></label>
+    <label>定位<select name="role" required></select></label>
+    <label>从者消耗值（不含礼装）
+      <select name="cost">
+        <option value="">保留原值</option>
+        <option>0</option><option>3</option><option>4</option><option>7</option><option>12</option><option>16</option>
+      </select>
+    </label>
+    <div class="actions"><button type="button" id="cancelEdit">取消</button><button class="primary">保存校正</button></div>
+  </form>
+</dialog>
+</body>
+</html>

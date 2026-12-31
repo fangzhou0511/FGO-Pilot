@@ -1,0 +1,111 @@
+"""Regression tests using an in-memory party, temp files and a loopback HTTP fixture."""
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import auto_grind as g
+import farm
+import fruit
+import operations
+import server
+from session_state import Session
+import settings
+
+
+class PublicTests(unittest.TestCase):
+    def test_profile(self):
+        self.assertEqual(settings.validate({})['apples'],[])
+        for cfg in (dict(runs=0),dict(party=16),dict(runs=True),dict(skill_cap=7),dict(np_cap=11),
+                    dict(apples=['stone']),dict(deny=['id'],team=['id']),dict(auto_train=True),
+                    dict(allow=['id'],train_ids=['other']),dict(buy=True)):
+            with self.assertRaises(ValueError):
+                settings.validate(cfg)
+        with tempfile.TemporaryDirectory() as d, patch.object(settings,'LOCAL',Path(d)):
+            self.assertTrue(settings.team_guard(settings.validate(dict(deny=['id']))))
+            self.assertFalse(settings.team_guard(settings.validate({})))
+
+    def test_privileged_prompts(self):
+        for msg in ('确认购买','是否使用圣晶石回复体力','确认召唤','使用圣杯','是否续关','放弃续关'):
+            self.assertTrue(g.danger_reason([(msg,10,10)]))
+        self.assertFalse(g.danger_reason([('获得圣晶石',340,100)]))
+        gate=fruit.AppleGate()
+        rows=[('白银果实的消耗数：1个',315,95),('是否执行消耗白银果实来回复行动力',312,122)]
+        label='确认苹果白银果实'
+        with patch.object(fruit,'permitted',{'白银果实'}):
+            self.assertFalse(gate.allows(label,rows,2))
+            gate.sent('补体力白银果实',1)
+            self.assertTrue(gate.allows(label,rows,2))
+            self.assertFalse(gate.allows(label,rows+[('圣晶石',450,90)],2))
+            gate.sent(label,2)
+            self.assertFalse(gate.allows(label,rows,3))
+
+    def test_mark_repeat_and_restart(self):
+        cfg=settings.validate(dict(mode='farm',quest='练习场',runs=2))
+        rows=[('练习场',510,101),('AP20',430,145)]
+        with tempfile.TemporaryDirectory() as d:
+            f=farm.Farm(cfg,Path(d))
+            self.assertTrue(f.reason())
+            for wrong in (rows[:1],rows*2,[('别的练习场',510,101),rows[1]]):
+                with self.assertRaises(ValueError):f.mark(wrong)
+            f.mark(rows)
+            for i in (1,2):
+                self.assertFalse(f.allow('主线任务'))
+                self.assertFalse(f.allow('开始任务'))
+                self.assertFalse(f.choose(rows+[('是否继续挑战',420,215)]))
+                self.assertEqual(f.choose(rows),[('指定关卡',510,113)])
+                f.sent('指定关卡')
+                self.assertTrue(f.allow('开始任务'))
+                f.sent('开始任务')
+                f=farm.Farm(cfg,Path(d))
+                self.assertFalse(f.allow('开始任务'))
+                f.sent('下一步')
+                f.sent('下一步')
+                self.assertEqual(f.job['done'],i)
+            self.assertFalse(f.choose(rows))
+            self.assertTrue(f.reason())
+            self.assertTrue(farm.Farm(dict(cfg,runs=3),Path(d)).reason())
+
+    def test_verified_party(self):
+        im=np.zeros((432,768,3),np.uint8)
+        im[26:34,484:494]=[0,195,216]
+        rows=[('队伍确认',695,21),('第三',330,94)]+[('选择',x,183) for x in operations.SLOTS]
+        self.assertEqual(operations.slot_position(rows,im,15,0),('编辑空位',70,183))
+        for bad,n in ((rows[:-1],15),(rows,1),(rows[:1]+rows[2:],15)):
+            with self.assertRaises(ValueError):operations.slot_position(bad,im,n,0)
+
+    def test_public_api(self):
+        http=ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
+        thread=threading.Thread(target=http.serve_forever,daemon=True)
+        thread.start()
+        def request(path,headers=None):
+            conn=HTTPConnection('127.0.0.1',http.server_port,timeout=3)
+            if headers is not None:
+                conn.request('POST',path,json.dumps({'action':'invalid'}),headers)
+            else:
+                conn.request('GET',path)
+            resp=conn.getresponse()
+            resp.read()
+            conn.close()
+            return resp.status
+        try:
+            self.assertEqual(request('/'),200)
+            for path in ('/../grind.log','/local/settings.json','/portraits/../preview.jpg','/server.py'):
+                self.assertEqual(request(path),404)
+            self.assertEqual(request('/api/command',{}),403)
+            h={'X-Pilot-Token':server.TOKEN,'Content-Type':'application/json'}
+            self.assertEqual(request('/api/command',dict(h,Origin='https://example.org')),403)
+            self.assertEqual(request('/api/command',h),400)
+        finally:
+            http.shutdown()
+            http.server_close()
+            thread.join()
+
+
+if __name__=='__main__':
+    unittest.main()

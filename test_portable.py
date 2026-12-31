@@ -1,0 +1,126 @@
+"""Synthetic fixtures for the public build. No emulator or game images needed."""
+import io
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+import cv2 as cv
+import numpy as np
+
+import portable_vision as pv
+
+
+def sample_hand():
+    a = np.zeros((432, 768, 3), np.uint8)
+    rows = [('返回', 720, 410), ('战斗场次', 491, 14), ('3/3', 545, 15)]
+    rng = np.random.default_rng(113)
+    icons = [rng.integers(0, 240, (46, 68, 3), dtype=np.uint8) for _ in range(3)]
+    shades = {'R': (15, 15, 220), 'B': (220, 90, 0), 'G': (0, 220, 40)}
+    for x, label, owner in zip(pv.XS, 'RGBRB', [0, 1, 0, 2, 0]):
+        a[251:297, x-34:x+34] = icons[owner]
+        a[320:362, x-36:x+36] = shades[label]
+        if not owner:
+            a[220:232, x-33:x+4] = rng.integers(0, 255, (12, 37, 3), dtype=np.uint8)
+            rows.append(('100％', x-6, 226))
+    a[405:412, 713:729] = 235
+    return a, rows
+
+
+def test_layout_and_masks():
+    im, rows = sample_hand()
+    assert pv.screen(rows, im) == 'cards'
+    for wrong in (im[:, :635], im[:, :, 0], None, im.astype(float)):
+        assert not pv.decide(rows, wrong)
+    assert pv.normalize(cv.resize(im, (1280, 720))).shape == im.shape
+    for label in ('是否消耗', '续关', '购买', '圣晶石', '取消', '请选择对象',
+                  '技能使用', '使用令咒', '引继', '支付', '重新连接', '关闭'):
+        modal = rows + [(label, 350, 210)]
+        assert pv.screen(modal, im) == 'blocked'
+        assert not pv.decide(modal, im, ready={0, 1, 2})
+        assert not pv.np_slots(modal, im)
+    assert pv.screen([('助战选择', 693, 22), ('职阶倾向', 170, 27)], im) == 'support'
+    assert pv.screen([('队伍确认', 693, 22), ('先发成员', 45, 72)], im) == 'formation'
+    assert not pv.decide([('攻击', 680, 360)], im)
+
+
+def test_card_order():
+    im, rows = sample_hand()
+    cards = pv.inspect_cards(rows, im)
+    assert ''.join(c.color for c in cards) == 'RGBRB'
+    assert [c.critical for c in cards] == [100, 0, 100, 0, 100]
+    assert {x for _, x, _ in pv.decide(rows, im)} == {77, 384, 691}
+    assert not pv.np_slots(rows, im, ready={0, 1, 2})
+    for x in (246, 523):
+        im[138:153, x-36:x+36] = (80, 219, 249)
+        rows.append(('宝具名称', x, 152))
+    assert pv.np_slots(rows, im) == [0, 2]
+    assert all(y == 300 for _, _, y in pv.decide(rows, im))
+    other = [(s, x, y) for s, x, y in rows if not s.startswith('100')]
+    assert [y for _, _, y in pv.decide(other, im)] == [113, 113, 300]
+    early = [(s.replace('3/3', '1/3'), x, y) for s, x, y in other]
+    assert [y for _, _, y in pv.decide(early, im)] == [113, 300, 300]
+    assert pv.screen(early + [('充能时间', 500, 154)], im) == 'blocked'
+
+
+def test_local_capture():
+    # Simulate the private folder entirely in memory.
+    im, rows = sample_hand()
+    files = {}
+
+    class Sink(io.BytesIO):
+        def __init__(self, path):
+            super().__init__()
+            self.name = path.name
+
+        def close(self):
+            if not self.closed:
+                files[self.name] = self.getvalue()
+            super().close()
+
+    def open_new(path, mode):
+        assert mode == 'xb'
+        if path.name in files:
+            raise FileExistsError()
+        return Sink(path)
+
+    with patch.object(Path, 'mkdir'), patch.object(Path, 'open', open_new):
+        names = pv.capture_templates(rows, im, 'local')
+        assert set(names) == {'back', 'crit_100'}
+        assert not pv.capture_templates(rows, im, 'local')
+        assert not pv.capture_templates(rows+[('确定', 501, 249)], im, 'local')
+    files['crit_20.png'] = b'not a PNG'
+    files['crit_10.png'] = files['crit_100.png']
+    with (patch.object(Path, 'is_file', lambda p: p.name in files),
+          patch.object(Path, 'is_symlink', return_value=False),
+          patch.object(Path, 'stat') as stat,
+          patch.object(Path, 'read_bytes', lambda p: files[p.name])):
+        stat.return_value.st_size = 512
+        refs = pv.load_templates('local')
+    assert set(refs) == {'back', 'crit_100'}
+    assert pv.screen([('战斗场次', 491, 14)], im, refs) == 'cards'
+    assert pv.inspect_cards(rows[:3], im, refs)[-1].critical == 100
+
+
+def test_attack():
+    im = np.zeros((432, 768, 3), np.uint8)
+    im[340:380, 646:715] = (250, 135, 0)
+    im[350:370, 668:692] = 255
+    rows = [('战斗场次', 491, 16), ('攻击', 681, 359)]
+    assert pv.decide(rows, im) == [('攻击', 680, 360)]
+    assert not pv.decide(rows[:1], im)
+    assert not pv.decide(rows+[('技能使用', 385, 127)], im)
+    assert not pv.decide(rows, im//3)
+
+
+def load_tests(loader, tests, pattern):
+    return unittest.TestSuite(unittest.FunctionTestCase(f) for f in
+                              (test_layout_and_masks, test_card_order,
+                               test_local_capture, test_attack))
+
+
+if __name__ == '__main__':
+    test_layout_and_masks()
+    test_card_order()
+    test_local_capture()
+    test_attack()
+    print('Portable battle tests passed')

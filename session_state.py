@@ -1,0 +1,164 @@
+"""本地运行记录。仅记录已发送的动作，和已核实的交接结果。"""
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import time
+
+FINAL = '3001009-1'
+NAVIGATION = {'主线地图','进入主线章节','主线任务','主线推进','重试关卡','返回终端重新定位主线'}
+
+
+def save(path, data):
+    temp = path.with_suffix('.tmp')
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf8')
+    for n in range(5):
+        try:
+            temp.replace(path)
+            return
+        except PermissionError:
+            if n == 4:
+                raise
+            time.sleep(.04)
+
+
+class Session:
+    def __init__(self, folder='.'):
+        self.folder = Path(folder)
+        self.file = self.folder / 'progress.json'
+        self.state = json.loads(self.file.read_text('utf8')) if self.file.exists() else {
+            'key':'', 'quest':'', 'activity':'', 'attempt':0, 'settlements':0,
+            'attempts':{}, 'losses':{}, 'apples':{}, 'final':False, 'role':'', 'own':False,
+            'mode':'aoe', 'wave':'', 'support':'', 'last':'', 'enemy':'', 'party':'',
+        }
+        self.run = datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + str(os.getpid())
+        self.last_update = 0
+        self.status = '运行中'
+        self.reason = ''
+
+    def begin(self):
+        for name in ('HANDOFF','handoff.png'):
+            p = self.folder/name
+            if p.exists():
+                archive = self.folder/'history'
+                archive.mkdir(exist_ok=True)
+                p.replace(archive/f'{self.run}-previous-{name}')
+        self.event('启动')
+
+    def pulse(self, force=False):
+        now = time.time()
+        if not force and now-self.last_update < 3:
+            return
+        snapshot = {k:v for k,v in self.state.items() if k not in ('losses','attempts')}
+        snapshot.update(pid=os.getpid(), run=self.run, updated=now, status=self.status,
+                        reason=self.reason, retries=self.state['losses'].get(self.state['key'],{}))
+        save(self.folder/'status.json',snapshot)
+        self.last_update = now
+
+    def event(self,name,**details):
+        s = self.state
+        data = dict(time=datetime.now().isoformat(timespec='seconds'),run=self.run,
+                    event=name,key=s['key'],quest=s['quest'],attempt=s['attempt'],**details)
+        save(self.file,s)
+        with (self.folder/'events.jsonl').open('a',encoding='utf8') as stream:
+            stream.write(json.dumps(data,ensure_ascii=False)+'\n')
+        self.pulse(True)
+
+    def check(self,label,key):
+        s = self.state
+        if s['final'] and label in NAVIGATION:
+            return '已进入第六异闻带终章，请核实通关画面'
+        record = s['losses'].get(key if label=='主线任务' else s['key'],{})
+        if any(r.get('stage')=='stop' for r in s['losses'].values()):
+            return '攻略后仍失败5次，停止推关'
+        if label in ('开始任务','开始战斗','主线任务','重试关卡') and record.get('stage')=='research':
+            return '养成后已败15次，需要查攻略'
+        return ''
+
+    def sent(self,label,party):
+        s = self.state
+        s['last'] = label
+        if label=='指定关卡':
+            s.update(key='farm/'+s['farm']['quest'],quest=s['farm']['quest'],activity='选关',
+                     attempt=0,mode=party.mode,enemy=party.enemy,role='',own=False,party='',wave='',support='')
+            self.event('指定关卡')
+        elif label=='主线任务':
+            s.pop('farm',None)
+            key = getattr(party,'scene_key','') or party.quest_key
+            q = party.BOSSES.get(key,{})
+            scene = getattr(party,'QUESTS',{}).get(key.partition('-')[0],{})
+            title = q.get('title',scene.get('title','剧情或未匹配任务'))
+            if q:
+                title = f"第{q['section']}节 {title} · {q['phase']}/{q['total']}"
+            s.update(key=key, quest=title, activity='选关', attempt=0, enemy=party.enemy,
+                     mode=party.mode, role='', support='', own=False, party='', wave='')
+            if key==FINAL:
+                s['final'] = True
+            self.event('选关',mode=s['mode'],enemy=s['enemy'])
+        elif label in ('高等级助战','剧情助战'):
+            s.update(role=party.borrowed_role,own=party.own,activity='编队',
+                     support=getattr(party,'borrowed_name','') or party.borrowed_role)
+            self.event('选择助战',role=s['role'],own=s['own'],support=s['support'])
+        elif label in ('开始任务','开始战斗'):
+            if s['activity']!='出战':
+                key = s['key']
+                n = s['attempts'].get(key,0)+1
+                if key:
+                    s['attempts'][key] = n
+                cfg=getattr(party,'preferences',{})
+                number=cfg.get('party',1)
+                custom=getattr(party,'fixed_party',False) or number!=1 or not cfg.get('auto_party',True)
+                s.update(attempt=n,activity='出战',party=str(number) if custom else 'XV' if party.own else 'I',wave='')
+                self.event('出战',party=s['party'])
+        elif label=='攻击':
+            s['activity']='战斗'
+        elif label=='下一步' and s['activity'] in ('战斗','出战'):
+            s['settlements']+=1
+            s.update(activity='结算',wave='')
+            self.event('战斗结算')
+        elif label.startswith('确认苹果'):
+            name = label[4:]
+            s['apples'][name] = s['apples'].get(name,0)+1
+            self.event('已发送苹果确认',fruit=name)
+        elif label in ('剧情跳过','确认跳过') and s['activity'] not in ('出战','战斗'):
+            s['activity']='剧情'
+        self.pulse()
+
+    def defeat(self):
+        s = self.state
+        if not s['key'] or not s['attempt'] or s['activity'] not in ('战斗','出战'):
+            return
+        r = s['losses'].setdefault(s['key'],dict(stage='initial',total=0,trained=0,guide=0))
+        if r.get('last_attempt')==s['attempt']:
+            return
+        r['last_attempt']=s['attempt']
+        r['total']+=1
+        if r['stage']=='trained':
+            r['trained']+=1
+            if r['trained']>=15:
+                r['stage']='research'
+        elif r['stage']=='guide':
+            r['guide']+=1
+            if r['guide']>=5:
+                r['stage']='stop'
+        s['activity']='战败'
+        self.event('战败',record=r)
+
+    def review(self,key,stage,note):
+        r=self.state['losses'].get(key,{})
+        expected={'trained':'initial','guide':'research'}
+        if not note.strip() or stage not in expected or r.get('stage')!=expected[stage]:
+            raise ValueError('缺少记录或阶段不匹配')
+        r['stage']=stage
+        self.event('已养成' if stage=='trained' else '已查攻略',review_key=key,note=note)
+
+    def finish(self,reason=''):
+        if reason=='战败':
+            self.defeat()
+            reason = self.check('开始任务',self.state['key']) or reason
+        self.status='已完成' if reason=='指定刷本次数已完成' else '待接手' if reason else '已停止'
+        if self.status=='已完成':
+            self.state['last']=reason
+            reason=''
+        self.reason=reason
+        self.event(self.status,reason=reason)

@@ -1,0 +1,162 @@
+import party_ai
+import re
+from pathlib import Path
+import cv2 as cv
+import logging
+info=logging.getLogger('grind').info
+quest=''
+def decide(rows,im,age):
+ global quest
+ from fruit import fruit
+ result=fruit(rows)
+ if result is not None:return result
+ text='|'.join(s for s,x,y in rows)
+ if re.search('圣晶石|圣品石|圣晶右',text) and re.search('消耗|使用|支付|续关|召唤|恢复|复活|购买|兑换',text):return []
+ def has(p):return bool(re.search(p,text,re.I))
+ def find(p,x1=0,y1=0,x2=768,y2=432):
+  return next(((s,x,y) for s,x,y in rows if x1<=x<=x2 and y1<=y<=y2 and re.fullmatch(p,s,re.I)),None)
+ def hit(item,label=None):
+  if not item:return []
+  s,x,y=item
+  key=re.sub(r'[^a-zA-Z0-9一-龥]','',label or s)[:20]
+  if key:
+   path=Path('templates')/(key+'.png')
+   if not path.exists():
+    crop=im[max(y-13,0):y+14,max(x-38,0):x+39]
+    cv.imencode('.png',crop)[1].tofile(str(path))
+  return [(label or s,x,y)]
+ cancel=find('取消|关闭|稍后|否|放弃续关|不续关',0,180)
+ if has('请选择对象|请选择目标|选择技能对象'):return []
+ if has('没有相关任务|暂无相关任务|没有可执行的任务'):
+  return hit(find('关闭',0,0,110,54),'关闭空任务面板')
+ if has('强化关卡') and has('已开放'):
+  return hit(find('关闭',310,290,451,380),'关闭强化开放提示')
+ if find('强化任务',565,0,768,50) and has('任务进行度|AP23'):
+  for who in ('阿尔托莉雅','诸葛孔明','斯卡哈','弗拉德三世'):
+   for s,x,y in rows:
+    if x>410 and 65<y<355 and '强化关卡' in s and who in s and any(420<u<560 and 30<v-y<60 and t=='AP23' for t,u,v in rows):
+     info('强化任务 %s',s)
+     return [('强化关卡'+who,522,y+20)]
+  return []
+ if has('攻略提示') and has('敌方编队|最终战'):
+  return hit(find('关闭',240,240,530,390),'关闭攻略提示')
+ if has('是否开始关卡') and has('战斗前进行编队'):
+  return hit(find('开始',380,190),'剧情前开始')
+ if has('全灭|战败|战斗失败|挑战未成功|是否.*续关|是否.*继续战斗|确认撤退|确定.*撤退|挑战失败'):
+  return []  # Defeat is handed off before navigation or resource spending.
+ if has('购买|消耗圣晶石|恢复体力|恢复AP|灵基变还|出售确认|召唤确认|是否使用|替换存档|引继|删除账号|圣晶石复活|使用令咒'):
+  return hit(cancel,'取消消耗') if age>=60 else []
+ if has('使用技能|发动技能|技能使用确认') and not has('令咒|圣晶石'):
+  return hit(find('确定|使用|是',350,190),'确认技能')
+ if has('通信失败|连接失败|网络异常|连接超时'):
+  return hit(find('重试|重新连接|再试一次'))
+ if has('是否.*跳过|跳过.*剧情|跳过.*故事|确定.*跳过'):
+  return hit(find('是|确定|跳过|OK',300,150),'确认跳过')
+ if has('从者强化|技能强化|强化确认|强化素材|是否进行强化合成|强化对象|素材选择'):return []
+ if has('好友列表|好友搜索|好友数|解除好友|好友申请列表'):return []
+ if find('终端',600,0,768,55):
+  if not Path('templates/terminal_next.png').is_file():
+   from portable_map import locate
+   pt=locate(rows,im,'terminal')
+   return [('进入主线章节',*pt)] if pt else []
+  marker=cv.imread('templates/terminal_next.png')
+  _,score,_,(_,y)=cv.minMaxLoc(cv.matchTemplate(im[:,610:715],marker,cv.TM_CCOEFF_NORMED))
+  if score>.78 and 40<y<350:
+   chapter=find('.*(特异点|异闻带|异闻域|序章|终局|Lostbelt|地狱界曼荼罗|序／2018).*',375,y,625,y+75)
+   if chapter:
+    info('终端主线 %s',chapter[0])
+    return [('进入主线章节',535,y+65)]
+  return []
+ if has('确认购买|支付|消耗道具确认|确定要|是否执行|是否消耗|是否使用|是否继续') and not has('是否.*跳过'):
+  return hit(find('取消|否',90,180,385,400),'取消未知操作') if age>=60 else []
+ found=route(rows,im) if im.any() else []
+ if found or has('助战选择|队伍确认'):return found
+ if has('区服选择') and has('清除缓存') and has('iOS') and not has('确认|是否|安卓'):
+  return [('标题进入',375,330)]
+ if has('选择助战|选择支援|选择.*支援从者|出击准备|队伍编成|队伍选择|关卡确认'):return []
+ if has('获得量子合计|获得的战利') and has('持有量子|显示切换'):
+  return hit(find('下.*步.*|下步',550,340) or ('下一步',660,383),'下一步')
+ if has('请点击游戏界面|请点击画面|与从者的牵绊|牵绊等级提升|御主经验|御主礼装经验|获得战利品'):
+  return hit(find('下一步|确定|关闭',0,250) or ('继续',385,391),'战斗结算')
+ if has('战斗结果|战利品|获得经验|羁绊点数|羁绊等级|通关奖励|获得物品|任务完成|战斗胜利|任务结果|获得的物品|获得EXP|经验值获得'):
+  return hit(find('下一步|下一个|下一页|确定|关闭|次へ|NEXT|继续',0,220) or ('结算翻页',385,408),'战斗结算')
+ if has('好友申请|申请好友|关注对方'):
+  return hit(find('不申请|不关注|取消|关闭|否',0,180))
+ if has('活动公告|登录奖励|连续登录|累计登录|游戏公告|公告一览'):
+  return hit(find('关闭|确定|下一步',0,220))
+ if find('SKIP|跳过',580,0,768,95):
+  return hit(find('SKIP|跳过',580,0,768,95),'剧情跳过')
+ if find('自动',710,368,760,390) and find('.{4,}',25,345,660,411) and find('.+',25,300,220,330):
+  if im[338:413,28:670,0].mean()>im[338:413,28:670,2].mean()+22 and (im[7:41,674:761].min(axis=2)>235).sum()>180:
+   return hit(('跳过',714,25),'剧情跳过')
+ if find('自动战斗',450,0) and has('回合|战斗开始'):
+  return hit(find('自动战斗',450,0))
+ if find('攻击',625,305,750,398) and has('宝具|暴击星|生命'):
+  return [('攻击',680,360)]
+ cards=[r for r in rows if re.fullmatch('技击|力击|迅击|Buster|Arts|Quick',r[0],re.I) and 260<r[2]<380]
+ if len(cards)>=3 and (find('返回',630,365) or has('指令卡|暴击星')):
+  return [('指令卡',x,302) for x in (84,234,384)]
+ if has('是否|确认购买|使用道具|确定要|注意事项|支付|消耗道具'):
+  return hit(cancel,'关闭未知提示') if age>=60 else []
+ node=find('NEXT|主线任务|主线关卡|主线物语|继续主线',0,30,760,400)
+ if node:
+  quest=next((s for s,x,y in rows if '第' in s and '节' in s and abs(y-node[2])<70),quest)
+  return hit(node,'主线推进')
+ if has('关闭') and has('特异点|异闻带|Lostbelt|曼荼罗') and find('关闭',0,0,110,55):
+  return hit(find('关闭',0,0,110,55),'退出未识别关卡面板') if age>=12 else []
+ if age>=60:
+  if find('关闭|返回',0,0,120,55) and not has('战斗菜单|强化|召唤|好友|出售|编成'):
+   return hit(find('关闭|返回',0,0,120,55),'超时安全返回')
+  if cancel:return hit(cancel,'超时关闭')
+  if has('点击.*继续|点击.*屏幕|TOUCHSCREEN|点击.*空白'):
+   return [('超时点击空白',385,405)]
+ return []
+
+def route(rows,im):
+ global quest
+ text='|'.join(s for s,x,y in rows)
+ def locate(name):
+  if not Path('templates/'+name+'.png').is_file():return None
+  t=cv.imread('templates/'+name+'.png')
+  _,v,_,(x,y)=cv.minMaxLoc(cv.matchTemplate(im,t,cv.TM_CCOEFF_NORMED))
+  if v>.78:return (x+t.shape[1]//2,y+t.shape[0]//2)
+ if '从者资料更新' in text or ('幕间物语' in text and '已开放' in text):
+  return [('关闭资料提示',x,y) for s,x,y in rows if s=='关闭' and 175<x<360 and y>250][:1]
+ if '队伍确认' in text and (locate('start') or any(x>590 and y>370 and s in ('开始任务','开始战斗','战斗开始') for s,x,y in rows)):
+  return party_ai.formation(im)
+ if '助战选择' in text:
+  return party_ai.choose(rows,im)
+ headers=''.join(s for s,x,y in rows if x>465 and y<58)
+ chapter=party_ai._map_id(headers) or re.search('特异点|异闻带|异闻域|Lostbelt',headers,re.I)
+ if chapter and '关闭' in text:
+  pt=locate('next')
+  if not pt and not Path('templates/next.png').exists():
+   from portable_map import locate as locate_map
+   pt=locate_map(rows,im,'quest')
+  if pt and 365<pt[0]<475 and pt[1]<380 and any(451<x<710 and abs(y-pt[1])<70 and re.search('AP|进行度|推荐|消耗|主线|MainQuest',s,re.I) for s,x,y in rows):
+   quest=next((s for s,x,y in rows if re.search('第.+节',s)),quest)
+   party_ai.plan(rows,im,pt)
+   info('关卡 %s',quest)
+   return [('主线任务',pt[0]+85,pt[1]+22)]
+  if '自由关卡' in text and not re.search('第.+节|主线关卡',text):
+   return [('退出自由关卡',65,25) for s,x,y in rows if s=='关闭' and x<110 and y<50][:1]
+ if '管理室' in text and '菜单' in text:
+  pt=locate('next') or locate('mark')
+  if pt:return [('主线地图',pt[0],min(380,pt[1]+64))]
+  if not Path('templates/next.png').exists():
+   from portable_map import locate as locate_map
+   pt=locate_map(rows,im,'map')
+   if pt:return [('主线地图',*pt)]
+  if chapter:
+   return [('返回终端重新定位主线',x,y) for s,x,y in rows if s=='管理室' and x<110 and y<52][:1]
+ return []
+
+
+
+
+
+
+
+
+
+

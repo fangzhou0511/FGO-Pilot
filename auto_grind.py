@@ -1,0 +1,603 @@
+import os,sys,ctypes,time,logging,threading,re,msvcrt,subprocess
+from pathlib import Path
+os.chdir(Path(__file__).resolve().parent)
+from logging.handlers import RotatingFileHandler
+from probe import adb,focus,reconnect
+import fruit,party_ai
+import settings
+from farm import Farm
+from functools import lru_cache
+from session_state import Session
+import cv2 as cv,numpy as np
+from rapidocr_onnxruntime import RapidOCR
+cv.setNumThreads(2)
+log=logging.getLogger('grind')
+log.setLevel(logging.INFO)
+if __name__=='__main__':
+ h=RotatingFileHandler('grind.log',maxBytes=4000000,backupCount=4,encoding='utf8')
+ h.setFormatter(logging.Formatter('%(asctime)s %(message)s'))
+ log.addHandler(h)
+info=log.info
+stop=threading.Event()
+def watch():
+ from ctypes.wintypes import POINT
+ p=POINT()
+ while not stop.wait(.05):
+  if Path('STOP').exists() or (ctypes.windll.user32.GetCursorPos(ctypes.byref(p)) and p.x==0 and p.y==0):
+   stop.set()
+   info('紧急停止 FAILSAFE / STOP')
+def small(im):
+ return cv.resize(im,(768,432),interpolation=cv.INTER_AREA)
+Path('templates').mkdir(exist_ok=True)
+LOCAL_PROFILE=all(Path('samples',f+'.png').exists() for f in ('attack','frame416','frame522','frame527','frame482','arjuna','boss','cards','frame493'))
+@lru_cache(None)
+def private_pic(name):
+ return tactics.pic(name) if LOCAL_PROFILE else np.zeros((432,768,3),np.uint8)
+
+def template(name,src,x,y,w,h):
+ if not LOCAL_PROFILE:return None
+ a=small(cv.imread('samples/'+src+'.png'))[y:y+h,x:x+w]
+ if __name__=='__main__' and not Path('templates/'+name+'.png').exists():
+  cv.imwrite('templates/'+name+'.png',a)
+ return a
+atk=template('attack','attack',645,342,70,36)
+arrow=template('arrow','cards',53,154,62,46)
+back=template('back','cards',694,400,52,20)
+template('start','party',663,391,75,22)
+template('next','quest',389,58,58,36)
+template('mark','map',356,102,58,40)
+template('lead','party',38,130,71,56)
+def match(im,t):
+ return cv.minMaxLoc(cv.matchTemplate(im,t,cv.TM_CCOEFF_NORMED))[1]
+def arrows(im):
+ scores=cv.matchTemplate(im,arrow,cv.TM_CCOEFF_NORMED)
+ pts=[]
+ for _ in range(5):
+  _,v,_,(x,y)=cv.minMaxLoc(scores)
+  if v<.78:break
+  pts.append((x+31,y+49))
+  scores[max(0,y-42):y+43,max(0,x-50):x+51]=0
+ return sorted(pts)
+slow_icon=template('slow','choices',659,21,45,23)
+speed=template('speed','choices',650,44,65,18)
+return_btn=template('return','choices',695,401,54,17)
+aoe=template('aoe','choices',486,133,78,43)
+single=template('single','choices',344,141,82,32)
+red=template('buster','choices',49,326,55,39)
+blue=template('arts','choices',200,324,56,38)
+morgan=template('morgan','frame14',483,126,83,47)
+wave2=template('second','frame14',530,6,32,19)
+hercules=template('hercules','dual_np',205,135,84,34)
+saber=template('saber','dual_np',336,125,98,52)
+crit80=template('crit80','dual_np',355,216,44,20)
+scathach=template('scathach','scathach',471,125,104,54)
+scathach_face=template('scathach_face','scathach',49,256,48,46)
+monk=template('monk','monk',465,124,112,49)
+wave1=template('wave1','monk',530,6,32,19)
+wave3=template('wave3','dual_np',530,6,32,19)
+vlad=template('vlad','vlad_np',198,134,97,34)
+vface=template('vface','vlad_np',52,251,47,51)
+arjuna=template('arjuna','arjuna_np',467,124,116,52)
+aface=template('aface','arjuna_np',243,248,44,11)
+hface=template('hface','herc_chain',62,251,50,50)
+crit100=template('crit100','redcrit',502,216,56,20)
+crit60=template('crit60','redcrit',51,216,46,20)
+import tactics
+orion=template('orion','frame240',472,132,109,45)
+melu=template('melusine','frame269',462,126,125,49)
+charged=set()
+beast_np=private_pic('frame422')[136:180,190:302]
+def wave_pair(im):
+ a=im[2:24,519:568]
+ def digits(img):return (img.min(axis=2)>152).astype(np.uint8)
+ scores=[]
+ for f,i in ((416,(1,3)),(426,(2,3)),(431,(3,3)),(450,(1,2)),(204,(2,2)),(235,(1,1)),(493,(2,2))):
+  ref=tactics.pic('frame'+str(f))[7:21,531:559]
+  scores.append((max(match(a,ref),match(digits(a),digits(ref))),i))
+ return max(scores+[(.73,(0,0))])[1]
+
+def stage(im):
+ # The tactical policy uses 3 for the last wave, including 1/1 and 2/2.
+ current,total=wave_pair(im)
+ return 3 if total and current==total else current
+
+def reserve_np(result,wave,own,role):
+ if wave not in (1,2):return result
+ if role=='single' or own:
+  saved=246 if own else 523
+  result=[p for p in result if p[1]!=saved]
+  # Do not spend a pure support NP instead of an attack on a trash wave.
+  result=[p for p in result if p[1]!=(523 if own else 385) or p[0]!='就绪宝具']
+ if len(result)>1:
+  preferred=385 if own else (523 if wave==1 and role!='single' else 246)
+  result=sorted(result,key=lambda p:p[1]!=preferred)[:1]
+ return result
+def choose(im):
+ if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
+ result=[('月女神的纯洁之爱',523,113)] if match(im[105:199,458:590],orion)>.8 else []
+ for name,t in [('裁定归灭之回剑',arjuna),('血染的王鬼',vlad),('五行山',monk),('贯穿死翔之枪',scathach),('群攻宝具',aoe),('单体宝具',single),('射杀百头',hercules),('摩根宝具',morgan),('誓约胜利之剑',saber)]:
+  if name in ('血染的王鬼','五行山','射杀百头','单体宝具','贯穿死翔之枪') and max(match(im[:32,515:578],wave1),match(im[:32,515:578],wave2))>.92 and match(im[:32,515:578],wave3)<.91:continue
+  if name=='摩根宝具' and match(im[:32,515:578],wave2)>.90:continue
+  for x in (246,385,523):
+   if any(abs(x-p[1])<60 for p in result):continue
+   if match(im[107:199,x-65:x+65],t)>.74:
+    result.append((name,x,113))
+    break
+ for i,x in enumerate((246,385,523)):
+  if any(abs(x-p[1])<60 for p in result):continue
+  if match(im[103:195,x-67:x+67],melu)>.78:
+   result.append(('尚未知晓的无垢湖光',x,113))
+  elif i in charged:
+   b,g,r=cv.split(im[126:176,x-60:x+60])
+   gold=(r>205)&(g>173)&(b<181)&(b>45)
+   if gold.sum()>210 and (r<55).sum()>450:
+    result.append(('就绪宝具',x,113))
+ if match(im[109:197,180:315],beast_np)>.70:
+  result=[('兽冠',246,113)]+[p for p in result if p[1]!=246]
+ result=reserve_np(result,stage(im),party_ai.own,active_role())
+ def weight(x):
+  card=im[306:378,x-59:x+59]
+  bonus=3 if match(im[195:252,x+10:min(x+72,768)],advantage)>.72 else 0
+  if match(im[190:264,x-48:x+48],crit80)>.82:bonus+=5
+  if result and result[0][0]=='贯穿死翔之枪' and match(im[225:321,x-57:x+57],scathach_face)>.75:bonus+=10
+  if result and result[0][0]=='血染的王鬼' and match(im[230:325,x-58:x+58],vface)>.75:bonus+=12-(4 if match(card,red)>.72 else 0)
+  if result and result[0][0]=='裁定归灭之回剑' and match(im[215:280,x-5:x+75],aface)>.80:bonus+=12
+  if len(result)==1 and result[0][0] in ('射杀百头','单体宝具') and match(im[220:323,x-58:x+60],hface)>.75:bonus+=15
+  return bonus+(2 if match(card,red)>.72 else int(match(card,blue)>.72))
+ xs=sorted([77,231,384,537,691],key=weight,reverse=True)
+ if not result:
+  reds=[x for x in xs if match(im[303:381,x-60:x+60],red)>.73]
+  if len(reds)>=3 and any(match(im[194:252,x-55:x+55],crit100)>.83 for x in reds):
+   xs=sorted(reds,key=lambda x:weight(x)+4*(match(im[194:252,x-55:x+55],crit60)>.93)+10*(match(im[194:252,x-55:x+55],crit100)>.83))[-3:]
+ result,xs=tactics.optimize(im,result,xs,red,blue,advantage)
+ return (result+[('普通指令卡',x,300) for x in xs])[:3]
+
+skill_times={}
+skills=[]
+for key,x in [('全体攻击提升',426),('全体防御提升',235),('宝具充能',532),('战续',150),('防御提升',97)]:
+ skills.append((key,x,template('skill'+str(x),'boss',x-17,331,34,34)))
+for key,x in [('勇猛',45),('领导力',235),('魔力放出',288)]:
+ skills.append((key,x,template('skill'+str(x)+'b','saberbuff',x-17,331,34,34)))
+skills.append(('阿周那充能',478,template('arjuna2','arjuna',461,331,34,34)))
+skill_confirm=template('skill_confirm','skill_yes',336,98,92,22)
+skill_decision=template('skill_decision','skill_yes',482,242,62,25)
+advantage=template('advantage','hand',108,217,28,24)
+for key,x,f in [('领导力',235,235),('俄里翁红魔放',426,235),('俄里翁战续',478,235),('俄里翁集星',532,235),('产星',341,235),('魔力放出',288,235),('闪避',45,249),('原初之卢恩',97,249),('神杀者',150,249),('勇猛',235,255),('闪避',288,255),('战续',341,255),('战续',150,235),('防御提升',97,235)]:
+ skills.append((key,x,private_pic('frame'+str(f))[331:365,x-17:x+17]))
+target_title=private_pic('frame239')[106:125,342:428]
+master_icons={x:private_pic('frame238')[170:204,x-17:x+17] for x in (544,596,650)}
+pending=None
+master_plan=None
+target_sent_at=-100.
+front=private_pic('frame416').copy()
+front[332:364,219:251]=private_pic('frame482')[332:364,219:251]
+third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448'}
+third=''
+def identify_third(im):
+ score,name=max((match(im[233:314,435:527],tactics.pic(f)[256:293,455:502]),n) for n,f in third_refs.items())
+ return name if score>.8 else ''
+def active_role():
+ if third in ('剑王','狂阿周那','达芬奇'):return 'aoe'
+ if third=='狂库':return 'single'
+ return party_ai.borrowed_role
+def refresh_third(im):
+ global third
+ name=identify_third(im)
+ if name and name!=third:
+  info('第三位识别 %s -> %s',third or '未知',name)
+  for x in (426,478,532):skill_times.pop(x,None)
+  third=name
+ return name
+def lineup(im):
+ return all(match(im[234:307,x-43:x+46],front[255:288,x-23:x+24])>.74 for x in (92,281))
+def combo(im,hp,ready,danger):
+ global pending,master_plan
+ now=time.monotonic()
+ wave=stage(im)
+ current=identify_third(im)
+ npct=[100 if i in ready else round(100*(im[408,x:x+82,2]>120).mean()) for i,x in enumerate((94,286,478))]
+ def available(x):
+  return now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],front[332:364,x-16:x+16])>.92
+ def cast(x,name,slot=None):
+  global pending
+  skill_times[x]=now
+  pending=None if slot is None else (slot,now)
+  info('配合 波次%s NP估计%s %s 目标%s',wave,npct,name,slot)
+  return [('技能'+name,x,349)]
+ for x,name in ((341,'军师的指挥'),(45,'女神的砂糖'),(426,'助战加攻'),(288,'军师的忠言')):
+  if x==426 and current not in ('剑王','狂阿周那'):continue
+  if available(x):return cast(x,name)
+ for x,name in ((426,'达芬奇持续充能'),(532,'达芬奇全队充能')):
+  if current=='达芬奇' and now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],tactics.pic('frame448')[332:364,x-16:x+16])>.94:
+   return cast(x,name)
+ if available(150) and (danger or hp[0]<.42):return cast(150,'失落星环')
+ if available(97) and 0 not in ready and (npct[0]>=18 or wave not in (1,2)) and not (wave==1 and 2 in ready):
+  return cast(97,'兽之驱动')
+ if current=='剑王' and available(532) and 2 not in ready and npct[2]>=18:return cast(532,'光辉之路')
+ if current=='狂阿周那' and 2 not in ready and npct[2]>=18 and now-skill_times.get(478,-999)>35 and match(im[326:370,457:499],tactics.pic('arjuna')[332:364,462:494])>.93:
+  return cast(478,'阿周那充能')
+ if current=='光狐' and 2 not in ready and 48<=npct[2]<78 and now-skill_times.get(426,-999)>35 and match(im[326:370,405:447],tactics.pic('frame482')[332:364,410:442])>.95:
+  return cast(426,'光狐充能',2)
+ if (danger or wave==3) and current=='狂库':
+  for x,name in ((426,'狂库削弱'),(478,'狂库回避'),(532,'狂库战续')):
+   if now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],tactics.pic('frame527')[332:364,x-16:x+16])>.94:
+    return cast(x,name)
+ early_single=wave in (1,2) and active_role()=='single' and not danger
+ for i in ((0,2) if early_single else (2,0)):
+  if early_single and i==2:continue
+  if i in ready or (wave in (1,2) and (0 in ready or 2 in ready)):continue
+  if npct[i]>=78 and 596 not in skill_times:
+   skill_times[596]=now
+   master_plan=(596,i,now)
+   return [('展开御主技能',716,185)]
+  if npct[i]>=68 and available(235):return cast(235,'鉴识眼',i)
+ if current=='剑王' and 2 in ready and available(478) and (wave!=2 or 0 not in ready):
+  return cast(478,'龙之炉心')
+ return []
+def arts_team(im,ready,urgent):
+ global pending
+ refs=[('frame235',92,92),('frame416',92,281),('frame493',478,478)]
+ for f,src,x in refs:
+  if match(im[232:309,x-46:x+46],tactics.pic(f)[253:290,src-23:src+23])<.72:return []
+ now=time.monotonic()
+ for x,key,target in [(426,'术呆群充',None),(235,'兽艾蕾群充',None),(478,'术呆单充',0),(45,'大公吸血',None),(97,'大公攻防',None),(150,'大公战续',None),(532,'术呆蓝放',0)]:
+  if x in (478,45) and 0 in ready:continue
+  if x==532 and not (urgent or 0 in ready):continue
+  if now-skill_times.get(x,-999)<50:continue
+  tile=im[335:361,x-13:x+13]
+  if (tile.max(axis=2)>195).mean()<.36:continue
+  skill_times[x]=now
+  pending=(target,now) if target is not None else None
+  return [('技能'+key,x,349)]
+ return []
+def buffs(im):
+ global pending,master_plan,target_sent_at
+ now=time.monotonic()
+ if match(im[92:140,310:460],target_title)>.87 and (not pending or now-pending[1]>=20):
+  if now-target_sent_at<4:return []
+  target_sent_at=now
+  return [('取消遗留目标',658,91)]
+ if pending and now-pending[1]<20 and match(im[92:140,310:460],target_title)>.87:
+  slot=pending[0]
+  x=tactics.target_x(im,slot)
+  alive=tactics.living(im)
+  info('技能选择 存活位%s 目标%d 头像横坐标%s',[i+1 for i in alive],slot+1,x)
+  cv.imwrite('samples/target_%d_%d.png'%(len(alive),int(now)%16),im)
+  if x is None:
+   if len(pending)==2:
+    pending=(slot,pending[1],now)
+    return []
+   pending=None
+   return [('取消技能目标不明确',658,91)]
+  pending=None
+  target_sent_at=now
+  return [('技能指定第%d位'%(slot+1),x,232)]
+ if match(im[85:129,315:455],skill_confirm)>.88:
+  if match(im[230:278,451:575],skill_decision)>.88:return [('确认技能',510,254)]
+  return []
+ if max(match(im[324:383,620:740],t) for t in (atk,tactics.pic('frame235')[342:378,645:715],tactics.pic('frame203')[342:378,645:715]))<.81:return []
+ hp,ready,danger,finish=tactics.gauges(im)
+ refresh_third(im)
+ charged.clear()
+ charged.update(ready)
+ low=[i for i,v in enumerate(hp) if 0<v<=.32]
+ urgent=danger or finish or bool(low)
+ burst=urgent or bool(ready)
+ if master_plan and now-master_plan[2]<12:
+  x,slot,_=master_plan
+  master_plan=None
+  if x==596 and match(im[161:217,571:621],tactics.pic('frame434')[170:204,579:613])>.9:
+   pending=(slot,now)
+   return [('技能御主充能',596,187)]
+  if match(im[161:217,x-25:x+25],master_icons[x])>.89:
+   pending=(slot,now)
+   return [('技能御主'+{544:'治疗',596:'瞬间强化',650:'闪避'}[x],x,187)]
+  return [('收起御主技能',716,185)]
+ if lineup(im):return combo(im,hp,ready,urgent)
+ arts=arts_team(im,ready,urgent)
+ if arts:return arts
+ for key,x,t in sorted(skills,key=lambda s:0 if s[0] in ('领导力','全体攻击提升','勇猛') else 1):
+  slot=(x-20)//192
+  if key in ('闪避','战续','防御提升','全体防御提升') and not urgent:continue
+  if key in ('魔力放出','原初之卢恩','神杀者','俄里翁红魔放') and not (urgent or slot in ready):continue
+  if key in ('产星','俄里翁战续','俄里翁集星') and not burst:continue
+  crop=im[331:365,x-17:x+17]
+  if key=='阿周那充能' and (identify_third(im)!='狂阿周那' or 2 in ready):continue
+  if now-skill_times.get(x,-999)<35:continue
+  if match(crop,t)>.96 and cv.absdiff(crop,t).mean()<10:
+   skill_times[x]=now
+   pending=(slot,now) if key=='原初之卢恩' else None
+   info('战术 %s 低血%s 满充能%s 斩杀%s 宝具就绪%s',key,low,danger,finish,ready)
+   return [('技能'+key,x,349)]
+ attacker=ready[-1] if ready else next((i for i in (2,0,1) if hp[i]>0),0)
+ for x,enabled,slot in [(650,danger,attacker),(544,bool(low),min(low,key=hp.__getitem__) if low else 0),(596,bool(ready) or finish,attacker)]:
+  if enabled and hp[slot]>0 and x not in skill_times and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82:
+   skill_times[x]=now
+   master_plan=(x,slot,now)
+   return [('展开御主技能',716,185)]
+ return []
+
+def battle(im):
+ if match(im[92:140,310:460],target_title)>.87:return []
+ moves=choose(im)
+ if moves:return moves
+ pts=arrows(im)
+ if len(pts)==3 and all(160<y<230 for x,y in pts):
+  return [('教程指令卡',x,300) for x,y in pts]
+ if match(im[330:390,630:730],atk)>.84 and im[342:380,645:715].mean()>100:
+  return [('攻击',680,360)]
+ if len(pts)==1:
+  x,y=pts[0]
+  return [('教程指示',x,min(410,y+55))]
+ return []
+def tap(action):
+ name,x,y=action
+ if not (0<x<768 and 0<y<432) or not focus() or stop.is_set() or Path('STOP').exists():return False
+ info('点击 %s (%s,%s) @768x432',name,x,y)
+ if name=='翻页找输出':
+  adb('shell','input','swipe',round(350*scale),round(361*scale),round(350*scale),round(125*scale),450)
+  return True
+ adb('shell','input','tap',round(x*scale),round(y*scale))
+ return True
+def decode_raw(raw):
+ # MuMu's screencap uses RGBA8888. Other formats use the PNG path.
+ if len(raw) not in (1920*1080*4+16,1920*1080*4+12):return None
+ if tuple(np.frombuffer(raw,dtype='<u4',count=3))!=(1920,1080,1):return None
+ rgba=np.frombuffer(raw,np.uint8,offset=len(raw)-1920*1080*4).reshape(1080,1920,4)
+ return cv.cvtColor(rgba,cv.COLOR_RGBA2BGR)
+
+raw_enabled=True
+scale=2.5
+def capture():
+ global raw_enabled,scale
+ if raw_enabled:
+  try:
+   frame=decode_raw(adb('exec-out','screencap'))
+   if frame is not None:
+    scale=2.5
+    return cv.resize(frame,(1280,720),interpolation=cv.INTER_AREA)
+  except (OSError,subprocess.SubprocessError):
+   pass
+  raw_enabled=False
+  info('原始截图不可用，恢复 PNG 采集')
+ a=cv.imdecode(np.frombuffer(adb('exec-out','screencap','-p'),np.uint8),1)
+ if a is None or a.shape[1]<768 or abs(a.shape[1]/a.shape[0]-16/9)>.002:raise ValueError('仅支持 16:9 横屏')
+ scale=a.shape[1]/768
+ return cv.resize(a,(1280,720),interpolation=cv.INTER_AREA)
+def read(a):
+ rows=ocr(a,use_cls=False)[0] or []
+ return [(re.sub(r'\s','',s),round(np.mean(box,0)[0]*.6),round(np.mean(box,0)[1]*.6)) for box,s,c in rows if c>.66]
+def navigation_limit(history,label):
+ if label in ('开始任务','开始战斗','剧情跳过','战斗结算','攻击','下一步'):
+  history.clear()
+ if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换大公队','切换群攻队','重试','重新连接','再试一次'):
+  history.append(label)
+ return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
+
+def stale(before,after,x,y):
+ def patch(a):
+  return cv.resize(a[max(0,y-28):y+29,max(0,x-58):x+59],(24,12))
+ return cv.absdiff(patch(before),patch(after)).mean()>28 or cv.absdiff(cv.resize(before,(48,27)),cv.resize(after,(48,27))).mean()>30
+
+def danger_reason(rows):
+ text='|'.join(t for t,_,_ in rows)
+ if re.search('全灭|战败|战斗失败|挑战未成功|是否[^|]*续关|是否[^|]*继续战斗|挑战失败|放弃续关|复活所有从者|使用令咒复活|^续关$|[|]续关[|]',text):
+  return '战败'
+ if '清除缓存' in text and '区服选择' in text and ('ios' not in text.lower() or '安卓' in text):
+  return '核对iOS区服'
+ if re.search('非灵长生存圈|非灵长类生存圈|死想显现界域|黄金树海纪行|LostbeltNo[.．]?7',text,re.I):
+  return '发现第六异闻带之后的章节，停止并核实'
+ if re.search('充值|确认购买|支付密码|付费购买|删除账号|替换存档|使用圣杯|灵基变还确认|确认召唤',text):
+  return '受保护操作'
+ if re.search('圣[晶品]|聖晶|晶石',text) and re.search('使用|支付|消耗.*[个颗枚]|购买|复活|是否|兑换',text):
+  return '圣晶石保护'
+ return ''
+
+def main():
+ global ocr,third,master_plan,pending
+ lock=open('grind.lock','a+b')
+ msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+ Path('grind.pid').write_text(str(os.getpid()),encoding='ascii')
+ Path('samples').mkdir(exist_ok=True)
+ threading.Thread(target=watch,daemon=True).start()
+ session=Session()
+ session.begin()
+ cfg=settings.load()
+ farm=Farm(cfg)
+ party_ai.preferences=cfg
+ party_ai.fixed_party=settings.fixed_party(cfg)
+ try:reconnect()
+ except (OSError,subprocess.SubprocessError):info('等待 ADB 连接')
+ fruit.permitted={settings.APPLES[k] for k in cfg['apples']}
+ if not LOCAL_PROFILE:
+  import portable_vision as vision
+  from portable_skills import SkillPlan
+  plan=SkillPlan()
+  custom=vision.load_templates(settings.LOCAL/'vision')
+ info('识别配置 %s 模式 %s','本机标定' if LOCAL_PROFILE else '通用',cfg['mode'])
+ state=session.state
+ if state['activity'] in ('选关','编队','战斗','出战'):
+  party_ai.mode,party_ai.enemy=state['mode'],state['enemy']
+  party_ai.borrowed_role,party_ai.own=state['role'],state['own']
+  party_ai.quest_key=state['key'] if state['key'] in party_ai.BOSSES else ''
+  party_ai.waves=party_ai.BOSSES.get(party_ai.quest_key,{}).get('waves',0)
+ info('启动 PID=%d',os.getpid())
+ ocr=RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1)
+ last=None
+ since=report=0
+ previous=[]
+ repeats=0
+ navigation=[]
+ errors=0
+ unfocused=None
+ last_sent=since=time.monotonic()
+ apples=fruit.AppleGate()
+ exit_reason=''
+ preview=0
+ recovered=False
+ a=None
+ while not stop.wait(.6):
+  try:
+   if farm.reason():
+    exit_reason=farm.reason()
+    break
+   session.pulse()
+   if not focus():
+    if unfocused is None:unfocused=time.monotonic()
+    if not recovered and time.monotonic()-unfocused>20:
+     from recovery import recover_app
+     if recover_app(stop,info):
+      recovered=True
+      exit_reason='游戏重启，核对iOS区服及原账号'
+      break
+    if time.monotonic()-unfocused>90:
+     exit_reason='FGO不在前台，停止输入'
+     break
+    info('等待国服FGO前台')
+    stop.wait(10)
+    continue
+   a=capture()
+   unfocused=None
+   im=small(a)
+   now=time.monotonic()
+   if now-preview>=4:
+    cv.imwrite('preview.tmp.jpg',im,[cv.IMWRITE_JPEG_QUALITY,86])
+    try:os.replace('preview.tmp.jpg','preview.jpg')
+    except PermissionError:pass
+    preview=now
+   thumb=cv.resize(im,(48,27))
+   if last is None or cv.absdiff(last,thumb).mean()>9:
+    last=thumb
+    since=now
+   acts=(buffs(im) or battle(im)) if LOCAL_PROFILE else []
+   if not acts and pending and len(pending)==3 and now-pending[2]<1:
+    continue
+   rows=[]
+   if not acts or acts[0][0].startswith(('技能御主','教程','确认技能')):
+    rows=read(a)
+   reason=danger_reason(rows)
+   if not reason and (now-since>125 or now-last_sent>165):reason='画面无进展'
+   if not acts and not reason:
+    block_dialog=False
+    if not LOCAL_PROFILE:
+     acts=plan.decide(rows,im,now)
+     block_dialog=any(re.search('使用技能|技能使用|确认技能|发动技能|请选择对象|请选择目标|支付',s) for s,x,y in rows)
+     if not acts and not block_dialog:
+      if len(custom)<12 and vision.capture_templates(rows,im,settings.LOCAL/'vision'):
+       custom=vision.load_templates(settings.LOCAL/'vision')
+      acts=vision.decide(rows,im,templates=custom)
+    if farm.enabled and not acts and not block_dialog:
+     acts=farm.choose(rows)
+     if acts and acts[0][0]=='指定关卡':
+      party_ai.mode=cfg['target']
+      party_ai.enemy=cfg['enemy']
+      party_ai.quest_key=party_ai.scene_key=''
+      party_ai.own=False
+      party_ai.tries=0
+    if not acts and not block_dialog:
+     acts=decide(rows,im,now-since)
+     if not LOCAL_PROFILE and acts and acts[0][0] in ('攻击','指令卡','自动战斗'):acts=[]
+   if acts and not farm.allow(acts[0][0]):acts=[]
+   if acts and acts[0][0] in ('开始任务','开始战斗'):
+    reason=reason or settings.team_guard(cfg)
+   if acts and not reason:
+    reason=session.check(acts[0][0],getattr(party_ai,'scene_key','') or party_ai.quest_key)
+   if acts and not apples.allows(acts[0][0],rows,now):reason='苹果选择与确认不一致'
+   if reason:
+    exit_reason=reason
+    break
+   if acts and rows:
+    _,x,y=acts[0]
+    if stale(im,small(capture()),x,y):
+     if acts[0][0].startswith('补体力'):fruit.pending=None
+     info('画面变化，放弃旧点击 %s',acts[0])
+     continue
+   if acts==previous and acts:repeats+=1
+   else:repeats=0
+   previous=acts
+   if repeats>=3 and acts[0][0] not in ('攻击','普通指令卡','指令卡','战斗结算','翻页找输出','剧情跳过'):
+    exit_reason='同一动作无响应 '+str(acts[0])
+    break
+   if acts and (repeats<3 or (acts[0][0] in ('战斗结算','翻页找输出','剧情跳过') and repeats<6)):
+    if acts[0][0]=='开始任务' and Path('REVIEW_PARTY').exists():
+     exit_reason='检查队伍'
+     break
+    if navigation_limit(navigation,acts[0][0]):
+     exit_reason='导航循环 '+str(navigation)
+     break
+    if acts[0][0] in ('开始任务','开始战斗','战斗结算','主线地图'):
+     if not LOCAL_PROFILE:plan=SkillPlan()
+     skill_times.clear()
+     charged.clear()
+     third=''
+     pending=master_plan=None
+    cv.imwrite('samples/last_action.png',a)
+    if len(acts)==3:cv.imwrite('samples/hand_%02d.png'%(int(time.monotonic())%30),im)
+    if acts[0][0] in ('开始任务','战斗结算','战败撤退','主线地图','主线任务','高等级助战','剧情跳过','确认跳过'):
+     cv.imencode('.png',a)[1].tofile('samples/'+acts[0][0]+'.png')
+    if LOCAL_PROFILE and acts[0][0] in ('普通指令卡','群攻宝具','单体宝具') and match(im[12:53,640:720],slow_icon)>.94:
+     tap(('战斗加速',680,32))
+     stop.wait(.5)
+    for action in acts:
+     if not tap(action):break
+     last_sent=time.monotonic()
+     apples.sent(action[0],last_sent)
+     if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
+      w,total=wave_pair(im)
+      if w:state['wave']=f'{w}/{total}'
+     farm.sent(action[0])
+     if farm.enabled:state['farm']=farm.job
+     session.sent(action[0],party_ai)
+     if stop.wait(.48):break
+    stop.wait(.7 if acts[0][0].startswith('技能') else 1.1)
+    report=0
+   else:
+    if now-report>15:
+     report=now
+     cv.imwrite('current.png',im)
+     info('等待 %.0fs %s',now-since,str(rows)[:900])
+    stop.wait(2)
+   errors=0
+  except Exception:
+   errors+=1
+   log.exception('异常 暂停重试')
+   if errors>=5:
+    exit_reason='连续异常，请查看 grind.log'
+    break
+   try:
+    from recovery import recover
+    if recover(stop,info):
+     exit_reason='模拟器重启，核对iOS区服及原账号'
+     break
+    reconnect()
+   except Exception:log.exception('ADB重连失败')
+   stop.wait(8)
+ session.finish(exit_reason)
+ if exit_reason and exit_reason!='指定刷本次数已完成':
+  if a is not None and not unfocused and '重启' not in exit_reason:cv.imwrite('handoff.png',a)
+  info('请接手 %s %s',session.reason,state['key'])
+  Path('HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
+ info('已退出')
+from logic import decide
+if __name__=='__main__':main()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

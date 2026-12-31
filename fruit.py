@@ -1,0 +1,55 @@
+import re,time
+pending=None
+NAMES=('赤铜果实','青铜果实','白银果实','黄金果实')
+permitted=set(NAMES)
+UNSAFE=re.compile('圣晶|圣品|聖晶|聖品|晶石|支付|购买|兑换|续关|复活|召唤|充值')
+class AppleGate:
+ """Only a successful, recent ADB selection can authorize one matching confirmation."""
+ def __init__(self):
+  self.selected=None
+ def sent(self,label,now):
+  if label.startswith('补体力') and label[3:] in NAMES:
+   self.selected=(label[3:],now)
+  else:
+   self.selected=None
+ def allows(self,label,rows,now):
+  if not label.startswith('确认苹果'):return True
+  if not self.selected:return False
+  name,at=self.selected
+  text=''.join(s for s,_,_ in rows)
+  return (name in permitted and 0<=now-at<45 and label=='确认苹果'+name and not UNSAFE.search(text)
+          and name+'的消耗数：1个' in text and '是否执行消耗'+name+'来回复行动力' in text
+          and not any(n!=name and n in text for n in NAMES))
+def fruit(rows):
+ global pending
+ text='|'.join(s for s,x,y in rows)
+ if '消耗果实回复行动力' in text:
+  if UNSAFE.search(text):return []
+  for name in NAMES:
+   if name+'的消耗数：1个' in text and '是否执行消耗'+name+'来回复行动力' in text and '回复后行动力' in text:
+    pending=None
+    return [('确认苹果'+name,x,y) for s,x,y in rows if s=='决定' and 435<x<580 and 320<y<370][:1]
+  return []
+ if '交换' in text and '青铜树苗' in text:return []
+ if ('行动力回复' in text and '消耗道具回复行动力' in text and '是否执行' not in text and '当前行动力' not in text) or re.search('行动力不足|AP不足|行动力不够',text):
+  pending=('choose',time.monotonic())
+ if not pending or time.monotonic()-pending[1]>45:
+  pending=None
+  return None
+ if pending[0]=='choose':
+  choices=[]
+  for name,amount in [('赤铜果实',10),('青铜果实',40),('白银果实',64),('黄金果实',127)]:
+   if name not in permitted:continue
+   for s,x,y in rows:
+    if name==s and 240<x<410 and 75<y<290 and any(abs(v-y)<16 and u>455 and re.search(r'^[1-9]\d*个?持有',a) for a,u,v in rows):
+     choices.append((amount,name,x,y))
+  if choices:
+   deficit=re.search(r'还差(\d+)',text)
+   need=int(deficit[1]) if deficit else 1
+   amount,name,x,y=min(choices,key=lambda k:(k[0]<need,abs(k[0]-need)))
+   pending=(name,time.monotonic())
+   return [('补体力'+name,x,y)]
+  if not re.search('圣晶|支付|购买',text):
+   return [(s,x,y) for s,x,y in rows if s in ('恢复行动力','恢复AP','前往恢复') and y>180][:1]
+  return []
+ return []

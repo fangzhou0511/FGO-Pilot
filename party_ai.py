@@ -1,0 +1,321 @@
+"""Read only the visible quest and support rows. Coordinates refer to 768 x 432."""
+import json
+import logging
+import re
+import unicodedata
+from difflib import SequenceMatcher
+from functools import lru_cache
+from pathlib import Path
+
+import cv2 as cv
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent
+info = logging.getLogger('grind').info
+mode, enemy, tries, own = 'aoe', '', 0, False
+quest_key, waves, borrowed_role = '', 0, ''
+scene_key, borrowed_name = '', ''
+WAR = {
+    106: ('卡美洛', '第六特异点', '神圣圆桌'), 107: ('巴比伦', '第七特异点', '绝对魔兽'),
+    108: ('所罗门', '终局特异点', '冠位时间神殿'), 300: ('序／2018',),
+    301: ('阿纳斯塔西娅', '永久冻土'), 302: ('诸神黄昏', '无间冰焰'),
+    303: ('人智统合', '统合真国'), 304: ('由伽', '创世灭亡'),
+    305: ('亚特兰蒂斯', '神代巨神'), 306: ('奥林波斯', '星间都市'),
+    307: ('平安京', '地狱界曼荼罗'), 308: ('阿瓦隆', '妖精圆桌'),
+}
+def read_index(name, default):
+    path=ROOT/name
+    return json.loads(path.read_text('utf-8-sig')) if path.exists() else default
+
+
+BOSSES = read_index('bosses.json',{})
+SPOTS = read_index('quest_spots.json',{'quests':{}})
+preferences={}
+fixed_party=False
+QUESTS = SPOTS['quests']
+COUNTER = dict(saber='archer', archer='lancer', lancer='saber',
+               rider='assassin', caster='rider', assassin='caster',
+               avenger='moonCancer', ruler='avenger', moonCancer='ruler')
+TABS = dict(saber=95, archer=136, lancer=177, rider=217, caster=257, assassin=298)
+# Camelot gifts override the class printed on the enemy card.
+# https://appmedia.jp/fategrandorder/1307106 and /949998
+REVERSED={'1000619-3','1000619-4'}
+RULER_GIFT={'1000622-1','1000624-1'}
+
+
+def tab_x(im, cls):
+    if im is None or cls not in TABS or not (ROOT/'samples/support.png').is_file():
+        return TABS.get(cls,55)
+    ref=cv.resize(cv.imread(str(ROOT/'samples'/'support.png')),(768,432),interpolation=cv.INTER_AREA)
+    x=TABS[cls]
+    _,value,_,(u,_)=cv.minMaxLoc(cv.matchTemplate(im[58:96,x-23:x+51],ref[68:86,x-8:x+8],cv.TM_CCOEFF_NORMED))
+    return x-23+u+8 if value>.77 else x
+
+
+@lru_cache(2)
+def _portraits(index):
+    path = ROOT / 'samples' / ('frame521.png' if index else 'frame522.png')
+    image = cv.imdecode(np.fromfile(path, dtype=np.uint8), cv.IMREAD_COLOR)
+    return [image[135:189, x-29:x+29] for x in (80, 200)]
+
+
+def formation(im):
+    requested=preferences.get('party',1)
+    if fixed_party or requested!=1 or not preferences.get('auto_party',True) or not (ROOT/'samples/frame522.png').exists():
+        return saved_party(im,requested)
+    for x, ref in zip((80, 200), _portraits(own)):
+        region = im[121:206, x-47:x+47]
+        if cv.matchTemplate(region, ref, cv.TM_CCOEFF_NORMED).max() < .83:
+            return [('切换大公队' if own else '切换群攻队', 489 if own else 279, 30)]
+    return [('开始任务', 700, 403)]
+
+
+def saved_party(im, number):
+    x=279+15*(number-1)
+    b,g,r=cv.split(im[26:34,x-5:x+6])
+    if ((g>145)&(r>184)&(b<135)).sum()>=6:
+        return [('开始任务',700,403)]
+    return [('切换已存队伍',x,30)]
+
+
+def norm(s):
+    return re.sub(r'[^一-鿿a-z0-9]', '', unicodedata.normalize('NFKC', s).lower())
+
+
+def _progress(im, pt):
+    # The marker bobs vertically. Measure completed blue chevrons, not the
+    # section number, AP value or blue panel edge on the left.
+    y = pt[1] + 54
+    if y < 12 or y+12 > im.shape[0]:
+        return None
+    b, g, r = cv.split(im[y-12:y+12, 515:646])
+    mask = ((b.astype(int)-r > 65) & (g > 95) & (b > 180)).astype('uint8')
+    _, _, stats, _ = cv.connectedComponentsWithStats(mask)
+    return 1 + sum(1 for _, _, w, h, a in stats[1:] if a > 42 and h >= 10 and 5 <= w <= 24)
+
+
+def _map_id(headers):
+    text = norm(headers)
+    matches = {k for k, labels in WAR.items() if any(norm(t) in text for t in labels)}
+    if text in ('秦', 'sin'):
+        matches.add(303)
+    return matches.pop() if len(matches) == 1 else 0
+
+
+def _candidates(title, war, section, phase, spot=''):
+    if phase is None:
+        return []
+    scores = []
+    for key, q in QUESTS.items():
+        if war and q['war'] != war:
+            continue
+        if section is not None and q['section'] != section:
+            continue
+        name = norm(q['title'])
+        score = 1 if title and title == name else SequenceMatcher(None, title, name).ratio()
+        scores.append((score, key))
+    if not scores:
+        return []
+    scores.sort(reverse=True)
+    score, key = scores[0]
+    tied = [k for s,k in scores if s >= score-.06]
+    if len({QUESTS[k]['title'] for k in tied}) != 1:
+        return []
+    if score < (.68 if war and section is not None else .85):
+        if title or not (war and section is not None and len(scores) == 1):
+            return []
+    # Ensure a phase exists before deciding which of two same-title quests
+    # is active. Story phases must remain in contention to avoid false battles.
+    result = []
+    for k in tied:
+        q = QUESTS[k]
+        if phase not in q['phases'] or (spot and norm(q['spot']) != norm(spot)):
+            continue
+        if k == '3001009' and not (war == 308 and title == '终' and spot == '空洞'):
+            continue
+        result.append(f'{k}-{phase}')
+    return result
+
+
+def _lookup(title, war, section, phase, spot=''):
+    choices = _candidates(title, war, section, phase, spot)
+    return choices[0] if len(choices) == 1 and choices[0] in BOSSES else ''
+
+
+def plan(rows, im, pt):
+    global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name
+    mode, enemy, tries, own = 'aoe', '', 0, False
+    borrowed_role, quest_key, waves = '', '', 0
+    scene_key, borrowed_name = '', ''
+    headers = ''.join(s for s, x, y in rows if y < 55 and x > 450)
+    war = _map_id(headers)
+    section = next((int(m[1]) for s, x, y in rows if 350 < x < 480 and abs(y-pt[1]-56) < 24
+                    and (m := re.search(r'第(\d+)节', s))), None)
+    title = norm(''.join(s for s, x, y in sorted(rows, key=lambda r: r[1])
+                         if 458 < x < 690 and abs(y-pt[1]-11) < 14
+                         and not re.search('上次执行|推荐|等级|倾向|Main|Quest', s, re.I)))
+    phase = _progress(im, pt)
+    # Use the label underneath the enlarged selected node, never neighbouring
+    # map labels visible through the overlay.
+    labels = {norm(s) for s,x,y in rows if 183 <= x <= 239 and 278 <= y <= 310}
+    known = {norm(q['spot']) for q in QUESTS.values() if q['war'] == war}
+    places = labels & known
+    spot = places.pop() if len(places) == 1 else ''
+    choices = _candidates(title, war, section, phase, spot)
+    if len(choices) > 1:
+        possibilities = [BOSSES.get(k) for k in choices]
+        if all(d and d['end'] for d in possibilities):
+            kinds = {len(d['end']) == 1 for d in possibilities}
+            classes = {max(d['end'], key=lambda e:e[2])[1] for d in possibilities}
+            counts = {d['waves'] for d in possibilities}
+            if len(kinds) == 1:
+                mode = 'single' if kinds.pop() else 'aoe'
+                enemy = classes.pop() if len(classes) == 1 else ''
+                waves = counts.pop() if len(counts) == 1 else 0
+                info('同名关卡 %s 仅采用共同策略 %s', choices, mode)
+                return
+    if len(choices) != 1:
+        info('关底不明确 章节%s 第%s节 %s 进度%s 默认群攻', war, section, title, phase)
+        return
+    scene_key = choices[0]
+    if scene_key not in BOSSES:
+        info('剧情关卡 %s %s 地点%s', scene_key, title, spot)
+        return
+    quest_key = scene_key
+    q = BOSSES[quest_key]
+    waves, end = q['waves'], q['end']
+    if end:
+        enemy = max(end, key=lambda e: e[2])[1]
+    if len(end) == 1:
+        mode = 'single'
+    if quest_key in REVERSED:
+        info('崔斯坦反转，优先单体剑阶')
+    if quest_key in RULER_GIFT:
+        info('兰斯洛特防御相性为裁定者，优先复仇或狂阶')
+    info('关底 %s %s 进度%d 敌人%s 策略%s', quest_key, q['title'], phase, end, mode)
+
+
+units = [(norm(n), norm(np), c, r) for n, np, c, r in read_index('units.json',[])]
+
+
+def _identify(detail):
+    name, _, np_name = norm(detail.rsplit('从者', 1)[-1]).partition('宝具')
+    # A named character can have multiple roles (e.g. both Castorias).
+    names = [u for u in units if u[0] == name]
+    by_np = [u for u in units if len(u[1]) >= 3 and np_name.startswith(u[1])]
+    if by_np:
+        length = max(len(u[1]) for u in by_np)
+        by_np = [u for u in by_np if len(u[1]) == length]
+    matching = [u for u in by_np if u in names] if names else by_np
+    if names and by_np and not matching:
+        return '', ''
+    candidates = matching or names
+    roles = {r for n, t, c, r in candidates}
+    classes = {c for n, t, c, r in candidates}
+    return (roles.pop() if len(roles) == 1 else '', classes.pop() if len(classes) == 1 else '')
+
+
+def role(detail):
+    return _identify(detail)[0]
+
+
+def _detail(rows, y):
+    # Signatures are at +29. Names and NP labels are +44..+78 from level.
+    fields = [(w-y, u, v) for v, u, w in rows if 140 < u < 500 and 36 <= w-y < 85]
+    return ''.join(v for dy, u, v in sorted(fields, key=lambda f: (f[0] >= 61, f[1])))
+
+
+def _affinity(cls):
+    if not enemy or not cls:
+        return 0
+    if quest_key in REVERSED:
+        return {'saber':80,'lancer':-100}.get(cls,0)
+    if quest_key in RULER_GIFT:
+        return {'avenger':85,'berserker':45}.get(cls,-90 if cls in TABS else 0)
+    group = BOSSES.get(quest_key,{}).get('end',[])
+    if len(group)>1 and mode=='aoe' and enemy==max(group,key=lambda e:e[2])[1]:
+        if cls=='berserker':
+            return 22 if not any(e[1]=='foreigner' for e in group) else -90
+        hp=sum(max(e[2],1) for e in group)
+        return round(sum(max(h,1)*(40 if COUNTER.get(c)==cls else -45 if COUNTER.get(cls)==c else 0)
+                         for _,c,h in group)/hp)
+    if COUNTER.get(enemy) == cls:
+        return 40
+    if COUNTER.get(cls) == enemy:
+        return -90
+    return 12 if cls == 'berserker' and enemy != 'berserker' else 0
+
+
+def choose(rows, im):
+    global tries, own, borrowed_role, borrowed_name
+    selected=preferences.get('support','auto')
+    desired=mode if selected=='auto' else selected
+    options = []
+    for s, x, y in rows:
+        m = re.search(r'(\d{2,3})/', unicodedata.normalize('NFKC', s))
+        if x >= 135 or not 112 < y < 390 or not m:
+            continue
+        lv = int(m[1])
+        if not 80 <= lv <= 120:
+            continue
+        detail = _detail(rows, y)
+        kind, cls = _identify(detail)
+        if selected=='auto' and quest_key in REVERSED and tries<5 and cls!='saber':
+            continue
+        fallback=(mode=='single' and tries>=5 and preferences.get('auto_party',True) and not fixed_party and preferences.get('party',1)==1
+                  and (ROOT/'samples/frame521.png').exists())
+        if (desired=='castoria' or (selected=='auto' and fallback)) and '卡斯特' in detail and kind=='support' and cls=='caster':
+            options.append((lv+180, y, 'castoria', detail))
+            continue
+        if selected!='auto' and kind!=desired:
+            continue
+        if kind not in ('single', 'aoe'):
+            continue
+        power = re.search(r'等级([1-5])(?!\d)', detail)
+        score = lv + 5*(int(power[1])-1 if power else 0) + _affinity(cls)
+        score += 26*('摩根' in detail) + 18*bool(re.search('金时|阿周那|伊吹童子|弗拉德|赫拉克勒斯', detail))
+        if kind == desired:
+            score += 200
+        # These have damaging NPs but are primarily buffers. Reserve them
+        # for a last resort when a dedicated damage dealer is unavailable.
+        if re.search('光之高扬斯卡娅|奥伯龙|灵裳重光|于彼方点缀的梦之童话', detail):
+            if tries < 9:
+                continue
+            score -= 80
+        if tries < 9 and (score < 240 or _affinity(cls) < 0):
+            continue
+        options.append((score, y, kind, detail))
+    if options and (max(options)[2] in (desired, 'castoria') or tries >= 9):
+        score, y, kind, name = max(options)
+        own, borrowed_role = kind == 'castoria', kind
+        borrowed_name = name.partition('宝具')[0].removeprefix('从者').strip()
+        info('助战策略%s 选择%s %s 分数%d', mode, kind, name, score)
+        tries = 0
+        return [('高等级助战', 335, min(y+30, 404))]
+    tries += 1
+    if desired=='castoria':
+        if tries==1:return [('查找术呆',tab_x(im,'caster'),77)]
+        if tries<10:return [('翻页找输出',350,351)]
+        return []
+    if selected=='auto' and quest_key in REVERSED:
+        if tries==1:
+            return [('反转筛选剑阶',tab_x(im,'saber'),77)]
+        if tries==5:
+            return [('筛选狂阶',338,77)]
+        if tries==9:
+            return [('查找术呆',tab_x(im,'caster'),77)]
+    if tries == 1:
+        return [('筛选狂阶', 338, 77)]
+    if tries in (2, 3, 4, 6, 7, 8, 10, 11, 12):
+        return [('翻页找输出', 350, 351)]
+    if tries == 5 and mode == 'single':
+        return [('查找术呆', tab_x(im,'caster'), 77)]
+    if tries in (5, 9):
+        return [('筛选克制职阶', tab_x(im,COUNTER.get(enemy)) if tries == 5 or mode == 'single' else 55, 77)]
+    if tries == 13 and selected=='auto':
+        guests = [(x, y) for s, x, y in rows if '客将从者' in s and 140 < x < 450 and 112 < y < 369]
+        if guests:
+            own, borrowed_role = False, 'npc'
+            borrowed_name = _detail(rows, guests[0][1]).partition('宝具')[0].removeprefix('从者').strip()
+            return [('剧情助战', 324, guests[0][1]+30)]
+    return []
