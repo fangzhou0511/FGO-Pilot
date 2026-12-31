@@ -732,6 +732,45 @@ def ibuki_reinforcements(im):
  count=remaining_enemies(im,.9)
  return count is not None and 3<count<=total
 
+def split_damage(im,hp,ready,names,available,npct,now):
+ # Do not infer what is in a slot just because the preset was selected.
+ global pending,master_plan
+ current,total=wave_pair(im)
+ if (not 1<=current<=total or total!=party_ai.waves or not all(hp)
+     or '诸葛孔明' not in names[1] or not names[2].endswith('坂田金时')
+     or not guest_badge(im,2)):return None
+ def waver(x):
+  return (now-skill_times.get(x,-999)>35 and bright_button(im,x)
+          and match(im[326:370,x-21:x+21],front[332:364,x-16:x+16])>.92)
+ def cast(x,title,target=None):
+  global pending
+  pending=(target,now) if target is not None else None
+  skill_times[x]=now
+  info('双输出 第%d/%d波 水伊吹约%d%% %s 目标%s',current,total,npct,title,
+       target+1 if target is not None else '全体或自身')
+  return [('技能'+title,x,349)]
+ if 45 in available:return cast(45,'水伊吹群攻强化')
+ if waver(341):return cast(341,'双输出军师的指挥')
+ threat=tactics.enemy_gauges(im)[0]
+ boss=current==total
+ if waver(288) and (boss or threat or 90<=npct<100):
+  return cast(288,'双输出军师的忠言')
+ if boss or threat or hp[2]<=.42:
+  # Preserve Animal Communication and Monstrous Strength for the boss,
+  # unless an actual charge threat or a wounded guest needs an early NP.
+  step=borrowed_step(im,hp,ready,threat,waver=waver(235),allow_master=596 not in skill_times)
+  if step:return step
+  if boss and 2 in ready:
+   if 97 in available:return cast(97,'水伊吹蓝红强化',2)
+   return []
+ if 150 in available and npct<100:return cast(150,'水伊吹自充')
+ if 97 in available and 0 in ready:return cast(97,'水伊吹蓝红强化',0)
+ if not boss and 80<=npct<100 and 596 not in skill_times:
+  skill_times[596]=now
+  master_plan=(596,0,now,'charge_only')
+  return [('展开御主技能',716,185)]
+ return []
+
 def ibuki_team(im,hp,ready,danger,*,protect=False):
  global ibuki_front,pending,master_plan
  ibuki_front=False
@@ -753,6 +792,9 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
  available={x for i in range(3) if ibuki_front or i==slot for x in buttons[i]
             if now-skill_times.get(x,-999)>35 and
             (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
+ if slot==0 and not protect and party_ai.ibuki_kintoki():
+  split=split_damage(im,hp,ready,names,available,npct,now)
+  if split is not None:return split
  if protect:
   if not ibuki_front:raise TacticHandoff('盖提亚首回合前排身份不明确')
   if 2 in ready:return []
@@ -1238,6 +1280,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
   if last_action=='技能孔明宝威':label=borrowed_skills.PREFIX+'时钟塔的奇宝'
   aliases={'技能弑神':'弑神','技能闪耀之路':'闪耀之路','技能原初之卢恩':'原初之卢恩',
            '技能换位军师的指挥':'军师的指挥','技能换位军师的忠言':'军师的忠言',
+           '技能双输出军师的指挥':'军师的指挥','技能双输出军师的忠言':'军师的忠言',
            '技能孔明补齐辅助宝具':'军师的忠言',
            '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}
   if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]

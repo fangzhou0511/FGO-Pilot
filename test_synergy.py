@@ -10,6 +10,83 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_water_kintoki_party_is_for_confirmed_mixed_waves(self):
+        key='1000720-2'
+        q=dict(war=107,waves=2,end=[['敌人','saber',232454]])
+        with patch.multiple(party,quest_key=key,BOSSES={key:q},mode='single',waves=2,
+                            own=False,borrowed_role='single',borrowed_name='坂田金时',
+                            borrowed_class='berserker',borrowed_levels=(10,10,10),
+                            preferences={},fixed_party=False,_can_switch=lambda:True,
+                            _ibuki_ready=lambda:True,_selected=lambda *a:False,
+                            _portraits=lambda *a:[1,1]):
+            self.assertEqual(party.formation(None),[('切换水伊吹队',474,30)])
+            with tempfile.TemporaryDirectory() as folder:
+                session=Session(folder)
+                session.begin()
+                session.sent('高等级助战',party)
+                session.sent('开始任务',party)
+                self.assertEqual(session.state['party'],'XIV')
+                self.assertFalse(session.state['own'])
+                self.assertEqual(session.state['role'],'single')
+            for change in (dict(borrowed_class='rider'),dict(borrowed_name='坂田金时〔骑〕'),
+                           dict(borrowed_levels=()),dict(borrowed_levels=(10,5,10)),
+                           dict(own=True),dict(quest_key=''),dict(mode='aoe'),
+                           dict(_ibuki_ready=lambda:False),dict(fixed_party=True),
+                           dict(preferences={'support':'single'}),dict(preferences={'mode':'farm'})):
+                with patch.multiple(party,**change):
+                    self.assertFalse(party.ibuki_kintoki())
+            for change in (dict(waves=1),dict(end=q['end']*2),
+                           dict(end=[['敌人','foreigner',232454]])):
+                with patch.dict(q,change):
+                    self.assertFalse(party.ibuki_kintoki())
+
+    def test_water_kintoki_divides_the_batteries(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.full((432,768,3),245,np.uint8)
+        state={0:60,1:0,2:20}
+        def pct(im,ready,slots=(0,1,2)):
+            return {i:state[i] for i in slots}
+        labels=['等级90伊吹童子','等级90诸葛孔明','等级120坂田金时']
+        with patch.multiple(party,ibuki_kintoki=lambda:True,_ibuki_ready=lambda:True,own=False,quest_key='1000720-2',
+                            borrowed_role='single',borrowed_class='berserker',borrowed_name='坂田金时',
+                            borrowed_levels=(10,10,10),waves=2), \
+             patch.multiple(g,skill_times={},pending=None,master_plan=None,ibuki_front=False,
+                            match=lambda *a:1.,lineup=lambda _:False,frontline_names=lambda _:labels,
+                            guest_badge=lambda *a:True,charge_estimates=pct,
+                            wave_pair=lambda _:(1,2),tactical_wave=lambda _:1), \
+             patch.object(g,'ocr',create=True) as ocr,patch.object(g.Path,'is_file',return_value=True), \
+             patch.object(tactics,'pic',return_value=im):
+            ocr.text_rec.return_value=([('狂战士',.99),('等级120坂田金时',.99)],None)
+            def step(ready=()):
+                return g.ibuki_team(im,[1,1,1],ready,False)
+            self.assertEqual(step(),[('技能水伊吹群攻强化',45,349)])
+            self.assertEqual(step(),[('技能双输出军师的指挥',341,349)])
+            state.update({0:70,1:10,2:30})
+            self.assertEqual(step(),[('技能水伊吹自充',150,349)])
+            state[0]=100
+            self.assertEqual(step((0,)),[('技能水伊吹蓝红强化',97,349)])
+            self.assertEqual(g.pending[0],0)
+            self.assertEqual(step((0,)),[])
+            self.assertNotIn(235,g.skill_times)
+            self.assertNotIn(478,g.skill_times)
+            state[0]=40
+            with patch.multiple(g,wave_pair=lambda _:(2,2),tactical_wave=lambda _:3):
+                self.assertEqual(step(),[('技能双输出军师的忠言',288,349)])
+                state[2]=40
+                self.assertEqual(step(),[('技能孔明支援金时',235,349)])
+                self.assertEqual(g.pending[0],2)
+                state[2]=70
+                self.assertEqual(step(),[('技能助战·动物会话',478,349)])
+                state[2]=100
+                self.assertEqual(step((2,))[0][1],532)
+                self.assertEqual(step((2,))[0][1],426)
+                self.assertFalse(step((2,)))
+                self.assertIsNone(g.master_plan)
+                g.skill_times.clear()
+                labels[2]='等级90其他从者'
+                self.assertNotEqual(step((2,)),[('技能双输出军师的忠言',288,349)])
+
     def test_ibuki_all_helper_hand_builds_arts_for_both_supports(self):
         faces=dict(zip(tactics.XS,[0,1,1,0,0]))
         roles=dict.fromkeys(tactics.XS,'helper')

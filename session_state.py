@@ -140,7 +140,8 @@ class Session:
                 cfg=getattr(party,'preferences',{})
                 number=cfg.get('party',1)
                 custom=getattr(party,'fixed_party',False) or number!=1 or not cfg.get('auto_party',True)
-                number = str(number) if custom else ('XIV' if party.own and s['role']=='ibuki_castoria'
+                mixed=hasattr(party,'ibuki_kintoki') and party.ibuki_kintoki()
+                number = str(number) if custom else ('XIV' if mixed or party.own and s['role']=='ibuki_castoria'
                                                       else 'XV' if party.own else 'I')
                 s.update(attempt=n,activity='出战',party=number,wave='')
                 self.event('出战',party=s['party'])

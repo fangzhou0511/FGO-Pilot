@@ -137,7 +137,7 @@ def formation(im):
         return []
     if not _can_switch():
         return saved_party(im,requested)
-    number = 14 if ibuki and own else 15 if own else 1
+    number = 14 if (ibuki and own) or ibuki_kintoki() else 15 if own else 1
     refs = _portraits(number)
     if not refs:
         return []
@@ -410,6 +410,20 @@ def elite_reinforcements():
     if 4<=len(group)<=12 and all(hp>=50000 for _,_,hp in group):
         return len(group)
     return 0
+
+
+def ibuki_kintoki():
+    """A known AoE front plus a max-battery guest for a later solo boss."""
+    key=_auto_encounter()
+    q=BOSSES.get(key,{})
+    last=q.get('end',())
+    return bool(not own and not fixed_party and key and q.get('war',0)>=107
+                and q.get('waves')==waves and waves in (2,3) and len(last)==1
+                and last[0][1] in ('saber','archer','lancer','rider','caster','assassin','berserker')
+                and mode==borrowed_role=='single' and preferences.get('support','auto')=='auto'
+                and borrowed_class=='berserker' and norm(borrowed_name)=='坂田金时'
+                and len(borrowed_levels)==3 and borrowed_levels[1]==10
+                and _can_switch() and _ibuki_ready())
 
 
 def _ibuki_castoria(name,np_name,kind,cls):
