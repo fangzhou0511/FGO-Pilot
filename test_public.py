@@ -417,6 +417,25 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(decision(88,wave=2,ready=(2,),master=False),('技能孔明单充',0))
         self.assertIsNone(decision(88,wave=2,ready=(0,2)))
 
+    def test_association_checks_charge_when_menu_opens(self):
+        im=np.random.default_rng(596).integers(0,256,(432,768,3),dtype=np.uint8)
+        now=g.time.monotonic()
+        for hp,ready,allow in ((1,[0],False),(0,[],False),(1,[2],True)):
+            with patch.multiple(g,skill_times={596:now},pending=None,charged=set(),ibuki_front=False,
+                                master_plan=(596,0,now),refresh_third=lambda _:None,
+                                target_title=im[:18,:18],skill_confirm=im[:18,:18],
+                                atk=im[342:378,645:715]),patch.multiple(
+                    g.tactics,pic=lambda _:im,gauges=lambda _:([hp,1,1],ready,False,False)):
+                action=g.buffs(im)
+                if allow:
+                    self.assertEqual(action,[('技能御主充能',596,187)])
+                    self.assertEqual(g.pending[0],0)
+                else:
+                    self.assertEqual(action,[('收起御主技能',716,185)])
+                    self.assertIsNone(g.pending)
+                    self.assertNotIn(596,g.skill_times)
+                    self.assertIn('association_charge',g.skill_times)
+
     def test_partial_english_quest_badge(self):
         p=g.party_ai
         meta=dict(title='炎之村',war=106,section=12,phase=5,phases=[1,2,3,4,5],spot='东之村',

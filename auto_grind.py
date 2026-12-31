@@ -547,6 +547,14 @@ def buffs(im):
   x,slot,_=master_plan
   master_plan=None
   if x==596 and match(im[161:217,571:621],tactics.pic('frame434')[170:204,579:613])>.9:
+   if not hp[slot] or slot in ready:
+    # The preceding battery can finish animating while the menu opens.
+    # Keep this charge for a later explicit request, not a generic attack buff.
+    pending=None
+    skill_times.pop(596,None)
+    skill_times['association_charge']=now
+    info('御主充能 目标%d已就绪或不在场，保留充能',slot+1)
+    return [('收起御主技能',716,185)]
    pending=(slot,now)
    return [('技能御主充能',596,187)]
   if x==596 and slot==1 and lineup(im):
@@ -596,6 +604,7 @@ def buffs(im):
    return [('技能'+key,x,349)]
  attacker=ready[-1] if ready else next((i for i in (2,0,1) if hp[i]>0),0)
  for x,enabled,slot in [(650,danger,attacker),(544,bool(low),min(low,key=hp.__getitem__) if low else 0),(596,bool(ready) or finish,attacker)]:
+  if x==596 and 'association_charge' in skill_times:continue
   if enabled and hp[slot]>0 and x not in skill_times and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82:
    skill_times[x]=now
    master_plan=(x,slot,now)
