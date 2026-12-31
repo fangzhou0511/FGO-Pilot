@@ -68,10 +68,18 @@ def ibuki_nps(slots,wave,danger):
 def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
                caster_charge=(30,20),np_boost=False):
  # Only one action at a time. Re-evaluate the real gauge and cooldowns
- # before each subsequent action. Fixed amounts are for a 6/6/6 Ibuki.
+ # before each subsequent action. Reserve the targeted damage buff for last.
  a,b,c=((45,97,150),(235,288,341),(426,478,532))[slot]
  if a in available:return a,'水伊吹群攻强化',None
- if c in available and np_percent<100:return c,'水伊吹自充',None
+ small=[(10,341,'军师的指挥',None),(10,288,'军师的忠言',None),
+        (caster_charge[1],478,'术呆单充',0),(caster_charge[0],426,'术呆群充',None)]
+ if c in available and np_percent<100:
+  # If a smaller battery already suffices, preserve the larger one for
+  # the next wave. Cast S3 before S2 whenever using both for cooldown.
+  if team and slot==0 and not (final or danger):
+   enough=[s for s in small if s[1] in available and s[0]>=100-np_percent]
+   if enough:return min(enough,key=lambda s:s[0])[1:]
+  return c,'水伊吹自充',None
  if b in available:return b,'水伊吹蓝红强化',slot
  if not team or slot!=0:return None
  if 532 in available:return 532,'术呆蓝放',0
@@ -84,11 +92,10 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
  # Select an efficient battery, including underlevelled supports whose
  # actual charge may fall short. The next frame decides if more is needed.
  missing=100-np_percent
- pool=[(10,341,'军师的指挥',None),(10,288,'军师的忠言',None),
-       (caster_charge[1],478,'术呆单充',0),(caster_charge[0],426,'术呆群充',None),(30,235,'孔明单充',0)]
+ pool=small+[(30,235,'孔明单充',0)]
  choices=[p for p in pool if p[1] in available]
  if choices:
-  return min(choices,key=lambda p:(p[0]<missing-1,abs(p[0]-missing)))[1:]
+  return min(choices,key=lambda p:(p[0]<missing,abs(p[0]-missing)))[1:]
  return None
 
 def bride_skills(np_percent,last,danger=False):

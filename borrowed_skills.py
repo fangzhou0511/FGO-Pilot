@@ -41,7 +41,7 @@ def kintoki_waver(percent, self_ready):
 # reviewed floor, even if the name or class looks similar.
 _CURVES = {
     '动物会话': 2, '沙滩启示录': 2, '渴望的魅力': 1, '龙之心': 1,
-    '千里眼（超越）': 1, '闪耀之路': 1,
+    '千里眼（超越）': 1, '闪耀之路': 1, '天魔波旬': 2,
 }
 
 
@@ -120,6 +120,21 @@ def waver_target(key, role, wave, ready, percent, available, *, danger=False,
         return True
     # If self-charge alone suffices, keep Waver for the next wave.
     return any(n < missing <= n+30 for n,_ in pool) and not any(n >= missing for n,_ in pool)
+
+
+def master_bridge(key, role, wave, ready, percent, available, *, levels=(), waver=False):
+    # Try Spiritron Transfer only when precisely these 20 points unlock
+    # a final-wave NP. Never budget an unverified support skill or level.
+    if (wave != 3 or 2 in ready or not 0 <= percent < 80
+            or not may_fire(key,role,wave,ready,False,False)):
+        return False
+    charges = [0]
+    for slot, titles, _, _, floor in RULES[key]:
+        if (floor and slot in available and titles[0] in _CURVES
+                and level_bonus(levels,slot) is not None):
+            charges.append(charge_amount(key,slot,titles[0],floor,levels))
+    total = percent + (30 if waver else 0) + max(charges)
+    return 80 <= total < 100
 
 
 def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False, levels=()):

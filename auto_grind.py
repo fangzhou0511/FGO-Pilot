@@ -349,7 +349,7 @@ def combo(im,hp,ready,danger,finish=False):
  now=time.monotonic()
  wave=tactical_wave(im)
  current=identify_third(im)
- npct=[100 if i in ready else round(100*(im[408,x:x+82,2]>120).mean()) for i,x in enumerate((94,286,478))]
+ npct=list(charge_estimates(im,ready).values())
  def available(x):
   return now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],front[332:364,x-16:x+16])>.92
  def cast(x,name,slot=None):
@@ -379,7 +379,8 @@ def combo(im,hp,ready,danger,finish=False):
  # allocating Waver's targeted 30%, including after a substitution.
  if party_ai.borrowed_role in ('single','aoe') and not party_ai.own and hp[2]:
   step=borrowed_step(im,hp,ready,tactics.enemy_gauges(im)[0],
-                     waver=bool(hp[1] and available(235) and bright_button(im,235)))
+                     waver=bool(hp[1] and available(235) and bright_button(im,235)),
+                     guest_pct=npct[2],allow_master=596 not in skill_times)
   if step:return step
  for x,name in ((426,'达芬奇持续充能'),(532,'达芬奇全队充能')):
   if current=='达芬奇' and now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],tactics.pic('frame448')[332:364,x-16:x+16])>.94:
@@ -542,22 +543,40 @@ def frontline_names(im):
  if len(labels)!=3:return ('','','')
  return tuple(party_ai.norm(name) if confidence>=.78 else '' for name,confidence in labels)
 
-def verify_charge(im,ready):
- # The last five pixels can look full at 98%. Only veto an apparent
- # full gauge with a legible near-full percentage, never promote one.
- if not ready or 'ocr' not in globals():return ready
+def charge_digits(im,slots):
+ if not slots or 'ocr' not in globals():return {}
  xs=(94,286,478)
  strips=[cv.resize(im[393:406,xs[i]+35:xs[i]+88],(265,65),interpolation=cv.INTER_CUBIC)
-         for i in ready]
+         for i in slots]
  labels=ocr.text_rec(strips)[0]
- if len(labels)!=len(ready):return ready
- checked=[]
- for i,(label,score) in zip(ready,labels):
+ if not labels or len(labels)!=len(slots):return {}
+ numbers={}
+ for i,(label,score) in zip(slots,labels):
   text=unicodedata.normalize('NFKC',label).replace(' ','')
-  if score>=.84 and re.fullmatch('9[0-8]%',text):
-   info('NP复核 第%d位显示%s，继续补充',i+1,text)
-  else:checked.append(i)
- return checked
+  if score>=.84 and re.fullmatch(r'[0-9]{1,3}%',text):
+   numbers[i]=int(text[:-1])
+ return numbers
+
+def verify_charge(im,ready):
+ # A legible near-full percentage can veto an apparently full bar.
+ digits=charge_digits(im,ready)
+ for i in ready:
+  if 90<=digits.get(i,0)<100:
+   info('NP复核 第%d位显示%d%%，继续补充',i+1,digits[i])
+ return [i for i in ready if not 90<=digits.get(i,0)<100]
+
+def charge_estimates(im,ready,slots=(0,1,2)):
+ # A lit edge on the 82-pixel bar can add several points. Only correct
+ # close readings. Never grant readiness on a predicted or OCR value.
+ digits=charge_digits(im,[i for i in slots if i not in ready])
+ result={}
+ for i in slots:
+  x=(94,286,478)[i]
+  bar=min(99,round(100*(im[408,x:x+82,2]>120).mean()))
+  value=digits.get(i,bar)
+  if value>=100 or abs(value-bar)>5:value=bar
+  result[i]=100 if i in ready else value
+ return result
 
 def castoria_evidence(im,display):
  # The bottom label is truncated to 阿尔托莉雅. After Select Sword goes
@@ -584,8 +603,7 @@ def ibuki_team(im,hp,ready,danger):
  ibuki_front=(dedicated and slot==0 and all(hp)
               and '诸葛孔明' in names[1] and castoria_evidence(im,names[2]))
  now=time.monotonic()
- x0=(94,286,478)[slot]
- npct=100 if slot in ready else min(99,round(100*(im[408,x0:x0+82,2]>120).mean()))
+ npct=charge_estimates(im,ready,(slot,))[slot]
  # Skill cooldowns are read from the current position, even after two KOs.
  buttons=((45,97,150),(235,288,341),(426,478,532))
  available={x for i in range(3) if ibuki_front or i==slot for x in buttons[i]
@@ -602,15 +620,15 @@ def ibuki_team(im,hp,ready,danger):
   info('水伊吹 第%d位 NP约%d%% %s 目标%s',slot+1,npct,name,'全体或自身' if target is None else target+1)
   return [('技能'+name,x,349)]
  if ibuki_front:
-  if 81<=npct<100 and 596 not in skill_times:
+  if 80<=npct<100 and 596 not in skill_times:
    skill_times[596]=now
-   master_plan=(596,slot,now)
+   master_plan=(596,slot,now,'charge_only')
    return [('展开御主技能',716,185)]
   return []
  return None
 
-def borrowed_step(im,hp,ready,danger,*,waver=False):
- global pending
+def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=False):
+ global pending,master_plan
  role=party_ai.borrowed_role
  if (party_ai.own or role not in ('aoe','single') or not party_ai.borrowed_name
      or not hp[2] or 'ocr' not in globals() or not Path('samples/frame493.png').is_file()):return []
@@ -629,7 +647,7 @@ def borrowed_step(im,hp,ready,danger,*,waver=False):
  if len(labels)!=2 or labels[1][1]<.78:return []
  display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
  key=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,display)
- pct=100 if 2 in ready else min(99,round(100*(im[408,478:560,2]>120).mean()))
+ pct=guest_pct if guest_pct is not None else charge_estimates(im,ready,(2,))[2]
  levels=party_ai.borrowed_levels
  target=borrowed_skills.target_self(key,role,wave,ready,pct,available,levels=levels,
                                     waver=waver,danger=danger,rescue=rescue)
@@ -646,6 +664,13 @@ def borrowed_step(im,hp,ready,danger,*,waver=False):
   if 2 in ready:label='技能孔明宝威'
   info('联合充能 %s NP约%d%% %s 目标3，重读后决定下一步',key[0],pct,label)
   return [(label,235,349)]
+ if allow_master and borrowed_skills.master_bridge(
+     key,role,wave,ready,pct,available,levels=levels,waver=waver):
+  pending=None
+  skill_times[596]=now
+  master_plan=(596,2,now,'charge_only')
+  info('联合充能 %s NP约%d%% 核验灵子转让后再计算',key[0],pct)
+  return [('展开御主技能',716,185)]
  step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue,levels=levels)
  if not step:return []
  slot,label=step
@@ -692,7 +717,8 @@ def buffs(im):
  urgent=danger or finish or bool(low)
  burst=urgent or bool(ready)
  if master_plan and now-master_plan[2]<12:
-  x,slot,_=master_plan
+  x,slot,_=master_plan[:3]
+  charge_only=master_plan[3:]==('charge_only',)
   master_plan=None
   if x==596 and match(im[161:217,571:621],tactics.pic('frame434')[170:204,579:613])>.9:
    if not hp[slot] or slot in ready:
@@ -705,7 +731,7 @@ def buffs(im):
     return [('收起御主技能',716,185)]
    pending=(slot,now)
    return [('技能御主充能',596,187)]
-  if x==596 and slot==1 and lineup(im):
+  if charge_only or (x==596 and slot==1 and lineup(im)):
    # Instant Enhancement on a different outfit cannot charge Waver.
    return [('收起御主技能',716,185)]
   if x==544 and Path('samples/association_heal.png').is_file():
@@ -930,7 +956,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
   titles.update({'技能'+s:s for s in ('予天以星','予地以花','予人以爱')})
   expected=titles.get(last_action)
   label=borrowed_skills.PREFIX+'龙之炉心/魔力放出' if last_action=='技能龙之炉心' else last_action
-  if last_action in ('技能孔明支援金时','技能孔明支援输出'):label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
+  if last_action in ('技能孔明支援金时','技能孔明支援输出','技能孔明单充'):label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
   if last_action=='技能孔明宝威':label=borrowed_skills.PREFIX+'时钟塔的奇宝'
   aliases={'技能弑神':'弑神','技能闪耀之路':'闪耀之路','技能原初之卢恩':'原初之卢恩',
            '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}

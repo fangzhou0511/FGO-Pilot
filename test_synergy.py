@@ -10,6 +10,96 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_correct_gauge_only_with_corroborated_digits(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        for x,length in zip((94,286,478),(27,59,56)):
+            im[408,x:x+length,2]=255
+        with patch.object(g,'ocr',create=True) as rec:
+            rec.text_rec.return_value=([('30%',.94),('70%',.97),('70%',.99)],None)
+            self.assertEqual(g.charge_estimates(im,[]),{0:30,1:70,2:70})
+            rec.text_rec.return_value=([('90%',.99),('70%',.60),('10.0%',.99)],None)
+            self.assertEqual(g.charge_estimates(im,[]),{0:33,1:72,2:68})
+            rec.text_rec.return_value=([('99%',.92)],None)
+            self.assertEqual(g.verify_charge(im,[2]),[])
+            im[408,478:560,2]=255
+            rec.text_rec.return_value=([('100%',.95)],None)
+            self.assertEqual(g.charge_estimates(im,[],(2,))[2],99)
+            self.assertEqual(g.charge_estimates(im,[2],(2,))[2],100)
+
+    def test_last_wave_bridge(self):
+        use=lambda pct,lv,**kw:b.master_bridge(b.KINTOKI,'single',3,[],pct,{1,2},levels=lv,**kw)
+        self.assertFalse(use(9,(1,6,1),waver=True))
+        self.assertTrue(use(10,(1,6,1),waver=True))
+        self.assertTrue(use(20,(1,6,1),waver=True))
+        self.assertFalse(use(20,(1,10,1),waver=True))
+        self.assertFalse(use(20,(),waver=True))
+        self.assertTrue(use(40,(1,6,1)))
+        self.assertFalse(use(60,(1,6,1)))
+        self.assertFalse(b.master_bridge(b.KINTOKI,'single',2,[],20,{2},levels=(1,6,1),waver=True))
+        self.assertFalse(b.master_bridge(b.KINTOKI,'single',3,[2],20,{2},levels=(1,6,1),waver=True))
+        kama=('迦摩','assassin')
+        self.assertTrue(b.waver_target(kama,'single',3,[],20,{3},levels=(1,1,10)))
+        self.assertFalse(b.waver_target(kama,'single',3,[],20,{3},levels=(1,1,6)))
+        self.assertEqual(b.plan(kama,'single',3,[],50,{3},levels=(1,1,10))[0],3)
+        self.assertEqual(b.plan(kama,'single',3,[2],100,{2,3},levels=(1,1,10))[0],2)
+
+    def test_waver_and_master_backup_then_charge(self):
+        import auto_grind as g
+        import numpy as np
+        frame=np.zeros((432,768,3),dtype=np.uint8)
+        with patch.multiple(party,borrowed_name='坂田金时',borrowed_class='berserker',
+                            borrowed_role='single',own=False,borrowed_levels=(10,6,10)), \
+             patch.object(g,'ocr',create=True) as rec, patch.object(g.Path,'is_file',return_value=True), \
+             patch.object(g.tactics,'pic',return_value=frame), \
+             patch.multiple(g,skill_times={},master_plan=None,pending=None,tactical_wave=lambda _:3,
+                            match=lambda *args:1.,bright_button=lambda im,x:True):
+            rec.text_rec.return_value=([('狂战士',.99),('等级90坂田金时',.99)],None)
+            def step(value):
+                return g.borrowed_step(frame,[1]*3,[2] if value==100 else [],False,
+                                       guest_pct=value,waver=235 not in g.skill_times,
+                                       allow_master=596 not in g.skill_times)
+            self.assertEqual(step(20),[('展开御主技能',716,185)])
+            self.assertEqual(g.master_plan[:2],(596,2))
+            g.master_plan=None
+            self.assertEqual(step(40),[('技能孔明支援金时',235,349)])
+            self.assertEqual(g.pending[0],2)
+            self.assertEqual(step(70),[('技能助战·动物会话',478,349)])
+            self.assertFalse(step(90))
+            self.assertEqual(step(100),[('技能助战·天性的肉体',532,349)])
+            self.assertEqual(step(100),[('技能助战·怪力',426,349)])
+            self.assertFalse(step(100))
+
+    def test_bridge_must_match_outfit_and_target(self):
+        import auto_grind as g
+        import numpy as np
+        frame=np.random.default_rng(438).integers(0,256,(432,768,3),dtype=np.uint8)
+        ref=frame.copy()
+        now=g.time.monotonic()
+        with patch.multiple(g,skill_times={596:now},pending=None,charged=set(),ibuki_front=False,
+                            master_plan=None,refresh_third=lambda _:None,
+                            target_title=frame[:18,:18],skill_confirm=frame[:18,:18],
+                            master_icons={596:frame[170:204,579:613]},atk=frame[342:378,645:715]), patch.multiple(
+                                g.tactics,pic=lambda _:ref,gauges=lambda _:([1,1,1],[],False,False)):
+            g.master_plan=(596,2,now,'charge_only')
+            self.assertEqual(g.buffs(frame),[('技能御主充能',596,187)])
+            self.assertEqual(g.pending[0],2)
+            g.pending=None
+            ref[170:204,579:613]=255-ref[170:204,579:613]
+            g.master_plan=(596,2,now,'charge_only')
+            self.assertEqual(g.buffs(frame),[('收起御主技能',716,185)])
+            self.assertIsNone(g.pending)
+
+    def test_ibuki_keeps_large_battery_for_later(self):
+        for pct,skill in [(90,341),(80,478),(79,426),(70,426),(69,150),(30,150)]:
+            self.assertEqual(tactics.ibuki_step(0,{150,341,426,478},pct,team=True)[0],skill)
+        self.assertEqual(tactics.ibuki_step(0,{341,426,478},79,team=True)[0],426)
+        # A Lv6 second skill supplies only 15. Don't spend it at 80%.
+        self.assertEqual(tactics.ibuki_step(0,{150,478},80,team=True,caster_charge=(25,15))[0],150)
+        self.assertEqual(tactics.ibuki_step(0,{150,478},85,team=True,caster_charge=(25,15))[0],478)
+
+
     def test_skill_levels_and_recheck(self):
         for level, amount in [(1,30),(6,40),(9,46),(10,50)]:
             levels=(1,level,1)
