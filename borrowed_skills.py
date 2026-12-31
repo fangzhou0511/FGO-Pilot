@@ -15,6 +15,14 @@ def norm(text):
     return re.sub(r'[^一-鿿a-z0-9]', '', unicodedata.normalize('NFKC', text).lower())
 
 
+def has_plan(name, cls):
+    """May suppress icon-only guesses, never sufficient to approve a skill."""
+    label = norm(name)
+    return bool(label) and any((not cls or key[1] == cls) and RULES[key]
+                               and label in map(norm, aliases)
+                               for key, aliases in ALIASES.items())
+
+
 def identify(name, cls, display):
     """Bind the chosen support to the live HUD. A name alone is insufficient."""
     text = norm(display)

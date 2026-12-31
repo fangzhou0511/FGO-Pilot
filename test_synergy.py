@@ -31,6 +31,58 @@ class Synergy(unittest.TestCase):
         self.assertEqual(b.targeted_slot(actor),3)
         self.assertEqual(b.targeted_slot(('摩根','berserker')),2)
 
+    def test_hidden_guest_never_spends_monster_strength_by_icon(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        shared=im[331:365,409:443]
+        def matches(a,b):return float(a.shape[:2] in ((59,120),(34,34)))
+        with patch.multiple(g,LOCAL_PROFILE=True,match=matches,guest_badge=lambda im,i:i==2,
+                            verify_charge=lambda a,r:r,refresh_third=lambda im:None,
+                            borrowed_step=lambda *a:[],replacement_skills=lambda *a:[],
+                            ibuki_team=lambda *a:None,arts_team=lambda *a:[],lineup=lambda _:False,
+                            skill_times={},charged=set(),pending=None,master_plan=None,ibuki_front=False,
+                            skills=[('全体攻击提升',426,shared)],frontline_names=lambda _:('','','')), \
+             patch.multiple(g.tactics,pic=lambda _:im,gauges=lambda _:([1,1,1],[],False,False)), \
+             patch.multiple(party,own=False,borrowed_role='single',borrowed_class='berserker',
+                            borrowed_name='坂田金时',quest_key='',fixed_party=False):
+            self.assertEqual(g.buffs(im),[])
+            self.assertNotIn(426,g.skill_times)
+            party.borrowed_name=''
+            self.assertEqual(g.buffs(im),[('技能全体攻击提升',426,349)])
+
+    def test_guest_attack_icon_is_not_a_party_buff(self):
+        import auto_grind as g
+        hp=[1,1,1]
+        names=('等级90太空埃列什基伽勒','等级90诸葛孔明','等级120坂田金时')
+        with patch.multiple(party,own=False,borrowed_role='single',borrowed_name='坂田金时',
+                            borrowed_class='berserker',fixed_party=False,preferences={}), \
+             patch.multiple(g,LOCAL_PROFILE=True,guest_badge=lambda im,i:i==2,
+                            live_guest_class=lambda im:'berserker',frontline_names=lambda im:names):
+            self.assertEqual(g.protected_guests(None,hp),{2})
+            self.assertTrue(g.named_front(None,hp))
+            with patch.object(g,'guest_badge',side_effect=lambda im,i:i==0):
+                self.assertEqual(g.protected_guests(None,hp),{0})
+                self.assertFalse(g.named_front(None,hp))
+            with patch.object(g,'guest_badge',return_value=False):
+                self.assertEqual(g.protected_guests(None,hp),{2})
+                self.assertFalse(g.named_front(None,hp))
+            for changed in (('',*names[1:]),(names[0],'等级80梅林',names[2]),
+                            (*names[:2],'等级90摩根')):
+                with patch.object(g,'frontline_names',return_value=changed):
+                    self.assertFalse(g.named_front(None,hp))
+            self.assertFalse(g.named_front(None,[1,0,1]))
+            self.assertFalse(g.protected_guests(None,[1,1,0]))
+            with patch.object(party,'borrowed_class','rider'):
+                self.assertFalse(g.named_front(None,hp))
+            with patch.object(party,'own',True):
+                self.assertFalse(g.protected_guests(None,hp))
+                self.assertFalse(g.named_front(None,hp))
+            with patch.object(party,'fixed_party',True):
+                self.assertFalse(g.named_front(None,hp))
+            with patch.object(party,'borrowed_name','未登记的从者'):
+                self.assertFalse(g.protected_guests(None,hp))
+
     def test_three_matching_cards_after_np_compare_all_candidates(self):
         from itertools import permutations
         same=(77,231,384)

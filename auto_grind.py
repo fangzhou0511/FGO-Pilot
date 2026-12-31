@@ -533,6 +533,32 @@ def refresh_third(im):
  return name
 def lineup(im):
  return all(match(im[234:307,x-43:x+46],front[255:288,x-23:x+24])>.74 for x in (92,281))
+def guest_plan():
+ return (LOCAL_PROFILE and not party_ai.own and party_ai.borrowed_role in ('single','aoe')
+         and borrowed_skills.has_plan(party_ai.borrowed_name,party_ai.borrowed_class))
+
+def protected_guests(im,hp):
+ # The red sword for Monstrous Strength can match a party buff exactly.
+ # Reserve the expected lane when the support badge is temporarily hidden.
+ if not guest_plan():return set()
+ marked={i for i in range(3) if hp[i] and guest_badge(im,i)}
+ return marked or ({2} if hp[2] else set())
+
+def live_guest_class(im):
+ if 'ocr' not in globals():return ''
+ labels=ocr.text_rec([cv.resize(im[414:432,392:445],(212,72))])[0]
+ if len(labels)!=1 or labels[0][1]<.84:return ''
+ return borrowed_skills.CLASSES.get(borrowed_skills.norm(labels[0][0]),'')
+
+def named_front(im,hp):
+ # Portraits may move while the initial buffs resolve. Limit this recovery
+ # to the known Eresh / Waver / borrowed damage dealer composition.
+ if not (all(hp) and not party_ai.fixed_party and guest_plan() and guest_badge(im,2)):return False
+ first,second,last=frontline_names(im)
+ return bool(first.endswith('太空埃列什基伽勒') and second.endswith('诸葛孔明')
+             and party_ai.borrowed_class and live_guest_class(im)==party_ai.borrowed_class
+             and borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,last))
+
 def bright_button(im,x):
  return (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.30
 
@@ -1197,7 +1223,7 @@ def buffs(im):
  water=ibuki_team(im,hp,ready,urgent,protect=True) if protect else ibuki_team(im,hp,ready,urgent)
  if protect and water is None:raise TacticHandoff('盖提亚首回合无法核实水伊吹队')
  if water is not None:return water
- if lineup(im):
+ if lineup(im) or named_front(im,hp):
   if stage(im)==3 or danger:
    relief=replacement_skills(im,hp,ready,danger)
    if relief:return relief
@@ -1210,10 +1236,11 @@ def buffs(im):
  controlled=set()
  relief=replacement_skills(im,hp,ready,danger,controlled)
  if relief:return relief
+ protected=protected_guests(im,hp)
  for key,x,t in sorted(skills,key=lambda s:0 if s[0] in ('领导力','全体攻击提升','勇猛') else 1):
   slot=(x-20)//192
   # Before her rank-up Saber has Instinct in place of the NP charge.
-  if hp[slot]<=0 or (slot in controlled and key!='产星'):continue
+  if hp[slot]<=0 or slot in protected or (slot in controlled and key!='产星'):continue
   if key in ('闪避','战续','防御提升','全体防御提升') and not urgent:continue
   if key in ('魔力放出','原初之卢恩','神杀者','俄里翁红魔放') and not (urgent or slot in ready):continue
   if key in ('产星','俄里翁战续','俄里翁集星') and not burst:continue
