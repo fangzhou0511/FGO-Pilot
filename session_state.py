@@ -9,6 +9,8 @@ import time
 LAST_FIGHT = '3001008-3'
 LAST_STORY = '3001008-4'
 FINAL = '3001009-1'
+MASH_SURVIVAL = '3000102-3'
+FIXED_FORMATIONS = ('3000007-1', MASH_SURVIVAL)
 NAVIGATION = {'主线地图','平移所罗门地图','进入主线章节','主线任务','主线推进','重试关卡','返回终端重新定位主线'}
 FINAL_CONTINUE = {'剧情跳过','确认跳过','战斗结算','下一步'}
 
@@ -148,7 +150,7 @@ class Session:
                 mixed=hasattr(party,'ibuki_single_guest') and party.ibuki_single_guest()
                 number = str(number) if custom else ('XIV' if mixed or party.own and s['role']=='ibuki_castoria'
                                                       else 'XV' if party.own else 'I')
-                self._deploy('剧情固定队' if s['key']=='3000007-1' else number,'出战')
+                self._deploy('剧情固定队' if s['key'] in FIXED_FORMATIONS else number,'出战')
         elif label=='退出失效助战':
             s.update(activity='助战失效',wave='',own=False,role='',support='',support_class='',support_levels=[])
             self.event('助战失效')

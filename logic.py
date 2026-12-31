@@ -1,4 +1,5 @@
 import party_ai
+from session_state import MASH_SURVIVAL, FIXED_FORMATIONS
 import babylonia_choices
 import re
 from pathlib import Path
@@ -404,9 +405,25 @@ def locked_pair(rows):
  return [('开始任务',700,402)]
 
 
+def locked_mash(rows):
+ """The first Russian field battle has one weakened Shielder and no party tabs."""
+ from portable_vision import _blocked
+ if party_ai.quest_key!=MASH_SURVIVAL or _blocked(rows):return []
+ def at(label,x,y):
+  return sum(s==label and abs(u-x)<20 and abs(v-y)<10 for s,u,v in rows)==1
+ if (not all(at(*r) for r in (('返回',65,25),('单骑出击',384,27),('队伍确认',695,21),
+               ('盾兵',44,128),('能力',110,211),('弱化',110,224),
+               ('关',531,409),('开始任务',700,402)))
+     or not all(at('出击限制',x,213) and at('仅限特定成员',x,228) and at('能够出击',x,243)
+                for x in (201,321,449,570,690))
+     or any(re.search('确定|取消|恢复|关闭|使用后|攻略提示',s) for s,_,_ in rows)):return []
+ return [('开始任务',700,402)]
+
+
 def launch_formation(rows,im):
- if party_ai.quest_key=='3000007-1' or any(s in ('双人战','只有助战') for s,_,_ in rows):
-  return locked_pair(rows)
+ if party_ai.quest_key in FIXED_FORMATIONS:
+  return locked_mash(rows) if party_ai.quest_key==MASH_SURVIVAL else locked_pair(rows)
+ if any(s in ('双人战','只有助战','单骑出击') for s,_,_ in rows):return []
  return party_ai.formation(im)
 
 

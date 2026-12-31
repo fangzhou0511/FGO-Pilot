@@ -10,7 +10,7 @@ from farm import Farm
 from portable_skills import PROTECTED as SKILL_RISK
 from functools import lru_cache
 from copy import deepcopy
-from session_state import Session
+from session_state import Session, MASH_SURVIVAL, FIXED_FORMATIONS
 import cv2 as cv,numpy as np
 from rapidocr_onnxruntime import RapidOCR
 cv.setNumThreads(2)
@@ -1337,6 +1337,17 @@ def prologue_step(im,hp,ready,danger,now):
  if (danger or min(hp[:2])<.5) and available(45):return cast(45,'玛修防护')
  return []
 
+def mash_survival(im,hp,now):
+ global pending
+ if (party_ai.quest_key!=MASH_SURVIVAL or not hp[0] or any(hp[1:])
+     or not prologue_names(im)[0].endswith('玛修')):return []
+ for x,title in ((45,'防护'),(97,'补充')):
+  if x not in skill_times and bright_button(im,x):
+   skill_times[x]=now
+   pending=(0,now) if x==97 else None
+   return [('技能玛修'+title,x,349)]
+ return []
+
 def buffs(im):
  global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
@@ -1405,6 +1416,8 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ if party_ai.quest_key==MASH_SURVIVAL:
+  return mash_survival(im,hp,now)
  if party_ai.quest_key in PROLOGUE_PAIR:
   return prologue_step(im,hp,ready,danger,now)
  if not (urgent or ready) and all(hp) and king_last_point(im):return []
@@ -1734,7 +1747,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
  return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
 
 def recheck_formation(fresh,after):
- if party_ai.quest_key=='3000007-1':
+ if party_ai.quest_key in FIXED_FORMATIONS:
   from logic import launch_formation
   return launch_formation(read(fresh),after)
  return party_ai.formation(after)

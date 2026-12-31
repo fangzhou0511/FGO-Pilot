@@ -63,6 +63,58 @@ class Synergy(unittest.TestCase):
         self.assertFalse(logic.decide(rows[:-1],im,6))
         self.assertFalse(logic.decide(rows+[('是否购买',382,230)],im,6))
 
+    def test_mash_survival_formation(self):
+        import auto_grind as g
+        import logic
+        rows=[('队伍确认',695,21),('返回',65,25),('单骑出击',384,27),('盾兵',44,128),
+              ('能力',110,211),('弱化',110,224),('关',531,409),('开始任务',700,402)]
+        for x in (201,321,449,570,690):
+            rows.extend([('出击限制',x,213),('仅限特定成员',x,228),('能够出击',x,243)])
+        with patch.object(party,'quest_key','3000102-3'),patch.object(
+                party,'formation',side_effect=AssertionError('normal party')), \
+                patch.object(g,'read',side_effect=lambda f:f):
+            action=[('开始任务',700,402)]
+            self.assertEqual(logic.launch_formation(rows,None),action)
+            self.assertEqual(g.recheck_formation(rows,None),action)
+            for i in range(len(rows)):
+                self.assertFalse(g.recheck_formation(rows[:i]+rows[i+1:],None))
+            for cover in ('攻略提示','取消','恢复行动力','圣晶石','是否支付'):
+                self.assertFalse(g.recheck_formation(rows+[(cover,381,183)],None))
+            party.quest_key='3000102-2'
+            self.assertFalse(logic.launch_formation(rows,None))
+
+    def test_solo_name_retry_on_snow(self):
+        import auto_grind as g
+        import numpy as np
+        frame=np.zeros((432,768,3),np.uint8)
+        with patch.object(party,'quest_key','3000102-3'),patch.object(g,'pending',None), \
+                patch.object(g,'skill_times',{}),patch.object(g,'bright_button',return_value=True), \
+                patch.object(g,'ocr',create=True) as engine:
+            engine.text_rec.side_effect=[
+                ([('再级35玛修',.74),('',0),('',0)],0),([('玛修',.99),('',0)],0)]
+            self.assertEqual(g.mash_survival(frame,(.95,0,0),8),[('技能玛修防护',45,349)])
+
+    def test_mash_survival_protects_only_mash(self):
+        import auto_grind as g
+        def step(hp=(1,0,0)):
+            return g.mash_survival(None,hp,8)
+        with patch.object(party,'quest_key','3000102-3'),patch.object(g,'pending',None), \
+                patch.object(g,'skill_times',{}),patch.object(g,'bright_button',return_value=True), \
+                patch.object(g,'prologue_names',return_value=('等级70玛修','')) as names:
+            self.assertFalse(step((1,1,0)))
+            self.assertFalse(step((0,0,0)))
+            names.return_value=('等级90诸葛孔明','','')
+            self.assertFalse(step())
+            names.return_value=('等级70玛修','','')
+            self.assertEqual(step(),[('技能玛修防护',45,349)])
+            self.assertIsNone(g.pending)
+            self.assertEqual(step(),[('技能玛修补充',97,349)])
+            self.assertEqual(g.pending,(0,8))
+            self.assertFalse(step())
+            party.quest_key='3000103-2'
+            g.skill_times.clear()
+            self.assertFalse(step())
+
     def test_fixed_guest_pair_rechecked_on_fresh_frame(self):
         import auto_grind as g
         import logic
