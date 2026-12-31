@@ -50,8 +50,8 @@ def dialog(im, rows, label='怪力 A+ 等级10'):
                         ('取消',255,255),('决定',512,255)]
 
 
-def waver_board(percent=20, wave='3/3', *, trio=True):
-    im,rows=board(percent=percent,wave=wave)
+def waver_board(percent=20, wave='3/3', *, trio=True, name='狂战士等级90坂田金时'):
+    im,rows=board(name=name,percent=percent,wave=wave)
     im[333:362,222:248]=(235,150,58)
     rows.append(('魔术师等级90诸葛孔明',300,423))
     for x in ((94,286,478) if trio else (286,478)):
@@ -188,6 +188,98 @@ class PortableBorrowedTest(unittest.TestCase):
         cooling,low=waver_board(10)
         self.assertFalse(plan.decide(low+[('剩余2',235,349)],cooling,62))
         self.assertEqual(plan.decide(rows,im,65), [('技能孔明单充',235,349)])
+
+    def test_waver_charges_multiple_confirmed_attackers_then_uses_their_buffs(self):
+        cases = [('摩根','berserker','aoe','狂战士等级100摩根','1/3','渴望的魅力'),
+                 ('赫拉克勒斯','berserker','single','狂战士等级90赫拉克勒斯','3/3','勇猛'),
+                 ('斯卡哈','lancer','single','枪兵等级90斯卡哈','1/1','弑神'),
+                 ('谜之代行者C.I.E.L','moonCancer','single','月之癌等级100C.I.E.L','2/2','相位滑剑')]
+        for name,cls,role,display,wave,buff in cases:
+            with self.subTest(name=name), patch.multiple(
+                    p.party,borrowed_name=name,borrowed_class=cls,borrowed_role=role):
+                im,rows=waver_board(70,wave,name=display)
+                im[332:364,405:550]=0  # No alternate self-charge buttons available.
+                plan=p.SkillPlan()
+                self.assertEqual(plan.decide(rows,im,1), [('技能孔明单充',235,349)])
+                modal,prompt=dialog(im,rows,'鉴识眼 A 等级10')
+                self.assertEqual(plan.decide(prompt,modal,3), [('确认技能',510,254)])
+                pic,target=chooser(im,rows)
+                self.assertEqual(plan.decide(target,pic,5), [('技能指定第3位',573,232)])
+                im,rows=waver_board(100,wave,name=display)
+                self.assertEqual(plan.decide(rows,im,8)[0][0], '技能助战·'+buff)
+
+    def test_waver_uses_skill_levels_but_does_not_assume_upgrade(self):
+        levels=(10,6,9)
+        im,rows=waver_board(100,name='狂战士等级100摩根')
+        with patch.multiple(p.party,borrowed_name='摩根',borrowed_role='aoe'), \
+             patch.object(p.party,'borrowed_levels',levels,create=True), \
+             patch.object(p.borrowed_skills,'waver_target',wraps=p.borrowed_skills.waver_target) as target, \
+             patch.object(p.borrowed_skills,'plan',wraps=p.borrowed_skills.plan) as prepare:
+            self.assertEqual(p.SkillPlan().decide(rows,im,1), [('技能助战·渴望的魅力',426,349)])
+            self.assertFalse(target.call_args.kwargs['boost'])
+            self.assertEqual(target.call_args.kwargs['levels'],levels)
+            self.assertEqual(prepare.call_args.kwargs['levels'],levels)
+            self.assertEqual(target.call_args.args[-1],{1,2,3})
+
+    def test_waver_fills_only_verified_damage_dealer_charge_gaps(self):
+        for name,cls,display,percent in [('摩根','berserker','狂战士等级100摩根',40),
+                                         ('水伊吹','berserker','狂战士等级90伊吹童子',20),
+                                         ('棉被王','saber','剑士等级90阿尔托莉雅',40)]:
+            with self.subTest(name=name), patch.multiple(
+                    p.party,borrowed_name=name,borrowed_class=cls,borrowed_role='aoe'):
+                im,rows=waver_board(percent,name=display)
+                for levels in ((),(1,1,1)):
+                    with patch.object(p.party,'borrowed_levels',levels,create=True):
+                        self.assertFalse(p.SkillPlan().decide(rows,im,1))
+                with patch.object(p.party,'borrowed_levels',(10,10,10),create=True):
+                    plan=p.SkillPlan()
+                    self.assertEqual(plan.decide(rows,im,1), [('技能孔明单充',235,349)])
+                    modal,prompt=dialog(im,rows,'鉴识眼 A 等级10')
+                    self.assertEqual(plan.decide(prompt,modal,3), [('确认技能',510,254)])
+                    pic,target=chooser(im,rows)
+                    self.assertEqual(plan.decide(target,pic,5), [('技能指定第3位',573,232)])
+                    im,rows=waver_board(percent+30,name=display)
+                    self.assertTrue(plan.decide(rows,im,8)[0][0].startswith('技能助战·'))
+
+    def test_waver_requires_live_class_and_same_counter(self):
+        with patch.object(p.party,'borrowed_name','赫拉克勒斯'):
+            for display in ('等级90赫拉克勒斯','骑兵等级90赫拉克勒斯','狂战士等级90摩根'):
+                im,rows=waver_board(70,name=display)
+                self.assertFalse(p.SkillPlan().decide(rows,im,1))
+            im,rows=waver_board(70,'2/3',name='狂战士等级90赫拉克勒斯')
+            self.assertFalse(p.SkillPlan().decide(rows,im,1))
+            im[386:389,504:560]=0
+            self.assertEqual(p.SkillPlan().decide(rows,im,1), [('技能孔明单充',235,349)])
+        im,rows=waver_board(70)
+        modal,prompt=dialog(im,rows,'鉴识眼 A 等级10')
+        pic,target=chooser(im,rows)
+        for source,replacement in [('3/3','1/1'),('3/3','2/3'),('3/3',''),('还剩1名','还剩5名')]:
+            for phase in ('prompt','target'):
+                plan=p.SkillPlan()
+                self.assertEqual(plan.decide(rows,im,1), [('技能孔明单充',235,349)])
+                if phase=='target':
+                    self.assertTrue(plan.decide(prompt,modal,3))
+                actual=prompt if phase=='prompt' else target
+                changed=[(s.replace(source,replacement),x,y) for s,x,y in actual]
+                self.assertFalse(plan.decide(changed,modal if phase=='prompt' else pic,5))
+                self.assertFalse(plan.decide(target,pic,6))
+
+    def test_waver_cannot_switch_attackers_or_roles_in_dialog(self):
+        im,rows=waver_board(70)
+        modal,prompt=dialog(im,rows,'鉴识眼 A 等级10')
+        pic,target=chooser(im,rows)
+        for phase in ('prompt','target'):
+            for changes in ({'borrowed_name':'赫拉克勒斯'},{'borrowed_role':'aoe'},{'own':True}):
+                plan=p.SkillPlan()
+                self.assertEqual(plan.decide(rows,im,1), [('技能孔明单充',235,349)])
+                if phase=='target':
+                    self.assertTrue(plan.decide(prompt,modal,3))
+                actual=prompt if phase=='prompt' else target
+                if 'borrowed_name' in changes:
+                    actual=[(s.replace('坂田金时','赫拉克勒斯'),x,y) for s,x,y in actual]
+                with patch.multiple(p.party,**changes):
+                    self.assertFalse(plan.decide(actual,modal if phase=='prompt' else pic,5))
+                self.assertFalse(plan.decide(target,pic,6))
 
     def test_low_hp_early_buff_requires_verified_skill(self):
         im, rows=board(percent=165,wave='2/3')

@@ -108,7 +108,7 @@ class Session:
         s['last'] = label
         if label=='指定关卡':
             s.update(key='farm/'+s['farm']['quest'],quest=s['farm']['quest'],activity='选关',
-                     attempt=0,mode=party.mode,enemy=party.enemy,role='',own=False,party='',wave='',support='',support_class='')
+                     attempt=0,mode=party.mode,enemy=party.enemy,role='',own=False,party='',wave='',support='',support_class='',support_levels=[])
             self.event('指定关卡')
         elif label=='主线任务':
             s.pop('farm',None)
@@ -119,7 +119,7 @@ class Session:
             if q:
                 title = f"第{q['section']}节 {title} · {q['phase']}/{q['total']}"
             s.update(key=key, quest=title, activity='选关', attempt=0, enemy=party.enemy,
-                     mode=party.mode, role='', support='', support_class='', own=False, party='', wave='')
+                     mode=party.mode, role='', support='', support_class='', support_levels=[], own=False, party='', wave='')
             if key==FINAL:
                 s['final'] = True
             elif key in (LAST_FIGHT,LAST_STORY):
@@ -128,7 +128,8 @@ class Session:
         elif label in ('高等级助战','剧情助战'):
             s.update(role=party.borrowed_role,own=party.own,activity='编队',
                      support=getattr(party,'borrowed_name','') or party.borrowed_role,
-                     support_class=getattr(party,'borrowed_class',''))
+                     support_class=getattr(party,'borrowed_class',''),
+                     support_levels=list(getattr(party,'borrowed_levels',())))
             self.event('选择助战',role=s['role'],own=s['own'],support=s['support'])
         elif label in ('开始任务','开始战斗'):
             if s['activity']!='出战':
@@ -144,7 +145,7 @@ class Session:
                 s.update(attempt=n,activity='出战',party=number,wave='')
                 self.event('出战',party=s['party'])
         elif label=='退出失效助战':
-            s.update(activity='助战失效',wave='',own=False,role='',support='')
+            s.update(activity='助战失效',wave='',own=False,role='',support='',support_class='',support_levels=[])
             self.event('助战失效')
         elif label=='攻击':
             s['activity']='战斗'

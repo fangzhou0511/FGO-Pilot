@@ -6,7 +6,7 @@
 
 在 Windows 上用本机控制台管理 MuMu 里的国服 FGO
 
-[快速开始](#快速开始) · [第一次推关](#第一次推关) · [日常与活动](docs/routines.md) · [重复刷本](#重复刷本) · [仓库和编队](#仓库和编队) · [验证记录](docs/testing.md) · [更新日志](CHANGELOG.md)
+[快速开始](#快速开始) · [第一次推关](#第一次推关) · [日常与活动](docs/routines.md) · [重复刷本](#重复刷本) · [仓库和编队](#仓库和编队) · [辅助与主输出](docs/synergy.md) · [验证记录](docs/testing.md) · [更新日志](CHANGELOG.md)
 
 </div>
 

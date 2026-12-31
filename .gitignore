@@ -18,6 +18,10 @@
 !/test_babylonia.py
 !/babylonia_choices.py
 !/test_babylonia_choices.py
+!/support_levels.py
+!/test_support_levels.py
+!/test_synergy.py
+!/docs/synergy.md
 !/test_borrowed_skills.py
 !/test_borrowed_portable.py
 !/bootstrap.ps1

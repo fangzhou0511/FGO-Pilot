@@ -1,4 +1,4 @@
-"""Template-free CN battle skills, including a verified Waver-to-Kintoki charge."""
+"""Template-free CN battle skills, including verified Waver charges for borrowed attackers."""
 from dataclasses import dataclass
 import re
 
@@ -57,14 +57,19 @@ def _borrowed_key(rows):
     return borrowed_skills.identify(party.borrowed_name, party.borrowed_class, _name(rows, 2))
 
 
+def _counter(rows):
+    pairs = {(s[0],s[2]) for s,x,y in rows if 518 < x < 578 and y < 31
+             and re.fullmatch(r'[123][/1][123]0?',s) and s[0] <= s[2]}
+    return pairs.pop() if len(pairs)==1 else ()
+
+
 def _wave(rows):
     if any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47 for s,x,y in rows):
         return 1
-    pairs = {(s[0],s[2]) for s,x,y in rows if 518 < x < 578 and y < 31
-             and re.fullmatch(r'[123][/1][123]0?',s) and s[0] <= s[2]}
-    if len(pairs) != 1:
+    counter = _counter(rows)
+    if not counter:
         return 0
-    current, total = pairs.pop()
+    current, total = counter
     return 3 if current == total else int(current)
 
 
@@ -179,9 +184,16 @@ def _prompt(rows, a, expected):
 WAVER_CHARGE = borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
 
 
+def _support_state(rows):
+    # Keep the actual counter as well as the tactical wave. For example both
+    # 1/1 and 3/3 are final waves but must never share a pending action.
+    return _borrowed_key(rows), party.borrowed_role, _counter(rows), _wave(rows)
+
+
 def _charge_party(a, rows, caster):
     """The modal covers the assist badge, but not the nameplates or blue HP bars."""
-    if (party.borrowed_role != 'single' or _borrowed_key(rows) != borrowed_skills.KINTOKI
+    if (not _counter(rows) or not _borrowed_key(rows)
+            or not borrowed_skills.identify(party.borrowed_name,'',_name(rows,2))
             or not re.fullmatch(r'(?:魔术师)?(?:等级\d{1,3})?诸葛孔明', _name(rows,caster))):
         return ()
     alive = []
@@ -210,7 +222,7 @@ def _charge_target(a, count):
     expected = (195,384,573) if count==3 else (290,478)
     if any(abs(110+(lo+hi)//2-x)>32 for (lo,hi),x in zip(runs,expected)):
         return None
-    # Kintoki is the last live slot. Never tap a gap or the previous 3-unit position.
+    # The attacker is the last live slot. Never tap a gap or a previous 3-unit position.
     lo,hi = runs[-1]
     x = expected[-1]-110
     if lo+10 < x < hi-10 and mask[50:90,x-12:x+12].mean()>.25:
@@ -226,6 +238,7 @@ class Pending:
     start: float
     charging: tuple = ()
     confirmed: bool = False
+    support: tuple = ()
 
 
 class SkillPlan:
@@ -252,20 +265,20 @@ class SkillPlan:
             return None
         available = {n for n,x in enumerate(CENTERS[2],1)
                      if self._available((2,actor,n),_lit(a,rows,x),now)}
-        levels = [_percent(a,rows,i) for i in range(3)]
-        ready = {i for i,v in enumerate(levels) if v==100}
+        meters = [_percent(a,rows,i) for i in range(3)]
+        ready = {i for i,v in enumerate(meters) if v==100}
         wave = _wave(rows)
-        rescue = rescue_single(a, party.own, party.borrowed_role)
-        if actor == borrowed_skills.KINTOKI and party.borrowed_role=='single':
-            want = (wave==3 or rescue) and borrowed_skills.kintoki_waver(levels[2],2 in available)
-            for slot in (0,1):
-                key = (slot,'waver',1)
-                # Observe the cooldown even if the last charge already filled the bar.
-                if (_charge_party(a,rows,slot) and
-                        self._available(key,_lit(a,rows,CENTERS[slot][0]),now) and want):
-                    return (3,key,'孔明单充')
-        step = borrowed_skills.plan(actor, party.borrowed_role, wave, ready, levels[2],
-                                    available, danger=enemy_gauges(a)[0], rescue=rescue)
+        context = (actor,party.borrowed_role,wave,ready,meters[2],available)
+        status = dict(danger=enemy_gauges(a)[0], levels=getattr(party,'borrowed_levels',()),
+                      rescue=rescue_single(a,party.own,party.borrowed_role))
+        for slot in (0,1):
+            key = (slot,'waver',1)
+            # A lit button alone cannot prove the upgraded damage bonus.
+            if (_charge_party(a,rows,slot)
+                    and self._available(key,_lit(a,rows,CENTERS[slot][0]),now)
+                    and borrowed_skills.waver_target(*context,boost=False,**status)):
+                return (3,key,'孔明单充')
+        step = borrowed_skills.plan(*context,**status)
         if step:
             skill, label = step
             return (3, (2,actor,skill), label)
@@ -275,6 +288,10 @@ class SkillPlan:
         a = normalize(im)
         rows = _rows(rows)
         p = self.pending
+        if p and p.support and (p.confirmed or any('技能使用' in s for s,_,_ in rows)):
+            if _support_state(rows)!=p.support:
+                self.pending = None
+                return []
         if p and p.confirmed:
             # Only a verified, recent targeted skill can pass this one chooser.
             chooser = [r for r in rows if r[0]=='请选择对象' and 337<r[1]<431 and 104<r[2]<127]
@@ -409,6 +426,8 @@ class SkillPlan:
         self.pending = Pending(slot, actor, label, now)
         if actor=='waver' and skill==1:
             self.pending.charging = _charge_party(a,rows,slot)
+        if self.pending.charging or isinstance(actor,tuple):
+            self.pending.support = _support_state(rows)
         self.used[key] = now
         self.cooling.discard(key)
         return [(label if isinstance(actor,tuple) else '技能'+label, CENTERS[slot][skill-1], 349)]

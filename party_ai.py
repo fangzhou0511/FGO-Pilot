@@ -16,6 +16,7 @@ info = logging.getLogger('grind').info
 mode, enemy, tries, own = 'aoe', '', 0, False
 quest_key, waves, borrowed_role = '', 0, ''
 scene_key, borrowed_name, borrowed_class = '', '', ''
+borrowed_levels = ()
 WAR = {
     106: ('卡美洛', '第六特异点', '神圣圆桌'), 107: ('巴比伦', '第七特异点', '绝对魔兽'),
     108: ('所罗门', '终局特异点', '冠位时间神殿'), 300: ('序／2018',),
@@ -226,7 +227,8 @@ def _lookup(title, war, section, phase, spot=''):
 
 
 def plan(rows, im, pt):
-    global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name, borrowed_class
+    global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name, borrowed_class, borrowed_levels
+    borrowed_levels = ()
     mode, enemy, tries, own = 'aoe', '', 0, False
     borrowed_role, quest_key, waves = '', '', 0
     scene_key, borrowed_name, borrowed_class = '', '', ''
@@ -337,7 +339,7 @@ def _ibuki_castoria(name,np_name,kind,cls):
     def near(value,expected):
         return abs(len(value)-len(expected))<=1 and SequenceMatcher(None,value,expected).ratio()>=.86
     return (near(name,'阿尔托莉雅卡斯特') and
-            (title.startswith('环抱着你的希望之星') or near(title,'环抱着你的希望之星')))
+            (title=='真圆集结誓约之星' or title.startswith('环抱着你的希望之星') or near(title,'环抱着你的希望之星')))
 
 
 def _affinity(cls):
@@ -363,12 +365,12 @@ def _affinity(cls):
 
 
 def support_state():
-    return tries, own, borrowed_role, borrowed_name, borrowed_class
+    return tries, own, borrowed_role, borrowed_name, borrowed_class, borrowed_levels
 
 
 def restore_support(snapshot):
-    global tries, own, borrowed_role, borrowed_name, borrowed_class
-    tries, own, borrowed_role, borrowed_name, borrowed_class = snapshot
+    global tries, own, borrowed_role, borrowed_name, borrowed_class, borrowed_levels
+    tries, own, borrowed_role, borrowed_name, borrowed_class, borrowed_levels = snapshot
 
 
 def ready_list(rows):

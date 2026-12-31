@@ -37,11 +37,94 @@ def kintoki_waver(percent, self_ready):
     return 70 <= percent < 100 or (self_ready and 20 <= percent < 50)
 
 
-def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False):
-    """Use the same wave policy as card selection. Re-read NP after each tap."""
-    if not RULES.get(key) or role not in ('single', 'aoe'):
+# Only use a level curve checked for this skill. Other skills retain their
+# reviewed floor, even if the name or class looks similar.
+_CURVES = {
+    '动物会话': 2, '沙滩启示录': 2, '渴望的魅力': 1, '龙之心': 1,
+    '千里眼（超越）': 1, '闪耀之路': 1,
+}
+
+
+def level_bonus(levels, slot):
+    if not isinstance(levels, (list, tuple)) or len(levels) != 3 or slot not in (1,2,3):
         return None
-    if wave in (1, 2) and 2 not in early_np(set(ready) | {2}, wave, False, role, [1], danger, rescue=rescue):
+    level = levels[slot-1]
+    if type(level) is not int or not 1 <= level <= 10:
+        return None
+    return 10 if level == 10 else level-1
+
+
+def charge_amount(key, slot, title, floor, levels):
+    bonus = level_bonus(levels, slot)
+    if bonus is None:
+        # A borrowed Kintoki may have 50%. Re-read after the cast, never
+        # assume the gauge is full on the strength of this estimate.
+        return 50 if key == KINTOKI and slot == 2 else floor
+    return floor + _CURVES.get(title, 0)*bonus
+
+
+def castoria_charge(levels):
+    # Unknown levels use the minimum. Do not count the NP gain buff as NP.
+    return 20 + (level_bonus(levels,1) or 0), 10 + (level_bonus(levels,2) or 0)
+
+
+def target_self(key, role, wave, ready, percent, available, *, levels=(), waver=False,
+                danger=False, rescue=False):
+    """Verified targeted skills only. Caller must also verify the ally chooser."""
+    if (wave not in (1,2,3) or 2 not in available or
+            not may_fire(key,role,wave,ready,danger,rescue)):
+        return None
+    if key == ('伊吹童子','berserker') and 2 in ready:
+        return PREFIX+'夏日啦啦队队长'
+    if key == ('斯卡哈','lancer') and (2 in ready or (not waver and 80 <= percent < 100)):
+        # The old skill also boosts Quick but gives no NP. Always re-read.
+        return PREFIX+'原初之卢恩' if 2 in ready else PREFIX+'原初之卢恩补充'
+    if key == ('摩根','berserker') and 2 not in ready:
+        lake = 10 + (level_bonus(levels,2) or 0)
+        charisma = 20 + (level_bonus(levels,1) or 0) if 1 in available else 0
+        missing = 100-percent
+        if charisma < missing <= charisma + lake + (30 if waver else 0):
+            if not waver or missing > charisma+30:
+                return PREFIX+'湖之加护/阿瓦隆妖精'
+    return None
+
+
+def may_fire(key, role, wave, ready, danger, rescue):
+    if not RULES.get(key) or role not in ('single', 'aoe'):
+        return False
+    return wave not in (1,2) or 2 in early_np(set(ready) | {2}, wave, False, role, [1],
+                                             danger, rescue=rescue)
+
+
+def waver_target(key, role, wave, ready, percent, available, *, danger=False,
+                 rescue=False, levels=(), boost=False, targeted=False):
+    """Allocate one verified targeted charge. A new frame plans the next cast."""
+    if wave not in (1,2,3) or not may_fire(key,role,wave,ready,danger,rescue):
+        return False
+    if 2 in ready:
+        return bool(boost and wave == 3)
+    if not 0 <= percent < 100:
+        return False
+    if key == KINTOKI and level_bonus(levels,2) is None:
+        return kintoki_waver(percent,2 in available)
+    pool = [(charge_amount(key, slot, titles[0], floor, levels), kind)
+            for slot, titles, kind, _, floor in RULES[key] if floor and slot in available]
+    missing = 100 - percent
+    # Only a profile able to verify and select a friendly target can
+    # follow this with Primordial Rune. Check the meter after both.
+    if targeted and key == ('斯卡哈','lancer') and 2 in available and 30 < missing <= 50:
+        return True
+    if any(n >= missing and kind == 'mixed' for n,kind in pool):
+        return False
+    if missing <= 30:
+        return True
+    # If self-charge alone suffices, keep Waver for the next wave.
+    return any(n < missing <= n+30 for n,_ in pool) and not any(n >= missing for n,_ in pool)
+
+
+def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False, levels=()):
+    """Use the same wave policy as card selection. Re-read NP after each tap."""
+    if not may_fire(key,role,wave,ready,danger,rescue):
         return None
     full = 2 in ready
     if not full and (wave == 0 or not 0 <= percent < 100):
@@ -51,8 +134,6 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
             # HP recovery and resistance, not a damage multiplier. Do not
             # undo a low-HP early-wave NP decision by healing before it.
             return 3, PREFIX + '天性的肉体'
-        if not full and 2 in available and percent >= 50:
-            return 2, PREFIX + '动物会话'
     candidates = []
     for slot, titles, kind, turns, amount in RULES[key]:
         if slot not in available:
@@ -62,6 +143,7 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
                 continue
             priority = -turns  # longer buffs first, one-turn boosts last
         else:
+            amount = charge_amount(key, slot, titles[0], amount, levels)
             if not amount or percent + amount < 100:
                 continue
             priority = (kind != 'mixed', amount)

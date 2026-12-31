@@ -4,7 +4,7 @@ from pathlib import Path
 os.chdir(Path(__file__).resolve().parent)
 from logging.handlers import RotatingFileHandler
 from probe import adb,focus,reconnect
-import fruit,party_ai,borrowed_skills
+import fruit,party_ai,borrowed_skills,support_levels
 import settings
 from farm import Farm
 from portable_skills import PROTECTED as SKILL_RISK
@@ -155,6 +155,10 @@ def reserve_np(result,wave,own,role,danger=False,*,intact=True,rescue=False):
  if own and role=='ibuki_castoria':
   cards={(246,385,523).index(p[1]):p for p in result}
   return [cards[i] for i in tactics.ibuki_nps(cards,wave,danger)]
+ if (own and role=='castoria' and intact and wave==3
+     and any(p[:2]==('血染的王鬼',246) for p in result)
+     and any(p[1]==523 for p in result)):
+  return sorted(result,key=lambda p:-p[1])
  if wave not in (1,2):return result
  positions=(246,385,523)
  cards={positions.index(p[1]):p for p in result}
@@ -263,7 +267,8 @@ def choose(im,attack_hint=None):
  result=[p for p in result if p[1] not in blocked and p[1] not in played]
  if ibuki_front and party_ai.own and party_ai.borrowed_role=='ibuki_castoria':
   result=[('伊吹御灵·八脉怒涛',x,y) if x==246 else (name,x,y) for name,x,y in result]
- result=reserve_np(result,wave,party_ai.own,active_role(),danger,intact=ibuki_front,rescue=rescue)
+ intact=ibuki_front if active_role()!='castoria' else time.monotonic()-skill_times.get('arts_front',-999)<15
+ result=reserve_np(result,wave,party_ai.own,active_role(),danger,intact=intact,rescue=rescue)
  if rescue and any(p[1]==523 for p in result):info('单体助战低血量 波次%s 提前使用宝具',wave)
  def weight(x):
   card=im[306:378,x-59:x+59]
@@ -372,8 +377,7 @@ def combo(im,hp,ready,danger,finish=False):
   if available(x):return cast(x,name)
  # Spend party-wide batteries first. Recheck the actual guest before
  # allocating Waver's targeted 30%, including after a substitution.
- if (party_ai.borrowed_role=='single' and not party_ai.own and hp[2]
-     and borrowed_skills.norm(party_ai.borrowed_name) in ('坂田金时','狂金时','金时')):
+ if party_ai.borrowed_role in ('single','aoe') and not party_ai.own and hp[2]:
   step=borrowed_step(im,hp,ready,tactics.enemy_gauges(im)[0],
                      waver=bool(hp[1] and available(235) and bright_button(im,235)))
   if step:return step
@@ -394,11 +398,9 @@ def combo(im,hp,ready,danger,finish=False):
        and match(im[326:370,x-21:x+21],ref[332:364,x-16:x+16])>.93
        and (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25):
     return cast(x,label,2)
- if current=='剑王' and available(532) and 2 not in ready and npct[2]>=18:return cast(532,'光辉之路')
+ if current=='剑王' and available(532) and 2 not in ready and npct[2]>=18:return cast(532,'闪耀之路')
  if current=='狂阿周那' and 2 not in ready and npct[2]>=18 and now-skill_times.get(478,-999)>35 and match(im[326:370,457:499],tactics.pic('arjuna')[332:364,462:494])>.93:
   return cast(478,'阿周那充能')
- if current=='光狐' and 2 not in ready and 48<=npct[2]<78 and now-skill_times.get(426,-999)>35 and match(im[326:370,405:447],tactics.pic('frame482')[332:364,410:442])>.95:
-  return cast(426,'光狐充能',2)
  if (danger or wave==3) and current=='狂库':
   for x,name in ((426,'狂库削弱'),(478,'狂库回避'),(532,'狂库战续')):
    if now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],tactics.pic('frame527')[332:364,x-16:x+16])>.94:
@@ -445,7 +447,9 @@ def arts_team(im,ready,urgent):
  for f,src,x in refs:
   if match(im[232:309,x-46:x+46],tactics.pic(f)[253:290,src-23:src+23])<.72:return []
  now=time.monotonic()
+ skill_times['arts_front']=now
  for x,key,target in [(426,'术呆群充',None),(235,'兽艾蕾群充',None),(478,'术呆单充',0),(45,'大公吸血',None),(97,'大公攻防',None),(150,'大公战续',None),(532,'术呆蓝放',0)]:
+  if x==45 and party_ai.quest_key in tactics.WAIT_ENEMY_NP:continue
   if x in (478,45) and 0 in ready:continue
   if x==532 and not (urgent or 0 in ready):continue
   if now-skill_times.get(x,-999)<50:continue
@@ -509,7 +513,7 @@ def replacement_skills(im,hp,ready,danger,controlled=None):
    for j,src,label,enabled in ((2,341,'大公战续',danger or hp[i]<.45),
                                (0,235,'大公汲取',danger or i not in ready),
                                (1,288,'鲜血的传承',True)):
-    if enabled:
+    if enabled and not (j==0 and party_ai.quest_key in tactics.WAIT_ENEMY_NP):
      act=cast(i,buttons[j],ref,src,label)
      if act:return act
    # Unupgraded variants have different defense and guts icons.
@@ -519,8 +523,15 @@ def replacement_skills(im,hp,ready,danger,controlled=None):
     if act:return act
   if Path('samples/scathach_relief.png').is_file():
    ref=tactics.pic('scathach_relief')
-   if portrait(x,ref,281) and (danger or i in ready or min(h for h in hp if h>0)<.3):
-    act=cast(i,buttons[0],ref,235,'斯卡哈闪避') or cast(i,buttons[1],ref,288,'原初之卢恩',i)
+   if portrait(x,ref,281):
+    meter=(94,286,478)[i]
+    charge=(im[408,meter:meter+82,2]>120).mean()
+    if not (danger or i in ready or min(h for h in hp if h>0)<.3 or
+            (stage(im)==3 and charge>=.8)):continue
+    rune='原初之卢恩补充' if i not in ready and charge>=.8 else '原初之卢恩'
+    act=cast(i,buttons[0],ref,235,'斯卡哈闪避') or cast(i,buttons[1],ref,288,rune,i)
+    if not act and i in ready and bright_button(im,buttons[2]):
+     act=cast(i,buttons[2],ref,341,'弑神')
     if act:return act
  return []
 
@@ -581,7 +592,9 @@ def ibuki_team(im,hp,ready,danger):
             if now-skill_times.get(x,-999)>35 and
             (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
  step=tactics.ibuki_step(slot,available,npct,team=ibuki_front,
-                         final=tactical_wave(im)==3,danger=danger)
+                         final=tactical_wave(im)==3,danger=danger,
+                         caster_charge=borrowed_skills.castoria_charge(party_ai.borrowed_levels),
+                         np_boost=ibuki_front)
  if step:
   x,name,target=step
   skill_times[x]=now
@@ -617,13 +630,23 @@ def borrowed_step(im,hp,ready,danger,*,waver=False):
  display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
  key=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,display)
  pct=100 if 2 in ready else min(99,round(100*(im[408,478:560,2]>120).mean()))
- if (key==borrowed_skills.KINTOKI and role=='single' and waver and hp[1]
-     and (wave==3 or rescue) and borrowed_skills.kintoki_waver(pct,2 in available)):
+ levels=party_ai.borrowed_levels
+ target=borrowed_skills.target_self(key,role,wave,ready,pct,available,levels=levels,
+                                    waver=waver,danger=danger,rescue=rescue)
+ if target:
+  pending=(2,now)
+  skill_times[478]=now
+  info('助战自选 %s %s 目标3',key[0],target)
+  return [(target,478,349)]
+ if waver and hp[1] and borrowed_skills.waver_target(
+     key,role,wave,ready,pct,available,danger=danger,rescue=rescue,levels=levels,boost=True,targeted=True):
   skill_times[235]=now
   pending=(2,now)
-  info('金时联合充能 NP约%d%% 孔明单充30%% 二技能可用%s，重读后决定下一步',pct,2 in available)
-  return [('技能孔明支援金时',235,349)]
- step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue)
+  label='技能孔明支援金时' if key==borrowed_skills.KINTOKI else '技能孔明支援输出'
+  if 2 in ready:label='技能孔明宝威'
+  info('联合充能 %s NP约%d%% %s 目标3，重读后决定下一步',key[0],pct,label)
+  return [(label,235,349)]
+ step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue,levels=levels)
  if not step:return []
  slot,label=step
  x=buttons[slot-1]
@@ -660,6 +683,7 @@ def buffs(im):
  if max(match(im[324:383,620:740],t) for t in (atk,tactics.pic('frame235')[342:378,645:715],tactics.pic('frame203')[342:378,645:715]))<.81:return []
  hp,ready,danger,finish=tactics.gauges(im)
  ready=verify_charge(im,ready)
+ skill_times.pop('arts_front',None)
  ibuki_front=False
  refresh_third(im)
  charged.clear()
@@ -904,12 +928,17 @@ def skill_dialog(acts,rows,last_action,elapsed):
  if requested_skill(last_action,elapsed):
   titles={'技能水伊吹群攻强化':'盛夏的女神','技能水伊吹自充':'沙滩启示录','技能水伊吹蓝红强化':'夏日啦啦队队长'}
   titles.update({'技能'+s:s for s in ('予天以星','予地以花','予人以爱')})
-  if party_ai.borrowed_role=='ibuki_castoria':
-   titles.update({'技能术呆蓝放':'选定之剑','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护'})
   expected=titles.get(last_action)
   label=borrowed_skills.PREFIX+'龙之炉心/魔力放出' if last_action=='技能龙之炉心' else last_action
-  if last_action=='技能孔明支援金时':label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
+  if last_action in ('技能孔明支援金时','技能孔明支援输出'):label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
+  if last_action=='技能孔明宝威':label=borrowed_skills.PREFIX+'时钟塔的奇宝'
+  aliases={'技能弑神':'弑神','技能闪耀之路':'闪耀之路','技能原初之卢恩':'原初之卢恩',
+           '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}
+  if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]
+  rune=last_action in ('技能原初之卢恩补充',borrowed_skills.PREFIX+'原初之卢恩补充')
+  if rune:label=borrowed_skills.PREFIX+'原初之卢恩'
   mismatch=label.startswith(borrowed_skills.PREFIX) and not borrowed_skills.matches(label,rows)
+  if rune and not any('np增加' in borrowed_skills.norm(s) and 165<y<231 for s,x,y in rows):mismatch=True
   if mismatch or (expected and not any(expected in s and 135<=y<=170 for s,x,y in rows)):
    return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
   return [('确认技能',510,254)]
@@ -1000,6 +1029,7 @@ def main():
   party_ai.borrowed_role,party_ai.own=state['role'],state['own']
   party_ai.borrowed_name=state.get('support','')
   party_ai.borrowed_class=state.get('support_class','')
+  party_ai.borrowed_levels=tuple(state.get('support_levels') or ())
   party_ai.quest_key=state['key'] if state['key'] in party_ai.BOSSES else ''
   party_ai.waves=party_ai.BOSSES.get(party_ai.quest_key,{}).get('waves',0)
  info('启动 PID=%d',os.getpid())
@@ -1179,6 +1209,7 @@ def main():
     label=acts[0][0]
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
     if (expired or stale(im,after,x,y) or (check_bars and np_changing(im,after)) or
+        label=='高等级助战' and support_levels.changed(im,after,y-30) or
         label in ('开始任务','开始战斗') and party_ai.formation(after)!=acts or
         label in ('确认技能','取消未发起技能') and skill_changed(im,after)):
      plan=restore_skills(before_skills)
@@ -1230,6 +1261,14 @@ def main():
      if action[0]=='确认技能' and last_action.startswith(borrowed_skills.PREFIX):skill_times['borrowed_np']=last_sent
      if action[2] in (113,300):skill_times.pop('borrowed_np',None)
      last_action=action[0]
+     if last_action=='退出失效助战':
+      party_ai.borrowed_name=party_ai.borrowed_class=party_ai.borrowed_role=''
+      party_ai.own=False
+     if last_action in ('指定关卡','高等级助战','剧情助战','退出失效助战'):
+      party_ai.borrowed_levels=()
+      if last_action=='高等级助战' and action[2]<404:
+       party_ai.borrowed_levels=support_levels.read_levels(a,rows,action[2]-30,ocr.text_rec)
+       info('所选助战技能等级 %s（0 为未知）',party_ai.borrowed_levels)
      if last_action=='取消未发起技能':revoke_prompt(plan)
      resume.sent(last_action)
      apples.sent(action[0],last_sent)

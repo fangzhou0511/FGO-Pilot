@@ -65,7 +65,8 @@ def ibuki_nps(slots,wave,danger):
  order=(1,2,0) if danger or wave==3 else (0,)
  return [i for i in order if i in slots]
 
-def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False):
+def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
+               caster_charge=(30,20),np_boost=False):
  # Only one action at a time. Re-evaluate the real gauge and cooldowns
  # before each subsequent action. Fixed amounts are for a 6/6/6 Ibuki.
  a,b,c=((45,97,150),(235,288,341),(426,478,532))[slot]
@@ -77,12 +78,14 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False):
  if final or danger:
   if 341 in available:return 341,'军师的指挥',None
   if 426 in available:return 426,'术呆群充',None
+  if final and np_boost and 235 in available and np_percent>=100:
+   return 235,'孔明宝威',0
  if np_percent>=100:return None
  # Select an efficient battery, including underlevelled supports whose
  # actual charge may fall short. The next frame decides if more is needed.
  missing=100-np_percent
  pool=[(10,341,'军师的指挥',None),(10,288,'军师的忠言',None),
-       (20,478,'术呆单充',0),(30,426,'术呆群充',None),(30,235,'孔明单充',0)]
+       (caster_charge[1],478,'术呆单充',0),(caster_charge[0],426,'术呆群充',None),(30,235,'孔明单充',0)]
  choices=[p for p in pool if p[1] in available]
  if choices:
   return min(choices,key=lambda p:(p[0]<missing-1,abs(p[0]-missing)))[1:]
