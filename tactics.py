@@ -470,6 +470,16 @@ def defense_arts(nps,owners,roles,colors,crits,values,caster):
           if len(nps)==2 or len({owners[x] for x in seq})>=2)
  return max(choices,key=rank,default=())
 
+def duo_arts(best,roles,colors,crits,values):
+ # When the Caster cannot Brave Chain, use Mash's Arts cards to give
+ # her the extra 20 NP. Keep a strong critical or a full damage chain.
+ if (all(roles[x]=='attacker' for x in best)
+     or any(roles[x]=='attacker' and crits[x]>=80 for x in XS)
+     or any(not roles[x] for x in XS)):return ()
+ pool=[x for x in XS if colors[x]=='B']
+ if len(pool)<3 or not any(roles[x]=='attacker' for x in pool):return ()
+ return tuple(sorted(pool,key=lambda x:(roles[x]=='attacker',values[x]))[-3:])
+
 def helper_arts(nps,owners,roles,colors,crits,values):
  # In an all-support hand, charge both helpers. A participating servant
  # receives the chain bonus only once, regardless of their card count.
@@ -532,6 +542,9 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   chain=helper_arts(tuple(p[1] for p in result),owners,roles,colors,crits,values)
   if chain:return result,chain
  best=select(values,owners,crits,colors,roles=roles)
+ if role=='prologue_pair' and not result and 30<=filled_np(im,1)<=68:
+  arts=duo_arts(best,roles,colors,crits,values)
+  if arts:return [],arts
  if (opener_hp and not boosted and role=='single' and len(result)==1 and result[0][1]==246
      and guest_opener(opener_hp,best,owners,roles,colors,effective)):
   return [],best

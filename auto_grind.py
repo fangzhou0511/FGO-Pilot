@@ -1282,27 +1282,41 @@ def prologue_names(im):
     if not names[i] and confidence>=.86:names[i]=party_ai.norm(name)
  return names
 
+def princess_immunity_window(im):
+ # The Caster's Golden Rule lasts two turns. The red HP detector does
+ # not see a green break bar. Count the three central pips directly.
+ if wave_pair(im)!=(1,1):return False
+ b,g,r=cv.split(im[42:51,247:280])
+ red=(r>185)&(b<124)&(g<135)
+ gold=(r>205)&(b<129)&(g>135)
+ def lit(mask,i):return mask[:,11*i:11*i+11].sum()>=24
+ return (all(lit(red,i) for i in range(3))
+         or (lit(gold,0) and lit(gold,1) and not lit(gold|red,2)))
+
 def prologue_step(im,hp,ready,danger,now):
  global pending,master_plan
  key=party_ai.quest_key
  if key not in PROLOGUE_PAIR:return None
- if not (hp[0] and hp[1] and not hp[2] and guest_badge(im,0) and guest_badge(im,1)):return []
+ if not hp[1] or hp[2] or not guest_badge(im,1):return []
  mash,vinci=prologue_names(im)
- if not (mash.endswith('玛修') and vinci.endswith('达芬奇')):return []
+ if not vinci.endswith('达芬奇'):return []
+ duo=bool(hp[0] and guest_badge(im,0) and mash.endswith('玛修'))
+ if not duo and (hp[0] or key!='3000007-1'):return []
  if key=='3000007-1' and 'princess' not in skill_times and princess_target(im):
   skill_times['princess']=now
   return [('锁定皇女',224,24)]
  if key=='3000006-1' and not danger and hp[1]>.60 and wave_pair(im)!=(2,2):return []
  def available(x):
-  return x not in skill_times and bright_button(im,x)
+  return (duo or x>192) and x not in skill_times and bright_button(im,x)
  def cast(x,title,target=None):
   global pending
   skill_times[x]=now
   pending=None if target is None else (target,now)
   return [('技能'+title,x,349)]
+ if key=='3000007-1' and available(288) and princess_immunity_window(im):
+  return cast(288,'术达芬奇持续充能')
  if 1 in ready:
   if available(235):return cast(235,'达芬奇宝威')
-  if key=='3000007-1' and available(288):return cast(288,'术达芬奇持续充能')
   if key=='3000007-1' and available(45):return cast(45,'玛修防护')
   return []
  pct=charge_estimates(im,ready,(1,))[1]
@@ -1319,7 +1333,7 @@ def prologue_step(im,hp,ready,danger,now):
  # 20 complete the second NP from 65. Re-read before opening the outfit.
  if (pct>=80 or danger or key=='3000007-1' and pct>=65 and 596 not in skill_times) and available(97):
   return cast(97,'玛修补充',1)
- if available(288):return cast(288,'术达芬奇持续充能')
+ if key!='3000007-1' and available(288):return cast(288,'术达芬奇持续充能')
  if (danger or min(hp[:2])<.5) and available(45):return cast(45,'玛修防护')
  return []
 

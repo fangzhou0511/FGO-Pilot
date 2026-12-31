@@ -10,6 +10,21 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_prologue_arts_before_second_np(self):
+        xs=tactics.XS
+        roles=dict(zip(xs,['helper']*3+['attacker']*2))
+        colors=dict(zip(xs,'GBBBG'))
+        crits=dict(zip(xs,(0,20,10,20,10)))
+        values=dict(zip(xs,(.5,.9,.8,1.4,1.1)))
+        def choose():
+            return tactics.duo_arts((231,691,537),roles,colors,crits,values)
+        self.assertEqual(choose(),(384,231,537))
+        crits[691]=80
+        self.assertFalse(choose())
+        crits[691]=10
+        colors[537]='G'
+        self.assertFalse(choose())
+
     def test_prologue_fallback_names_and_break_bar(self):
         import auto_grind as g
         import numpy as np
@@ -100,9 +115,17 @@ class Synergy(unittest.TestCase):
             self.assertEqual(step(),[('技能玛修补充',97,349)])
             self.assertEqual(g.pending,(1,4))
             self.assertEqual(step([1]),[('技能达芬奇宝威',235,349)])
-            self.assertEqual(step([1]),[('技能术达芬奇持续充能',288,349)])
             self.assertEqual(step([1]),[('技能玛修防护',45,349)])
             self.assertEqual(step([1]),[])
+            with patch.object(g,'wave_pair',return_value=(1,1)):
+                im[42:51,247:258]=(0,170,255)
+                self.assertEqual(step([1]),[])
+                im[42:51,258:269]=(0,170,255)
+                self.assertEqual(step([1]),[('技能术达芬奇持续充能',288,349)])
+                self.assertEqual(step([1]),[])
+                g.skill_times.pop(288)
+                im[42:51,247:280]=(0,0,245)
+                self.assertEqual(g.prologue_step(im,[0,1,0],[],False,5),[('技能术达芬奇持续充能',288,349)])
             g.skill_times.clear()
             party.quest_key='3000006-1'
             self.assertEqual(step([1]),[])
