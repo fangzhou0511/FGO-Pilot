@@ -783,50 +783,94 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
   return []
  return None
 
-def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=False):
+LANES=((45,97,150),(235,288,341),(426,478,532))
+
+def guest_badge(im,i):
+ left=109+192*i
+ return match(im[231:253,left:left+65],tactics.pic('frame493')[235:249,497:554])>=.87
+
+def shuffled_step(im,hp,ready,danger):
+ # Earthquake can put either servant in any front slot, or in reserve.
+ if not party_ai.shuffled_guest() or wave_pair(im)!=(1,1):return []
+ guests=[i for i in range(3) if hp[i] and guest_badge(im,i)]
+ if len(guests)!=1:return []
+ guest=guests[0]
+ names=frontline_names(im)
+ if not borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,names[guest]):return []
+ strategists=[i for i,x in enumerate((92,281,478)) if hp[i] and i!=guest
+              and '诸葛孔明' in names[i]
+              and match(im[232:309,x-46:x+46],front[253:290,258:304])>.82]
+ strategist=strategists[0] if len(strategists)==1 else None
+ now=time.monotonic()
+ def available(j):
+  if strategist is None:return False
+  x=LANES[strategist][j]
+  src=LANES[1][j]
+  return (now-skill_times.get(x,-999)>35 and bright_button(im,x)
+          and match(im[326:370,x-21:x+21],front[332:364,src-16:src+16])>.92)
+ for j,title in ((2,'军师的指挥'),(1,'军师的忠言')):
+  if available(j):
+   x=LANES[strategist][j]
+   skill_times[x]=now
+   info('换位核实 第%d位孔明 第%d位助战 %s',strategist+1,guest+1,title)
+   return [('技能换位'+title,x,349)]
+ return borrowed_step(im,hp,ready,danger,waver=available(0),allow_master=596 not in skill_times,
+                      guest=guest,strategist=strategist)
+
+def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=False,
+                  guest=2,strategist=1):
  global pending,master_plan
  role=party_ai.borrowed_role
  if (party_ai.own or role not in ('aoe','single') or not party_ai.borrowed_name
-     or not hp[2] or 'ocr' not in globals() or not Path('samples/frame493.png').is_file()):return []
+     or not hp[guest] or 'ocr' not in globals() or not Path('samples/frame493.png').is_file()):return []
  # A replacement occupying the same slot cannot inherit the support's skills.
- if match(im[231:253,493:558],tactics.pic('frame493')[235:249,497:554])<.87:return []
+ if not guest_badge(im,guest):return []
  wave=tactical_wave(im)
- rescue=wave in (1,2,3) and tactics.rescue_single(im,party_ai.own,role)
+ if guest!=2 and (wave!=3 or not party_ai.shuffled_guest()):return []
+ rescue=(tactics.rescue_single(im,party_ai.own,role) if guest==2 and wave in (1,2,3)
+         else guest!=2 and hp[guest]<=.40)
  if wave in (1,2) and role=='single' and not (danger or rescue):return []
  if hold_for_boss(im,wave,danger,rescue):return []
  now=time.monotonic()
- buttons=(426,478,532)
+ buttons=LANES[guest]
  available={i for i,x in enumerate(buttons,1) if now-skill_times.get(x,-999)>35
             and bright_button(im,x)}
  if not available and not waver:return []
- strips=[cv.resize(im[414:432,392:445],(212,72)),cv.resize(im[412:432,441:578],(411,60))]
+ offset=(guest-2)*192
+ strips=[cv.resize(im[414:432,392+offset:445+offset],(212,72)),
+         cv.resize(im[412:432,441+offset:578+offset],(411,60))]
  labels=ocr.text_rec(strips)[0]
  if len(labels)!=2 or labels[1][1]<.78:return []
  display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
  key=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,display)
- pct=guest_pct if guest_pct is not None else charge_estimates(im,ready,(2,))[2]
+ if not key:return []
+ pct=guest_pct if guest_pct is not None else charge_estimates(im,ready,(guest,))[guest]
+ # The pure skill planner expects the borrowed unit at logical index 2.
+ # Map only its inputs. Every click and portrait target uses the real slot.
+ if guest!=2:ready=[2 if i==guest else guest if i==2 else i for i in ready]
  levels=party_ai.borrowed_levels
  target=borrowed_skills.target_self(key,role,wave,ready,pct,available,levels=levels,
                                     waver=waver,danger=danger,rescue=rescue)
  if target:
-  pending=(2,now)
-  skill_times[478]=now
-  info('助战自选 %s %s 目标3',key[0],target)
-  return [(target,478,349)]
- if waver and hp[1] and borrowed_skills.waver_target(
+  pending=(guest,now)
+  skill_times[buttons[1]]=now
+  info('助战自选 %s %s 目标%d',key[0],target,guest+1)
+  return [(target,buttons[1],349)]
+ if waver and strategist is not None and hp[strategist] and borrowed_skills.waver_target(
      key,role,wave,ready,pct,available,danger=danger,rescue=rescue,levels=levels,boost=True,targeted=True):
-  skill_times[235]=now
-  pending=(2,now)
+  x=LANES[strategist][0]
+  skill_times[x]=now
+  pending=(guest,now)
   label='技能孔明支援金时' if key==borrowed_skills.KINTOKI else '技能孔明支援输出'
   if 2 in ready:label='技能孔明宝威'
-  info('联合充能 %s NP约%d%% %s 目标3，重读后决定下一步',key[0],pct,label)
-  return [(label,235,349)]
+  info('联合充能 %s NP约%d%% %s 目标%d，重读后决定下一步',key[0],pct,label,guest+1)
+  return [(label,x,349)]
  ciel_duel=key==borrowed_skills.CIEL and party_ai.ciel_duel() and wave==3
  if allow_master and not (ciel_duel and 3 in available) and borrowed_skills.master_bridge(
      key,role,wave,ready,pct,available,levels=levels,waver=waver):
   pending=None
   skill_times[596]=now
-  master_plan=(596,2,now,'charge_only')
+  master_plan=(596,guest,now,'charge_only')
   info('联合充能 %s NP约%d%% 核验灵子转让后再计算',key[0],pct)
   return [('展开御主技能',716,185)]
  step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue,levels=levels,
@@ -908,6 +952,9 @@ def buffs(im):
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
  protect=False
+ if party_ai.shuffled_guest() and not lineup(im):
+  shifted=shuffled_step(im,hp,ready,danger)
+  if shifted:return shifted
  if future_team():
   # Once the opening has ended the enemy cannot refresh this resistance.
   turn=4 if skill_times.get('future_turn',0)>=4 else future_turn(im)
@@ -1173,6 +1220,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
   if last_action in ('技能孔明支援金时','技能孔明支援输出','技能孔明单充'):label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
   if last_action=='技能孔明宝威':label=borrowed_skills.PREFIX+'时钟塔的奇宝'
   aliases={'技能弑神':'弑神','技能闪耀之路':'闪耀之路','技能原初之卢恩':'原初之卢恩',
+           '技能换位军师的指挥':'军师的指挥','技能换位军师的忠言':'军师的忠言',
            '技能孔明补齐辅助宝具':'军师的忠言',
            '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}
   if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]

@@ -43,6 +43,8 @@ WITH_RECOMMENDED = dict(saber=126, archer=163, lancer=199, rider=236, caster=272
 AVENGER_DUELS=frozenset(('1000709-3','1000714-5','1000715-5','1000715-6'))
 SERPENT_DUELS=frozenset(('1000711-2','1000712-4'))
 TIAMAT_DUELS=frozenset(('1000721-5','1000721-6'))
+SHUFFLE_DUELS={'1000720-4':('saber',576919),'1000720-5':('ushiChaosTide',189260),
+                '1000720-6':('saber',528055)}
 SOLOMON_DUELS=frozenset(('1000802-1','1000802-2','1000802-3','1000818-2','1000821-1',
                          *(f'{n}-1' for n in range(1000830,1000837))))
 FUTURE_PAIR=frozenset(('1000819-2','1000825-2'))
@@ -351,6 +353,15 @@ def goetia_duel():
     return ((key==FUTURE_KEY or key in FUTURE_PAIR) and not fixed_party
             and preferences.get('support','auto')=='auto' and mode=='single'
             and enemy=='beastI' and _future_boss(encounter(key)))
+
+
+def shuffled_guest():
+    key=_auto_encounter()
+    q=BOSSES.get(key,{})
+    return (key in SHUFFLE_DUELS and not fixed_party and not own
+            and preferences.get('support','auto')=='auto' and mode==borrowed_role=='single'
+            and q.get('war')==107 and q.get('waves')==1 and enemy==SHUFFLE_DUELS[key][0]
+            and [(c,h) for _,c,h in q.get('end',[])]==[SHUFFLE_DUELS[key]])
 
 
 def ciel_duel():

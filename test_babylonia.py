@@ -7,6 +7,83 @@ from unittest.mock import patch
 import party_ai as p
 
 
+class ShuffledTeam(unittest.TestCase):
+    def test_only_three_shuffles_and_verified_waver_skills(self):
+        import auto_grind as g
+        for key,(cls,hp) in p.SHUFFLE_DUELS.items():
+            row=dict(war=107,waves=1,end=[['怪物',cls,hp]])
+            with patch.multiple(p,preferences={},fixed_party=False,mode='single',enemy=cls,
+                                quest_key=key,BOSSES={key:row},borrowed_role='single',own=False):
+                self.assertTrue(p.shuffled_guest())
+                row['end'].append(['第二个敌人',cls,hp])
+                self.assertFalse(p.shuffled_guest())
+        modal=[('技能使用',376,109),('取消',255,254),('决定',510,254),('充能时间6',550,150)]
+        ask=[('确认技能',510,254)]
+        for skill in ('军师的指挥','军师的忠言'):
+            label='技能换位'+skill
+            self.assertEqual(g.skill_dialog(ask,modal+[(skill+' A+ 等级10',300,151)],label,2),ask)
+            self.assertEqual(g.skill_dialog(ask,modal+[('怪力 A+ 等级10',300,151)],label,2),
+                             [('取消未发起技能',255,254)])
+
+    def test_relocate_the_real_guest_and_waver_before_charging(self):
+        import auto_grind as g
+        import numpy as np
+        key='1000720-4'
+        units={key:dict(war=107,waves=1,end=[['怪物','saber',576919]])}
+        rng=np.random.default_rng(20)
+        ref=rng.integers(0,256,(432,768,3),dtype=np.uint8)
+        with patch.multiple(p,preferences={},fixed_party=False,mode='single',enemy='saber',
+                            quest_key=key,BOSSES=units,borrowed_name='坂田金时',borrowed_class='berserker',
+                            borrowed_role='single',own=False,borrowed_levels=(10,10,10)), \
+             patch.object(g,'ocr',create=True) as engine,patch.object(g.Path,'is_file',return_value=True), \
+             patch.object(g.tactics,'pic',return_value=ref), \
+             patch.multiple(g,front=ref,skill_times={},master_plan=None,pending=None,
+                            wave_pair=lambda _:(1,1),tactical_wave=lambda _:3,bright_button=lambda *_:True):
+            for guest,waver in ((0,2),(1,0),(2,0),(1,2),(0,1)):
+                a=np.zeros_like(ref)
+                names=['未知']*3
+                names[guest]='等级120坂田金时'
+                names[waver]='等级90诸葛孔明'
+                left=113+guest*192
+                a[235:249,left:left+57]=ref[235:249,497:554]
+                x=(92,281,478)[waver]
+                a[253:290,x-23:x+23]=ref[253:290,258:304]
+                buttons=((45,97,150),(235,288,341),(426,478,532))
+                for u,src in zip(buttons[waver],buttons[1]):
+                    a[332:364,u-16:u+16]=ref[332:364,src-16:src+16]
+                engine.text_rec.return_value=([('狂战士',.99),('等级120坂田金时',.99)],None)
+                def step(pct):
+                    with patch.object(g,'frontline_names',return_value=names), \
+                         patch.object(g,'charge_estimates',return_value={guest:pct}):
+                        return g.shuffled_step(a,[1,1,1],[guest] if pct>=100 else [],False)
+                g.skill_times.clear()
+                g.pending=None
+                self.assertEqual(step(0)[0][1],buttons[waver][2])
+                self.assertEqual(step(10)[0][1],buttons[waver][1])
+                self.assertEqual(step(20),[('技能孔明支援金时',buttons[waver][0],349)])
+                self.assertEqual(g.pending[0],guest)
+                self.assertEqual(step(50),[('技能助战·动物会话',buttons[guest][1],349)])
+                self.assertEqual(step(100),[('技能助战·天性的肉体',buttons[guest][2],349)])
+                self.assertEqual(step(100),[('技能助战·怪力',buttons[guest][0],349)])
+                self.assertFalse(step(100))
+                g.skill_times.clear()
+                g.master_plan=None
+                with patch.object(p,'borrowed_levels',(10,6,10)):
+                    self.assertTrue(step(0))
+                    self.assertTrue(step(10))
+                    self.assertEqual(step(20),[('展开御主技能',716,185)])
+                    self.assertEqual(g.master_plan[:2],(596,guest))
+                g.skill_times.clear()
+                for changed in (dict(quest_key='1000720-3'),dict(fixed_party=True),dict(own=True),
+                                dict(preferences={'mode':'farm'}),dict(BOSSES={}),dict(enemy='rider')):
+                    with patch.multiple(p,**changed):
+                        self.assertFalse(step(20))
+                names[waver]='等级90未知'
+                self.assertFalse(step(20))
+                a[235:249,left:left+57]=0
+                self.assertFalse(step(100))
+
+
 class SerpentHand(unittest.TestCase):
     def test_substitute_saber_must_not_displace_kama_chain(self):
         import auto_grind as g
