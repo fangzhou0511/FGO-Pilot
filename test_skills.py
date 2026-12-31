@@ -32,6 +32,53 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_ibuki_opening_and_reserves(self):
+        import auto_grind as g
+        import tactics as t
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        im[333:364,:550]=225
+        im[408,94:143,2]=255
+        names=('伊吹童子','诸葛孔明','阿尔托莉雅')
+        with patch.multiple(g,skill_times={},pending=None,master_plan=None,ibuki_front=False,
+                            frontline_names=lambda _:names,identify_third=lambda _:'术呆',
+                            tactical_wave=lambda _:1), patch.multiple(
+                g.party_ai,own=True,borrowed_role='ibuki_castoria',_ibuki_ready=lambda:True):
+            def step(ready):
+                return g.ibuki_team(im,[1,1,1],ready,False)
+            self.assertEqual(step([])[0][1],45)
+            self.assertEqual(step([])[0][1],150)
+            for x in (97,532):
+                self.assertEqual(step([0])[0][1],x)
+                self.assertEqual(g.pending[0],0)
+            self.assertEqual(step([0]),[])
+            self.assertTrue(g.ibuki_front)
+            names=('伊吹童子','诸葛孔明','未知')
+            self.assertIsNone(step([]))
+            self.assertFalse(g.ibuki_front)
+        self.assertIsNone(t.ibuki_step(0,{150},100,team=True))
+        self.assertEqual(t.ibuki_step(0,{150},60,team=True)[0],150)
+        self.assertEqual(t.ibuki_step(2,{478},100),(478,'水伊吹蓝红强化',2))
+        self.assertEqual(t.ibuki_step(1,{288},100),(288,'水伊吹蓝红强化',1))
+        self.assertEqual(t.ibuki_step(0,{235,288,426,478},80,team=True)[0],478)
+
+    def test_ibuki_np_order_and_skill_title(self):
+        import auto_grind as g
+        cards=[('水伊吹',246,113),('石兵八阵',385,113),('术呆',523,113)]
+        def order(wave,danger=False):
+            return g.reserve_np(cards,wave,True,'ibuki_castoria',danger)
+        self.assertEqual(order(1),cards[:1])
+        self.assertEqual(order(2),cards[:1])
+        self.assertEqual(order(3),cards[1:]+cards[:1])
+        self.assertEqual(order(1,True),order(3))
+        self.assertEqual(g.reserve_np(cards,1,True,'castoria'),[])
+        rows=[('技能使用',376,109),('取消',255,255),('决定',512,255)]
+        acts=[('确认技能',510,254)]
+        def prompt(title):
+            return g.skill_dialog(acts,rows+[(title,375,150)],'技能水伊吹自充',2)
+        self.assertEqual(prompt('沙滩启示录 A+'),acts)
+        self.assertEqual(prompt('盛夏的女神'),[('取消未发起技能',255,255)])
+
     def test_single_attacker_near_np_and_guaranteed_chain(self):
         import tactics as t
         values=dict(zip(t.XS,(2.7,1.1,1.4,1.1,1.2)))

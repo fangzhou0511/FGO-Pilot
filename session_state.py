@@ -138,7 +138,9 @@ class Session:
                 cfg=getattr(party,'preferences',{})
                 number=cfg.get('party',1)
                 custom=getattr(party,'fixed_party',False) or number!=1 or not cfg.get('auto_party',True)
-                s.update(attempt=n,activity='出战',party=str(number) if custom else 'XV' if party.own else 'I',wave='')
+                number = str(number) if custom else ('XIV' if party.own and s['role']=='ibuki_castoria'
+                                                      else 'XV' if party.own else 'I')
+                s.update(attempt=n,activity='出战',party=number,wave='')
                 self.event('出战',party=s['party'])
         elif label=='退出失效助战':
             s.update(activity='助战失效',wave='',own=False,role='',support='')

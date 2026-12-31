@@ -68,11 +68,29 @@ def tab_x(im, cls):
     return x-23+u+8 if value>.77 else x
 
 
-@lru_cache(2)
-def _portraits(index):
-    path = ROOT / 'samples' / ('frame521.png' if index else 'frame522.png')
-    image = cv.imdecode(np.fromfile(path, dtype=np.uint8), cv.IMREAD_COLOR)
-    return [image[135:189, x-29:x+29] for x in (80, 200)]
+@lru_cache(3)
+def _load_portraits(path, number, modified):
+    # Key the cache by file and timestamp so recalibration takes effect at once.
+    data = np.fromfile(path, dtype=np.uint8)
+    image = cv.imdecode(data, cv.IMREAD_COLOR) if data.size else None
+    if image is None or image.shape[:2] != (432,768) or not _selected(image,number):
+        return ()
+    refs = tuple(image[135:189,x-29:x+29].copy() for x in (80,200))
+    # A solid-colour template makes TM_CCOEFF_NORMED report a perfect match.
+    return refs if all(ref.std(axis=(0,1)).max()>3 for ref in refs) else ()
+
+
+def _portraits(number):
+    names={1:'frame522.png',14:'ibuki_party.png',15:'frame521.png'}
+    path=ROOT/'samples'/names[number]
+    try:
+        return _load_portraits(path,number,path.stat().st_mtime_ns)
+    except (OSError,cv.error):
+        return ()
+
+
+def _ibuki_ready():
+    return (ROOT/'samples/ibuki_ready').is_file() and bool(_portraits(14))
 
 
 def _can_switch():
@@ -82,21 +100,36 @@ def _can_switch():
 
 def formation(im):
     requested=preferences.get('party',1)
+    ibuki = borrowed_role=='ibuki_castoria'
+    if ibuki and own and (not _ibuki_ready() or not _can_switch()):
+        # A marker removed after support selection must not silently start XV.
+        return []
     if not _can_switch():
         return saved_party(im,requested)
-    for x, ref in zip((80, 200), _portraits(own)):
+    number = 14 if ibuki and own else 15 if own else 1
+    refs = _portraits(number)
+    if not refs:
+        return []
+    if not _selected(im,number):
+        label = {14:'切换水伊吹队',15:'切换大公队',1:'切换群攻队'}[number]
+        return [(label,279+15*(number-1),30)]
+    for x, ref in zip((80, 200), refs):
         region = im[121:206, x-47:x+47]
         if cv.matchTemplate(region, ref, cv.TM_CCOEFF_NORMED).max() < .83:
-            return [('切换大公队' if own else '切换群攻队', 489 if own else 279, 30)]
+            return []
     return [('开始任务', 700, 403)]
 
 
-def saved_party(im, number):
+def _selected(im,number):
     x=279+15*(number-1)
     b,g,r=cv.split(im[26:34,x-5:x+6])
-    if ((g>145)&(r>184)&(b<135)).sum()>=6:
+    return ((g>145)&(r>184)&(b<135)).sum()>=6
+
+
+def saved_party(im, number):
+    if _selected(im,number):
         return [('开始任务',700,403)]
-    return [('切换已存队伍',x,30)]
+    return [('切换已存队伍',279+15*(number-1),30)]
 
 
 def norm(s):
@@ -256,6 +289,29 @@ def _auto_encounter():
     return quest_key
 
 
+def _ibuki_group(key):
+    # Never infer an ordinary group from the default "aoe" of an unknown node.
+    group=BOSSES.get(key,{}).get('end',[])
+    standard={'saber','archer','lancer','rider','caster','assassin','berserker',
+              'ruler','avenger','moonCancer','alterEgo','pretender'}
+    return (bool(key) and key not in CAMELOT_CLASSES and len(group)>1
+            and all(cls in standard for _,cls,_ in group))
+
+
+def _ibuki_castoria(name,np_name,kind,cls):
+    # The two Castorias have the same name. Require the Caster NP as a
+    # separate piece of evidence even when the name is fully readable.
+    if (kind,cls) not in (('support','caster'),('','')):
+        return False
+    title=np_name.partition('等级')[0]
+    if not title or '之剑' in title or '承继' in title:
+        return False
+    def near(value,expected):
+        return abs(len(value)-len(expected))<=1 and SequenceMatcher(None,value,expected).ratio()>=.86
+    return (near(name,'阿尔托莉雅卡斯特') and
+            (title.startswith('环抱着你的希望之星') or near(title,'环抱着你的希望之星')))
+
+
 def _affinity(cls):
     target = preferences.get('enemy') or enemy
     if not target or not cls:
@@ -308,6 +364,8 @@ def choose(rows, im):
     route = priority if len(priority)>=3 else ()
     last_tab = 1+4*(len(route)-1) if route else 9
     can_switch = _can_switch()
+    ibuki = (automatic and desired=='aoe' and can_switch and _ibuki_group(key)
+             and _ibuki_ready())
     options = []
     alternate = []
     for s, x, y in rows:
@@ -329,6 +387,15 @@ def choose(rows, im):
         bonus = duel_bonus(key,cls,kind,name)
         if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
             continue
+        if ibuki:
+            if tries<5:
+                if _ibuki_castoria(name,np_name,kind,cls):
+                    options.append((lv+180,y,'ibuki_castoria',detail))
+                continue
+            # Back on the ordinary damage-dealer route. Never accept the
+            # Berserker namesake or a support for this group as a last resort.
+            if kind!='aoe':
+                continue
         # Search only a bounded number of pages for the preferred class.
         # A matching DPS already on screen needs no tab change or refresh.
         fallback = automatic and not route and desired=='single' and tries>=5 and can_switch
@@ -369,14 +436,20 @@ def choose(rows, im):
         options.append((score, y, kind, detail))
     if alternate and not any(row[2]==desired for row in options):
         options=alternate
-    if options and (max(options)[2] in (desired, 'castoria', 'crit') or tries >= 9 or options is alternate):
+    if options and (max(options)[2] in (desired, 'castoria', 'ibuki_castoria', 'crit') or tries >= 9 or options is alternate):
         score, y, kind, name = max(options)
-        own, borrowed_role = kind == 'castoria' and can_switch, kind
+        own, borrowed_role = kind in ('castoria','ibuki_castoria') and can_switch, kind
         borrowed_name = name.partition('宝具')[0].removeprefix('从者').strip()
+        if kind=='ibuki_castoria':
+            borrowed_name='阿尔托莉雅·卡斯特'
         info('助战策略%s 选择%s %s 分数%d', mode, kind, name, score)
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if ibuki and tries==1:
+        return [('查找术呆',tab_x(im,'caster'),77)]
+    if ibuki and tries==5:
+        return [('筛选狂阶',tab_x(im,'berserker'),77)]
     if desired=='castoria':
         if tries==1:return [('查找术呆',tab_x(im,'caster'),77)]
         if tries<10:return [('翻页找输出',350,351)]

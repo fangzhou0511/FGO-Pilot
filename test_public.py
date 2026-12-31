@@ -643,6 +643,86 @@ class PublicTests(unittest.TestCase):
             self.assertTrue(f.reason())
             self.assertTrue(farm.Farm(dict(cfg,runs=3),Path(d)).reason())
 
+    def test_ibuki_party_route(self):
+        p=g.party_ai
+        key='1000701-1'
+        group=[['甲','rider',50000],['乙','rider',30000]]
+        units=[('阿尔托莉雅卡斯特','环抱着你的希望之星','caster','support'),
+               ('阿尔托莉雅卡斯特','承继宿愿希望之剑','berserker','single'),
+               ('摩根','业已无法抵达的理想乡','berserker','aoe')]
+        morgan=[('100/100',80,130),('从者摩根',230,177)]
+        def support(name='阿尔托莉雅·卡斯特',np_name='环抱着你的希望之星'):
+            return [('90/90',80,250),('从者'+name,241,297),('宝具'+np_name+'等级2',268,321)]
+        with tempfile.TemporaryDirectory() as d,patch.multiple(
+                p,ROOT=Path(d),fixed_party=False,units=units,mode='aoe',enemy='rider',
+                quest_key=key,BOSSES={key:{'end':group}},preferences={},tries=0,
+                borrowed_name='',borrowed_role='',own=False):
+            samples=Path(d)/'samples'
+            samples.mkdir()
+            rng=np.random.default_rng(15)
+            def frame(number):
+                im=rng.integers(0,135,size=(432,768,3),dtype=np.uint8)
+                x=279+15*(number-1)
+                im[26:34,x-5:x+6]=[0,195,216]
+                return im
+            first,fourteenth,last=map(frame,(1,14,15))
+            def sample(name,im):
+                p.cv.imencode('.png',im)[1].tofile(samples/name)
+            sample('frame522.png',first)
+            sample('frame521.png',last)
+            marker=samples/'ibuki_ready'
+            marker.touch()
+            self.assertEqual(p.choose(morgan,None),[('高等级助战',335,160)])
+            marker.unlink()
+            sample('ibuki_party.png',fourteenth)
+            self.assertEqual(p.choose(morgan,None),[('高等级助战',335,160)])
+            marker.touch()
+            with self.subTest('caster search and fallback'):
+                self.assertEqual(p.choose(morgan,None),[('查找术呆',257,77)])
+                for rows in (support(np_name='承继宿愿希望之剑'),support(np_name=''),
+                             support(name='孔明')):
+                    self.assertEqual(p.choose(rows,None),[('翻页找输出',350,351)])
+                self.assertEqual(p.choose([],None),[('筛选狂阶',338,77)])
+                self.assertEqual(p.choose(morgan,None),[('高等级助战',335,160)])
+                self.assertFalse(p.own)
+            with self.subTest('Castoria, OCR variant and XIV'):
+                for row in (support(),support(name='阿尔托莉亚·卡斯特'),
+                            support(np_name='环抱着你的希塑之星')):
+                    self.assertEqual(p.choose(morgan+row,None),[('高等级助战',335,280)])
+                    self.assertEqual(p.support_state()[:3],(0,True,'ibuki_castoria'))
+                self.assertEqual(p.formation(first),[('切换水伊吹队',474,30)])
+                self.assertEqual(p.formation(fourteenth),[('开始任务',700,403)])
+                for x in (80,200):
+                    wrong=fourteenth.copy()
+                    wrong[121:206,x-47:x+47]=0
+                    self.assertFalse(p.formation(wrong))
+                wrong=fourteenth.copy()
+                wrong[:40]=last[:40]
+                self.assertEqual(p.formation(wrong),[('切换水伊吹队',474,30)])
+                marker.unlink()
+                self.assertFalse(p.formation(fourteenth))
+                marker.touch()
+            with self.subTest('manual settings and unsupported encounters'):
+                for cfg in ({'support':'aoe'},{'party':2},{'mode':'farm'},{'enemy':'rider'},
+                            {'auto_party':False}):
+                    with patch.object(p,'preferences',cfg):
+                        self.assertEqual(p.choose(morgan+support(),None),[('高等级助战',335,160)])
+                with patch.object(p,'fixed_party',True):
+                    self.assertEqual(p.choose(morgan+support(),None),[('高等级助战',335,160)])
+                for k,end in (('',group),('1000628-1',group),(key,group[:1]),
+                              (key,[group[0],['乙','foreigner',50]])):
+                    with patch.multiple(p,quest_key=k,BOSSES={k:{'end':end}},tries=0):
+                        self.assertNotEqual(p.choose(support(),None)[0][0],'查找术呆')
+                        self.assertFalse(p.own)
+                self.assertEqual(p.formation(first),[('开始任务',700,403)])
+                with patch.multiple(p,mode='single',tries=5):
+                    self.assertEqual(p.choose(support(),None),[('高等级助战',335,280)])
+                    self.assertEqual((p.own,p.borrowed_role),(True,'castoria'))
+                    self.assertEqual(p.formation(last),[('开始任务',700,403)])
+                with patch.object(p,'preferences',{'support':'castoria'}):
+                    self.assertEqual(p.choose(support(),None),[('高等级助战',335,280)])
+                    self.assertEqual((p.own,p.borrowed_role),(True,'castoria'))
+
     def test_verified_party(self):
         im=np.zeros((432,768,3),np.uint8)
         im[26:34,484:494]=[0,195,216]

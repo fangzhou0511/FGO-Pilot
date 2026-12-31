@@ -105,6 +105,9 @@ def stage(im):
  return 3 if total and current==total else current
 
 def reserve_np(result,wave,own,role,danger=False):
+ if own and role=='ibuki_castoria':
+  cards={(246,385,523).index(p[1]):p for p in result}
+  return [cards[i] for i in tactics.ibuki_nps(cards,wave,danger)]
  if wave not in (1,2):return result
  positions=(246,385,523)
  cards={positions.index(p[1]):p for p in result}
@@ -181,7 +184,11 @@ def choose(im):
    if match(im[130:183,x-59:x+59],ref)>.88:
     result=[('石兵八阵',x,113)]+[p for p in result if p[1]!=x]
     break
- result=reserve_np(result,wave,party_ai.own,active_role(),danger)
+ if ibuki_front and party_ai.own and party_ai.borrowed_role=='ibuki_castoria':
+  result=[('伊吹御灵·八脉怒涛',x,y) if x==246 else (name,x,y) for name,x,y in result]
+  result=reserve_np(result,wave,True,'ibuki_castoria',danger)
+ elif party_ai.borrowed_role!='ibuki_castoria':
+  result=reserve_np(result,wave,party_ai.own,active_role(),danger)
  def weight(x):
   card=im[306:378,x-59:x+59]
   bonus=3 if match(im[195:252,x+10:min(x+72,768)],advantage)>.72 else 0
@@ -220,6 +227,7 @@ master_icons={x:private_pic('frame238')[170:204,x-17:x+17] for x in (544,596,650
 pending=None
 master_plan=None
 target_sent_at=-100.
+ibuki_front=False
 front=private_pic('frame416').copy()
 front[332:364,219:251]=private_pic('frame482')[332:364,219:251]
 third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448','超人俄里翁':'frame235'}
@@ -409,8 +417,54 @@ def replacement_skills(im,hp,ready,danger,controlled=None):
     if act:return act
  return []
 
+def frontline_names(im):
+ if 'ocr' not in globals():return ('','','')
+ strips=[cv.resize(im[412:432,x:x+137],(411,60)) for x in (57,249,441)]
+ labels=ocr.text_rec(strips)[0]
+ if len(labels)!=3:return ('','','')
+ return tuple(party_ai.norm(name) if confidence>=.78 else '' for name,confidence in labels)
+
+def ibuki_team(im,hp,ready,danger):
+ global ibuki_front,pending,master_plan
+ ibuki_front=False
+ if not party_ai._ibuki_ready():return None
+ # With the original frontline still present there is no substitute to check.
+ dedicated=party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
+ if not dedicated and (lineup(im) or not party_ai.quest_key):return None
+ names=frontline_names(im)
+ found=[i for i,name in enumerate(names) if hp[i]>0 and '伊吹童子' in name]
+ if len(found)!=1:return None
+ slot=found[0]
+ ibuki_front=(dedicated and slot==0 and all(hp)
+              and '诸葛孔明' in names[1] and '阿尔托莉雅' in names[2]
+              and (identify_third(im)=='术呆' or '卡斯特' in names[2]
+                   or match(im[328:369,509:556],tactics.pic('frame493')[334:363,518:547])>.93))
+ now=time.monotonic()
+ x0=(94,286,478)[slot]
+ npct=100 if slot in ready else min(99,round(100*(im[408,x0:x0+82,2]>120).mean()))
+ # Skill cooldowns are read from the current position, even after two KOs.
+ buttons=((45,97,150),(235,288,341),(426,478,532))
+ available={x for i in range(3) if ibuki_front or i==slot for x in buttons[i]
+            if now-skill_times.get(x,-999)>35 and
+            (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
+ step=tactics.ibuki_step(slot,available,npct,team=ibuki_front,
+                         final=tactical_wave(im)==3,danger=danger)
+ if step:
+  x,name,target=step
+  skill_times[x]=now
+  pending=(target,now) if target is not None else None
+  info('水伊吹 第%d位 NP约%d%% %s 目标%s',slot+1,npct,name,'全体或自身' if target is None else target+1)
+  return [('技能'+name,x,349)]
+ if ibuki_front:
+  if 81<=npct<100 and 596 not in skill_times:
+   skill_times[596]=now
+   master_plan=(596,slot,now)
+   return [('展开御主技能',716,185)]
+  return []
+ return None
+
 def buffs(im):
- global pending,master_plan,target_sent_at
+ global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
  if match(im[92:140,310:460],target_title)>.87 and (not pending or now-pending[1]>=20):
   if now-target_sent_at<4:return []
@@ -436,6 +490,7 @@ def buffs(im):
   return []
  if max(match(im[324:383,620:740],t) for t in (atk,tactics.pic('frame235')[342:378,645:715],tactics.pic('frame203')[342:378,645:715]))<.81:return []
  hp,ready,danger,finish=tactics.gauges(im)
+ ibuki_front=False
  refresh_third(im)
  charged.clear()
  charged.update(ready)
@@ -465,6 +520,8 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ water=ibuki_team(im,hp,ready,urgent)
+ if water is not None:return water
  if lineup(im):
   if stage(im)==3 or danger:
    relief=replacement_skills(im,hp,ready,danger)
@@ -630,7 +687,7 @@ def revoke_prompt(plan):
 def navigation_limit(history,label):
  if label in ('开始任务','开始战斗','剧情跳过','战斗结算','攻击','下一步'):
   history.clear()
- if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换大公队','切换群攻队','重试','重新连接','再试一次'):
+ if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换大公队','切换群攻队','切换水伊吹队','重试','重新连接','再试一次'):
   history.append(label)
  if label in ('取消遗留目标','取消未发起技能','取消技能目标不明确'):
   history.append(label)
@@ -643,6 +700,12 @@ def skill_dialog(acts,rows,last_action,elapsed):
  if not acts or acts[0][0]!='确认技能':return acts
  if not skill_controls(rows) or skill_risk(rows):return []
  if requested_skill(last_action,elapsed):
+  titles={'技能水伊吹群攻强化':'盛夏的女神','技能水伊吹自充':'沙滩启示录','技能水伊吹蓝红强化':'夏日啦啦队队长'}
+  if party_ai.borrowed_role=='ibuki_castoria':
+   titles.update({'技能术呆蓝放':'选定之剑','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护'})
+  expected=titles.get(last_action)
+  if expected and not any(expected in s and 135<=y<=170 for s,x,y in rows):
+   return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
   return [('确认技能',510,254)]
  if last_action=='确认技能' and elapsed<4:return []
  return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
@@ -653,11 +716,11 @@ def stale(before,after,x,y):
  return cv.absdiff(patch(before),patch(after)).mean()>28 or cv.absdiff(cv.resize(before,(48,27)),cv.resize(after,(48,27))).mean()>30
 
 def skill_snapshot(plan):
- return (master_plan,pending,target_sent_at,skill_times.copy(),third,deepcopy(plan))
+ return (master_plan,pending,target_sent_at,skill_times.copy(),third,ibuki_front,deepcopy(plan))
 
 def restore_skills(snapshot):
- global pending,master_plan,target_sent_at,third
- master_plan,pending,target_sent_at,times,third,plan=snapshot
+ global pending,master_plan,target_sent_at,third,ibuki_front
+ master_plan,pending,target_sent_at,times,third,ibuki_front,plan=snapshot
  skill_times.clear()
  skill_times.update(times)
  return plan
@@ -678,7 +741,7 @@ def danger_reason(rows):
  return ''
 
 def main():
- global ocr,prompt_ocr,third,master_plan,pending
+ global ocr,prompt_ocr,third,master_plan,pending,ibuki_front
  lock=open('grind.lock','a+b')
  msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
  Path('grind.pid').write_text(str(os.getpid()),encoding='ascii')
@@ -869,6 +932,7 @@ def main():
      skill_times.clear()
      charged.clear()
      third=''
+     ibuki_front=False
      pending=master_plan=None
     cv.imwrite('samples/last_action.png',a)
     if len(acts)==3:cv.imwrite('samples/hand_%02d.png'%(int(time.monotonic())%30),im)
@@ -884,6 +948,7 @@ def main():
       break
      last_sent=time.monotonic()
      last_action=action[0]
+     if last_action=='取消未发起技能':revoke_prompt(plan)
      resume.sent(last_action)
      apples.sent(action[0],last_sent)
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):

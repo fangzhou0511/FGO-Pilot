@@ -18,6 +18,8 @@ def pending_reinforcements(text):
 
 def early_np(slots,wave,own,role,supports=(),danger=False,waver=()):
  # Zero-based frontline slots. With Vlad first, Castoria is third.
+ if own and role=='ibuki_castoria':
+  return ibuki_nps(slots,wave,danger)
  available=set(slots)-set(supports)
  if danger:
   # Stop a charged enemy before saving damage for a later wave.
@@ -31,6 +33,35 @@ def early_np(slots,wave,own,role,supports=(),danger=False,waver=()):
  if role=='single':available.discard(2)
  order=(2,0,1) if wave==1 else (0,2,1)
  return [i for i in order if i in available][:1]
+
+def ibuki_nps(slots,wave,danger):
+ # Waver debuffs the enemy, Castoria supplies protection and attack,
+ # and Ibuki receives overcharge. Keep support NPs for the last wave.
+ order=(1,2,0) if danger or wave==3 else (0,)
+ return [i for i in order if i in slots]
+
+def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False):
+ # Only one action at a time. Re-evaluate the real gauge and cooldowns
+ # before each subsequent action. Fixed amounts are for a 6/6/6 Ibuki.
+ a,b,c=((45,97,150),(235,288,341),(426,478,532))[slot]
+ if a in available:return a,'水伊吹群攻强化',None
+ if c in available and np_percent<100:return c,'水伊吹自充',None
+ if b in available:return b,'水伊吹蓝红强化',slot
+ if not team or slot!=0:return None
+ if 532 in available:return 532,'术呆蓝放',0
+ if final or danger:
+  if 341 in available:return 341,'军师的指挥',None
+  if 426 in available:return 426,'术呆群充',None
+ if np_percent>=100:return None
+ # Select an efficient battery, including underlevelled supports whose
+ # actual charge may fall short. The next frame decides if more is needed.
+ missing=100-np_percent
+ pool=[(10,341,'军师的指挥',None),(10,288,'军师的忠言',None),
+       (20,478,'术呆单充',0),(30,426,'术呆群充',None),(30,235,'孔明单充',0)]
+ choices=[p for p in pool if p[1] in available]
+ if choices:
+  return min(choices,key=lambda p:(p[0]<missing-1,abs(p[0]-missing)))[1:]
+ return None
 
 def rider_skills(actor,last,charged,ally_ready,urgent=False):
  # Untargeted skills only. Ozymandias improves Imperial Privilege's

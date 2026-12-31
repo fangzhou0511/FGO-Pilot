@@ -9,6 +9,13 @@ import party_ai as party
 import recovery
 from session_state import Session, LAST_FIGHT, LAST_STORY, FINAL
 
+with TemporaryDirectory() as folder, patch.multiple(
+        party,own=True,borrowed_role='ibuki_castoria',fixed_party=False,preferences={}):
+    s=Session(folder)
+    s.sent('高等级助战',party)
+    s.sent('开始任务',party)
+    assert s.state['party']=='XIV'
+
 
 def lose(folder, key):
     s = Session(folder)
