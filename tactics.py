@@ -708,6 +708,35 @@ def filled_np(a,i):
   if len(gap):return int(gap[0])+1
  return n
 
+# Ivan replaces the Mystic Code in both fights of section 21.
+# https://fgo.wiki/w/第一异闻带
+GOLEM={544:('魔偶拳击',3),596:('魔偶防御',5),650:('魔偶蓄力',5)}
+
+def outfit_slots(im):
+ # Each button has a light double top edge and a second light/dark
+ # edge below. All three frames must be present, even on cooldown.
+ slots=set()
+ for x in (544,596,650):
+  band=im[165:210,x-14:x+14]
+  gray=cv.cvtColor(band,cv.COLOR_BGR2GRAY)
+  top,lip,inner,foot,rim=gray[[1,2,3,42,43]].mean(axis=1)
+  if min(top,lip,foot)<125 or lip-inner<75 or foot-rim<62:return None
+  if (band[6:37].max(axis=2)>192).mean()>.3:slots.add(x)
+ return slots
+
+def golem_skill(phase,turn,hp,ready,meters,danger,attempts):
+ # Attempt at most once per cooldown. Recheck the real button and title
+ # before use, since the boss can extend cooldowns after its NP.
+ if phase not in ('survive','golem') or not 1<=turn<=99 or not any(hp):return None
+ def available(x):
+  return turn-attempts.get(x,-99)>=GOLEM[x][1]
+ wounded=min(v for v in hp if v>0)<=.65
+ if (danger or (phase=='survive' and turn==1)) and available(596):return 596
+ bridge=any(hp[i] and i not in ready and 80<=meters.get(i,-1)<100 for i in (0,2))
+ if (wounded or (phase=='golem' and bridge)) and available(650):return 650
+ if phase=='golem' and turn>=2 and available(544):return 544
+ return None
+
 def gauges(a):
  hp=[]; ready=[]
  alive=living(a)

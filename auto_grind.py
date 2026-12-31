@@ -1463,6 +1463,32 @@ def mash_survival(im,hp,now):
    return [('技能玛修'+title,x,349)]
  return []
 
+def golem_step(im,phase,hp,ready,danger,now):
+ global pending,master_plan
+ # Do not queue a targeted Spiritron Transfer, an evade or a normal
+ # heal on a three-skill outfit that has no ally selector at all.
+ for x in tactics.GOLEM:skill_times.setdefault(x,now)
+ if wave_pair(im)!=(1,1) or not any(hp) or np_obscured(im):return []
+ try:turn=future_turn(im,'雷帝')
+ except TacticHandoff:return []
+ meters=charge_estimates(im,ready) if phase=='golem' else {}
+ attempts={x:skill_times[('golem',x)] for x in tactics.GOLEM if ('golem',x) in skill_times}
+ x=tactics.golem_skill(phase,turn,hp,ready,meters,danger,attempts)
+ if x is None or tactics.outfit_slots(im) is not None:return []
+ if match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])<=.82:return []
+ skill_times[('golem',x)]=turn
+ master_plan=(x,None,now,'golem')
+ pending=None
+ info('雷帝 第%d回合 核对%s',turn,tactics.GOLEM[x][0])
+ return [('展开御主技能',716,185)]
+
+def golem_panel(im,x,phase):
+ if phase not in ('survive','golem') or wave_pair(im)!=(1,1) or x not in tactics.GOLEM:return []
+ available=tactics.outfit_slots(im)
+ if available is None:return []
+ if x not in available:return [('收起御主技能',716,185)]
+ return [('技能御主'+tactics.GOLEM[x][0],x,187)]
+
 def buffs(im):
  global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
@@ -1502,7 +1528,11 @@ def buffs(im):
  if master_plan and now-master_plan[2]<12:
   x,slot,_=master_plan[:3]
   charge_only=master_plan[3:]==('charge_only',)
+  golem=master_plan[3:]==('golem',)
   master_plan=None
+  if golem:
+   pending=None
+   return golem_panel(im,x,party_ai.russia_finale())
   if x==596 and match(im[161:217,571:621],tactics.pic('frame434')[170:204,579:613])>.9:
    if not hp[slot] or slot in ready:
     # The preceding battery can finish animating while the menu opens.
@@ -1526,6 +1556,10 @@ def buffs(im):
    pending=(slot,now)
    return [('技能御主'+{544:'治疗',596:'瞬间强化',650:'闪避'}[x],x,187)]
   return [('收起御主技能',716,185)]
+ phase=party_ai.russia_finale()
+ if phase in ('survive','golem'):
+  step=golem_step(im,phase,hp,ready,danger,now)
+  if step:return step
  if (low and 544 not in skill_times and Path('samples/association_heal.png').is_file()
      and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82):
   skill_times[544]=now
@@ -1864,6 +1898,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
            '技能军师的指挥':'军师的指挥','技能军师的忠言':'军师的忠言',
            '技能孔明补齐辅助宝具':'军师的忠言',
            '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}
+  aliases.update({'技能御主'+name:name for name,_ in tactics.GOLEM.values()})
   if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]
   rune=last_action in ('技能原初之卢恩补充',borrowed_skills.PREFIX+'原初之卢恩补充')
   if rune:label=borrowed_skills.PREFIX+'原初之卢恩'

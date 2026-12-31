@@ -629,6 +629,69 @@ class Synergy(unittest.TestCase):
         self.assertEqual(plan(pool,20,levels,1),(341,'军师的指挥',None))
         self.assertEqual(plan({596},80,levels,1),(596,'御主充能',2))
 
+    def test_golem_defense_heal_and_strip_have_separate_turn_limits(self):
+        skill=tactics.golem_skill
+        self.assertEqual(skill('survive',1,[1]*3,[],{},False,{}),596)
+        self.assertIsNone(skill('survive',2,[1]*3,[],{2:89},False,{596:1}))
+        self.assertEqual(skill('survive',2,[.5,1,.9],[],{},False,{596:1}),650)
+        self.assertIsNone(skill('survive',3,[.3,1,.9],[],{},True,{596:1,650:2}))
+        self.assertEqual(skill('golem',1,[1]*3,[],{2:80},False,{}),650)
+        self.assertIsNone(skill('golem',1,[1]*3,[2],{2:100},False,{}))
+        self.assertIsNone(skill('golem',1,[1]*3,[],{2:79},False,{}))
+        self.assertEqual(skill('golem',2,[1]*3,[],{},False,{}),544)
+        self.assertEqual(skill('golem',4,[.4,1,1],[],{},True,{544:2}),596)
+        self.assertEqual(skill('golem',4,[.4,1,1],[],{},True,{544:2,596:4}),650)
+        self.assertIsNone(skill('golem',4,[.4,1,1],[],{},False,{544:2,650:4}))
+        self.assertEqual(skill('golem',5,[1]*3,[],{},False,{544:2,650:4}),544)
+        for tag in ('ivan','tree','kadoc',''):
+            self.assertIsNone(skill(tag,1,[.2]*3,[],{2:89},True,{}))
+        self.assertIsNone(skill('golem',0,[1]*3,[],{},True,{}))
+
+    def test_golem_menu_does_not_reuse_the_uniforms_target(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.multiple(g,skill_times={},pending=(1,0),master_plan=None,match=lambda *a:1,
+                            wave_pair=lambda _:(1,1),np_obscured=lambda _:False,
+                            future_turn=lambda *_:1,charge_estimates=lambda *a:{2:83}), \
+             patch.object(tactics,'pic',return_value=im):
+            self.assertEqual(g.golem_step(im,'golem',[1]*3,[],False,10),[('展开御主技能',716,185)])
+            self.assertIsNone(g.pending)
+            self.assertEqual(g.master_plan,(650,None,10,'golem'))
+            self.assertTrue({544,596,650}.issubset(g.skill_times))
+            self.assertFalse(g.golem_step(im,'golem',[1]*3,[],False,20))
+            g.skill_times.clear()
+            with patch.object(g,'future_turn',side_effect=g.TacticHandoff('回合不明')):
+                self.assertFalse(g.golem_step(im,'survive',[1]*3,[],False,1))
+            with patch.object(g,'wave_pair',return_value=(1,2)):
+                self.assertFalse(g.golem_step(im,'survive',[1]*3,[],False,1))
+            with patch.object(g,'np_obscured',return_value=True):
+                self.assertFalse(g.golem_step(im,'survive',[1]*3,[],False,1))
+
+    def test_golem_requires_all_three_icons_and_the_requested_title(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        for x in (544,596,650):
+            im[166:168,x-14:x+14]=185
+            im[207,x-14:x+14]=165
+        im[171:202,580:612]=215
+        self.assertEqual(tactics.outfit_slots(im),{596})
+        with patch.object(g,'wave_pair',return_value=(1,1)):
+            self.assertEqual(g.golem_panel(im,596,'survive'),[('技能御主魔偶防御',596,187)])
+            self.assertEqual(g.golem_panel(im,650,'golem'),[('收起御主技能',716,185)])
+            self.assertFalse(g.golem_panel(im,596,'ivan'))
+            im[166:168,528:562]=0
+            self.assertFalse(g.golem_panel(im,596,'golem'))
+        def dialog(title):
+            rows=[('技能使用',375,108),(title,257,152),('充能时间',571,151),
+                  ('取消',255,255),('决定',512,255)]
+            return g.skill_dialog([('确认技能',510,254)],rows,'技能御主魔偶防御',1.5)
+        self.assertEqual(dialog('魔偶防御等级10'),[('确认技能',510,254)])
+        for title in ('灵子转让等级3','魔偶蓄力等级10','魔偶防御（伪）等级10'):
+            self.assertEqual(dialog(title),[('取消未发起技能',255,255)])
+        self.assertFalse(dialog('消耗圣晶石'))
+
     def test_purple_bar_warns_about_charge_but_cannot_authorize_cleanup(self):
         import numpy as np
         # Same enemy at any of the three HUD positions. A depleted first
