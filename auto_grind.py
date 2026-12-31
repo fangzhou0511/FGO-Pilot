@@ -1181,6 +1181,39 @@ def shuffled_step(im,hp,ready,danger):
  return borrowed_step(im,hp,ready,danger,waver=available(0),allow_master=596 not in skill_times,
                       guest=guest,strategist=strategist)
 
+def read_guest(im,guest,name,cls,*,require_class=False):
+ offset=(guest-2)*192
+ strips=[cv.resize(im[414:432,392+offset:445+offset],(212,72)),
+         cv.resize(im[412:432,441+offset:578+offset],(411,60))]
+ labels=ocr.text_rec(strips)[0]
+ if len(labels)!=2 or labels[1][1]<.78:return None
+ if require_class and (labels[0][1]<.84 or borrowed_skills.CLASSES.get(labels[0][0])!=cls):return None
+ display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
+ return borrowed_skills.identify(name,cls,display)
+
+
+# These fights launch directly from the story, without a support selection.
+SOLO_GUESTS={'3000103-2':('阿维斯布隆','caster')}
+
+def solo_guest_step(im,hp,ready,now):
+ global pending
+ expected=SOLO_GUESTS.get(party_ai.quest_key)
+ if (not expected or 'ocr' not in globals() or not hp[0] or any(hp[1:])
+     or wave_pair(im)!=(1,1) or not guest_badge(im,0)
+     or read_guest(im,0,*expected,require_class=True)!=expected):return []
+ buttons=LANES[0]
+ available={i for i,x in enumerate(buttons,1) if x not in skill_times and bright_button(im,x)}
+ pct=charge_estimates(im,ready,(0,))[0]
+ # Slot 2 is the planner's guest. Only a verified gauge can unlock the buff.
+ step=borrowed_skills.plan(expected,'aoe',3,[2] if 0 in ready else [],pct,available)
+ if not step:return []
+ slot,label=step
+ x=buttons[slot-1]
+ pending=None
+ skill_times[x]=now
+ info('单骑助战 %s 第1位 NP约%d%% 第%d技能 %s',expected[0],pct,slot,label)
+ return [(label,x,349)]
+
 def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=False,
                   guest=2,strategist=1):
  global pending,master_plan
@@ -1200,13 +1233,7 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  available={i for i,x in enumerate(buttons,1) if now-skill_times.get(x,-999)>35
             and bright_button(im,x)}
  if not available and not waver:return []
- offset=(guest-2)*192
- strips=[cv.resize(im[414:432,392+offset:445+offset],(212,72)),
-         cv.resize(im[412:432,441+offset:578+offset],(411,60))]
- labels=ocr.text_rec(strips)[0]
- if len(labels)!=2 or labels[1][1]<.78:return []
- display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
- key=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,display)
+ key=read_guest(im,guest,party_ai.borrowed_name,party_ai.borrowed_class)
  if not key:return []
  pct=guest_pct if guest_pct is not None else charge_estimates(im,ready,(guest,))[guest]
  # The pure skill planner expects the borrowed unit at logical index 2.
@@ -1416,6 +1443,8 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ if party_ai.quest_key in SOLO_GUESTS:
+  return solo_guest_step(im,hp,ready,now)
  if party_ai.quest_key==MASH_SURVIVAL:
   return mash_survival(im,hp,now)
  if party_ai.quest_key in PROLOGUE_PAIR:

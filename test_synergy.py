@@ -63,6 +63,53 @@ class Synergy(unittest.TestCase):
         self.assertFalse(logic.decide(rows[:-1],im,6))
         self.assertFalse(logic.decide(rows+[('是否购买',382,230)],im,6))
 
+    def test_fixed_caster_uses_real_slot_and_rechecks_charge(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        def step(ready=(),hp=(.97,0,0)):
+            return g.solo_guest_step(im,hp,ready,12)
+        with patch.multiple(party,quest_key='3000103-2',borrowed_name='坂田金时',
+                            borrowed_class='berserker',own=True), \
+                patch.multiple(g,skill_times={},pending=None,bright_button=lambda a,x:True), \
+                patch.object(g,'ocr',create=True) as engine, \
+                patch.object(g,'charge_estimates',return_value={0:50}) as percent, \
+                patch.object(g,'guest_badge',return_value=True) as badge, \
+                patch.object(g,'wave_pair',return_value=(1,1)) as wave:
+            engine.text_rec.return_value=([('魔术师',.99),('等级80阿维斯布隆',.91)],0)
+            self.assertFalse(step(hp=(1,1,0)))
+            wave.return_value=(1,2)
+            self.assertFalse(step())
+            wave.return_value=(1,1)
+            badge.return_value=False
+            self.assertFalse(step())
+            badge.return_value=True
+            for cls,conf,name in (('魔术师',.74,'阿维斯布隆'),('狂战士',.99,'阿维斯布隆'),
+                                  ('魔术师',.99,'诸葛孔明')):
+                engine.text_rec.return_value=([(cls,conf),(name,.99)],0)
+                self.assertFalse(step())
+            engine.text_rec.return_value=([('魔术师',.99),('等级80阿维斯布隆',.91)],0)
+            self.assertEqual(step(),[(b.PREFIX+'高速咏唱',97,349)])
+            self.assertFalse(step())
+            percent.return_value={0:99}
+            self.assertFalse(step())
+            percent.return_value={0:100}
+            self.assertEqual(step([0]),[(b.PREFIX+'数秘术',45,349)])
+            self.assertFalse(step([0]))
+            g.skill_times.clear()
+            self.assertEqual(step([0]),[(b.PREFIX+'数秘术',45,349)])
+            self.assertIsNone(g.pending)
+            party.quest_key='3000103-1'
+            g.skill_times.clear()
+            self.assertFalse(step([0]))
+
+    def test_fixed_caster_confirms_only_the_requested_title(self):
+        for title,rank in (('高速咏唱','B+'),('数秘术','B')):
+            rows=[(title+rank+'等级10',261,152),('充能时间6',585,152)]
+            self.assertTrue(b.matches(b.PREFIX+title,rows))
+            self.assertFalse(b.matches(b.PREFIX+'其他',rows))
+            self.assertFalse(b.matches(b.PREFIX+title,rows[:1]))
+
     def test_mash_survival_formation(self):
         import auto_grind as g
         import logic
