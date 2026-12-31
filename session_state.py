@@ -103,6 +103,15 @@ class Session:
             return '养成后已败15次，需要查攻略'
         return ''
 
+    def _deploy(self,party_name,activity):
+        s=self.state
+        key=s['key']
+        n=s['attempts'].get(key,0)+1
+        if key:
+            s['attempts'][key]=n
+        s.update(attempt=n,activity=activity,party=party_name,wave='')
+        self.event('出战',party=party_name)
+
     def sent(self,label,party):
         s = self.state
         s['last'] = label
@@ -133,23 +142,25 @@ class Session:
             self.event('选择助战',role=s['role'],own=s['own'],support=s['support'])
         elif label in ('开始任务','开始战斗'):
             if s['activity']!='出战':
-                key = s['key']
-                n = s['attempts'].get(key,0)+1
-                if key:
-                    s['attempts'][key] = n
                 cfg=getattr(party,'preferences',{})
                 number=cfg.get('party',1)
                 custom=getattr(party,'fixed_party',False) or number!=1 or not cfg.get('auto_party',True)
                 mixed=hasattr(party,'ibuki_single_guest') and party.ibuki_single_guest()
                 number = str(number) if custom else ('XIV' if mixed or party.own and s['role']=='ibuki_castoria'
                                                       else 'XV' if party.own else 'I')
-                s.update(attempt=n,activity='出战',party=number,wave='')
-                self.event('出战',party=s['party'])
+                self._deploy('剧情固定队' if s['key']=='3000007-1' else number,'出战')
         elif label=='退出失效助战':
             s.update(activity='助战失效',wave='',own=False,role='',support='',support_class='',support_levels=[])
             self.event('助战失效')
         elif label=='攻击':
-            s['activity']='战斗'
+            # Story-only scenes and stale battle keys must never start an
+            # attempt. A fixed line-up can skip both support and formation.
+            if (s['activity'] in ('选关','剧情') and not s['attempt'] and not s['party']
+                    and not s['role'] and s['key'] and s['key']==getattr(party,'quest_key','')
+                    and hasattr(party,'encounter') and party.encounter(s['key'])):
+                self._deploy('剧情固定队','战斗')
+            else:
+                s['activity']='战斗'
         elif label=='下一步' and s['activity'] in ('战斗','出战'):
             s['settlements']+=1
             s.update(activity='结算',wave='')

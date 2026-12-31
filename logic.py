@@ -222,6 +222,11 @@ def decide(rows,im,age):
  cancel=find('取消|关闭|稍后|否|放弃续关|不续关',0,180)
  if has('请选择对象|请选择目标|选择技能对象'):return []
  if find('管理室',0,0,115,56) and mission_banner(rows):return []
+ if find('在战斗中将出现拥有特殊HP血槽的敌人[。.]?',166,312,293,352):
+  if (not find('Break',223,163,314,210) or not find('削减了HP血槽',445,124,565,159)
+      or not find('需要多次削减其血槽才可将其击败[。.]?',319,350,469,383)
+      or has('购买|确认|取消|确定|领取|圣晶|令咒|使用|消耗|是否|支付')):return []
+  return close_tip(im,'关闭多血条说明')
  solomon=find('.*终局特异点.*所罗门.*关卡.*',420,12,685,54)
  bond=find('.*羁绊等级.*(?:Lv|攻击力).*',420,50,688,189)
  power=find('攻击威力提升[！!]',300,211,478,265)
@@ -383,6 +388,28 @@ def decide(rows,im,age):
    return [('超时点击空白',385,405)]
  return []
 
+def locked_pair(rows):
+ """Handle the prologue duo only when both guests and all four locks agree."""
+ from portable_vision import _blocked
+ if party_ai.quest_key!='3000007-1' or _blocked(rows):return []
+ def at(label,x,y):
+  return sum(s==label and abs(u-x)<24 and abs(v-y)<11 for s,u,v in rows)==1
+ if (not all(at(*r) for r in (('返回',65,25),('双人战',384,27),('队伍确认',695,21),
+               ('盾兵',44,128),('魔术师',164,126),('40级',54,322),('90级',173,322),
+               ('出击成员固定',81,213),('出击成员固定',201,213),
+               ('关',531,409),('战斗开始',700,402)))
+     or not all(at('只有助战',x,220) and at('可以出击',x,236) for x in (321,449,570,690))
+     or any(re.search('攻略提示|支付|圣晶|是否|确定|道具不足|取消|恢复|关闭|使用后',s)
+            for s,_,_ in rows)):return []
+ return [('开始任务',700,402)]
+
+
+def launch_formation(rows,im):
+ if party_ai.quest_key=='3000007-1' or any(s in ('双人战','只有助战') for s,_,_ in rows):
+  return locked_pair(rows)
+ return party_ai.formation(im)
+
+
 def route(rows,im,age=0):
  global quest
  text='|'.join(s for s,x,y in rows)
@@ -394,7 +421,7 @@ def route(rows,im,age=0):
  if '从者资料更新' in text or ('幕间物语' in text and '已开放' in text):
   return [('关闭资料提示',x,y) for s,x,y in rows if s=='关闭' and 175<x<360 and y>250][:1]
  if '队伍确认' in text and (locate('start') or any(x>590 and y>370 and s in ('开始任务','开始战斗','战斗开始') for s,x,y in rows)):
-  return party_ai.formation(im)
+  return launch_formation(rows,im)
  if '助战选择' in text:
   if not party_ai.ready_list(rows):return []
   return party_ai.choose(rows,im)

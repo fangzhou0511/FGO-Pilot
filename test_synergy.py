@@ -10,6 +10,115 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_prologue_fallback_names_and_break_bar(self):
+        import auto_grind as g
+        import numpy as np
+        from types import SimpleNamespace
+        im=np.zeros((432,768,3),np.uint8)
+        def recognize(crops):
+            if len(crops)==2:return ([('玛修',.92),('达·芬奇',.96)],)
+            return ([('皇女',.92),('皇女',.91),('皇',.96)],)
+        fake=SimpleNamespace(text_rec=recognize)
+        with patch.object(g,'ocr',fake,create=True),patch.object(g,'frontline_names',return_value=('玛修','','')), \
+                patch.object(g,'wave_pair',return_value=(1,1)),patch.object(g,'selected_bars',return_value=[300]), \
+                patch.object(tactics,'_enemy_bars',return_value=[(96,),(398,)]):
+            self.assertEqual(g.prologue_names(im),['玛修','达芬奇'])
+            self.assertFalse(g.princess_target(im))
+            im[23:30,203:222]=(114,140,10)
+            self.assertTrue(g.princess_target(im))
+            with patch.object(g,'selected_bars',return_value=[150]):
+                self.assertFalse(g.princess_target(im))
+            with patch.object(g,'frontline_names',return_value=('','孔明','')):
+                self.assertEqual(g.prologue_names(im),['玛修','孔明'])
+        self.assertFalse(g.battle_loading(im))
+        im[423]=222
+        self.assertEqual(g.local_actions(im,False,2),([],True))
+
+    def test_break_tutorial_needs_text_and_visible_close_cross(self):
+        import cv2 as cv
+        import logic
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('在战斗中将出现拥有特殊HP血槽的敌人。',223,336),('Break',268,188),
+              ('削减了HP血槽',508,143),('需要多次削减其血槽才可将其击败。',382,366)]
+        self.assertFalse(logic.decide(rows,im,6))
+        im[6:35,733:762]=220
+        for x,y in ((740,754),(754,740)):cv.line(im,(x,13),(y,27),(20,20,20),2,cv.LINE_AA)
+        self.assertEqual(logic.decide(rows,im,6),[('关闭多血条说明',747,20)])
+        self.assertFalse(logic.decide(rows[:-1],im,6))
+        self.assertFalse(logic.decide(rows+[('是否购买',382,230)],im,6))
+
+    def test_fixed_guest_pair_rechecked_on_fresh_frame(self):
+        import auto_grind as g
+        import logic
+        rows=[('队伍确认',695,21),('返回',65,25),('双人战',384,27),
+              ('盾兵',44,128),('魔术师',164,126),('40级',54,322),('90级',173,322),
+              ('出击成员固定',81,213),('出击成员固定',201,213),
+              ('关',531,409),('战斗开始',700,402)]
+        for x in (321,449,570,690):
+            rows.extend([('只有助战',x,220),('可以出击',x,236)])
+        with patch.object(party,'quest_key','3000007-1'),patch.object(
+                party,'formation',side_effect=AssertionError('normal party')), \
+                patch.object(g,'read',side_effect=lambda f:f):
+            action=[('开始任务',700,402)]
+            self.assertEqual(logic.launch_formation(rows,None),action)
+            self.assertEqual(g.recheck_formation(rows,None),action)
+            for i in range(len(rows)):
+                self.assertFalse(g.recheck_formation(rows[:i]+rows[i+1:],None))
+            for cover in ('是否支付','攻略提示','取消','恢复行动力','圣晶石'):
+                self.assertFalse(g.recheck_formation(rows+[(cover,381,183)],None))
+            party.quest_key='3000006-1'
+            self.assertFalse(logic.launch_formation(rows,None))
+
+    def test_second_guest_is_damage_dealer(self):
+        import numpy as np
+        from pathlib import Path
+        im=np.zeros((432,768,3),np.uint8)
+        owners=dict(zip(tactics.XS,[1,1,1,1,2]))
+        for x in tactics.XS:im[257:293,x-29:x+4,2]=220 if owners[x]==1 else 82
+        with patch.object(tactics,'SAMPLES',Path('missing-test-input')):
+            roles=tactics.card_roles(im,owners,'prologue_pair',local=True)
+            self.assertEqual(list(roles.values()),['helper']*4+['attacker'])
+            im[257:293,48:81,2]=81
+            self.assertFalse(any(tactics.card_roles(im,owners,'prologue_pair',local=True).values()))
+
+    def test_prologue_pair_preserves_vinci_burst(self):
+        import numpy as np
+        import auto_grind as g
+        im=np.zeros((432,768,3),np.uint8)
+        im[334:366,:365]=255
+        pct={1:50}
+        with patch.multiple(g,skill_times={},pending=None,master_plan=None,
+                            frontline_names=lambda _:('等级40玛修','90达芬奇',''),
+                            guest_badge=lambda a,i:i<2,princess_target=lambda _:True,
+                            charge_estimates=lambda a,r,s:pct,wave_pair=lambda a:(1,2)), patch.object(
+                                party,'quest_key','3000007-1'):
+            step=lambda ready=():g.prologue_step(im,[1,1,0],ready,False,4)
+            self.assertEqual(step(),[('锁定皇女',224,24)])
+            self.assertEqual(step(),[('技能达芬奇自充',341,349)])
+            pct[1]=90
+            self.assertEqual(step(),[('技能玛修补充',97,349)])
+            self.assertEqual(g.pending,(1,4))
+            self.assertEqual(step([1]),[('技能达芬奇宝威',235,349)])
+            self.assertEqual(step([1]),[('技能术达芬奇持续充能',288,349)])
+            self.assertEqual(step([1]),[('技能玛修防护',45,349)])
+            self.assertEqual(step([1]),[])
+            g.skill_times.clear()
+            party.quest_key='3000006-1'
+            self.assertEqual(step([1]),[])
+            cards=[('就绪宝具',385,113)]
+            self.assertEqual(g.reserve_np(cards,1,False,''),[])
+            self.assertEqual(g.reserve_np(cards,1,False,'',True),cards)
+            self.assertEqual(g.reserve_np(cards,1,False,'',rescue=True),cards)
+            self.assertEqual(g.reserve_np(cards,3,False,''),cards)
+            party.quest_key='3000005-1'
+            self.assertEqual(step([1]),[('技能达芬奇宝威',235,349)])
+            self.assertEqual(g.prologue_step(im,[1,1,1],[1],False,7),[])
+            with patch.object(g,'frontline_names',return_value=('玛修','诸葛孔明','')):
+                self.assertEqual(step(),[])
+            party.quest_key='3000004-1'
+            self.assertIsNone(step())
+
     def test_eresh_inherits_arts_buff_after_ibuki_leaves(self):
         import numpy as np
         import auto_grind as g

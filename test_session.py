@@ -17,6 +17,31 @@ with TemporaryDirectory() as folder, patch.multiple(
     assert s.state['party']=='XIV'
 
 
+# Some story fights omit support selection and party confirmation.
+with TemporaryDirectory() as folder, patch.multiple(
+        party,scene_key='3000004-1',quest_key='3000004-1',
+        BOSSES={'3000004-1':dict(title='序',section=4,phase=1,total=1)}):
+    s=Session(folder)
+    s.sent('主线任务',party)
+    s.sent('剧情跳过',party)
+    assert not s.state['attempts']
+    s.sent('攻击',party)
+    assert s.state['attempt']==1 and s.state['party']=='剧情固定队'
+    s=Session(folder)
+    assert s.state['activity']=='战斗'
+    s.sent('攻击',party)
+    s.defeat()
+    assert s.state['losses'][party.scene_key]['total']==1
+    s.sent('主线任务',party)
+    s.sent('攻击',party)
+    s.sent('下一步',party)
+    assert s.state['settlements']==1 and s.state['attempt']==2
+    s.sent('主线任务',party)
+    party.quest_key=''
+    s.sent('攻击',party)
+    assert s.state['attempt']==0 and s.state['attempts'][party.scene_key]==2
+
+
 def lose(folder, key):
     s = Session(folder)
     party.scene_key = key

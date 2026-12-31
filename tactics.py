@@ -345,6 +345,15 @@ def faces(a):
  return dict(zip(XS,ids))
 def card_roles(im,owners,role='',rows=(),*,local=False):
  # Badge and NP portraits follow the actual cards, even after a KO.
+ if local and role=='prologue_pair' and len(set(owners.values()))==2:
+  # Both guests have support badges. Check the light fringe and dark
+  # hair on every card of both portrait groups, outside the badge.
+  tone={x:np.median(im[257:293,x-29:x+4,2]) for x in XS}
+  light={owners[x] for x in XS if tone[x]>199}
+  dark={owners[x] for x in XS if tone[x]<120}
+  if (len(light)==len(dark)==1 and light!=dark and
+      all(v<120 or v>199 for v in tone.values())):
+   return {x:'helper' if owners[x] in light else 'attacker' for x in XS}
  helpers=set()
  borrowed=set()
  for s,u,v in rows:

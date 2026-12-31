@@ -149,6 +149,8 @@ def stage(im):
 
 def reserve_np(result,wave,own,role,danger=False,*,intact=True,rescue=False):
  if party_ai.goetia_opening(party_ai.quest_key):return []
+ if party_ai.quest_key=='3000006-1' and wave==1 and not (danger or rescue):
+  return [p for p in result if p[1]!=385]
  if party_ai.quest_key in tactics.WAIT_ENEMY_NP:
   result=[p for p in result if p[0]!='石兵八阵' and
           not (intact and own and role=='ibuki_castoria' and p[1]==385)]
@@ -268,16 +270,20 @@ def gold_evade(strip,icon):
  delta=cv.matchTemplate(strip[3:15],icon,cv.TM_SQDIFF,mask=mask)
  return cv.minMaxLoc(delta)[0]<n*3*13**2
 
+def selected_bars(im):
+ marked=[]
+ for left in (0,150,300):
+  h,s,v=cv.split(cv.cvtColor(im[:45,left:left+49],cv.COLOR_BGR2HSV))
+  if ((h>90)&(h<125)&(s>125)&(v>130)).sum()>=200:marked.append(left)
+ return marked
+
 def evade_target(im):
  # This calibration is for the gold Evade icon, not Tristan's one-hit
  # harp. Only a living enemy with a unique blue target outline counts.
  if not Path('samples/ushi5_ready.png').is_file():return None
  bars=list(tactics._enemy_bars(im))
  if not bars or any(full for _,_,_,full in bars):return None
- marked=[]
- for left in (0,150,300):
-  h,s,v=cv.split(cv.cvtColor(im[:45,left:left+49],cv.COLOR_BGR2HSV))
-  if ((h>90)&(h<125)&(s>125)&(v>130)).sum()>=200:marked.append(left)
+ marked=selected_bars(im)
  if len(marked)!=1:return None
  left=marked[0]
  if not any(abs(x-96-left)<=2 for x,_,_,_ in bars):return None
@@ -429,6 +435,8 @@ def choose(im,attack_hint=None):
  wave=tactical_wave(im,attack_hint)
  danger=tactics.enemy_gauges(im)[0]
  rescue=wave in (1,2) and tactics.rescue_single(im,party_ai.own,active_role())
+ if party_ai.quest_key=='3000006-1' and wave==1:
+  rescue=tactics.gauges(im)[0][1]<=.60
  held=set()
  result=[('月女神的纯洁之爱',523,113)] if match(im[105:199,458:590],orion)>.8 else []
  for name,t in [('裁定归灭之回剑',arjuna),('血染的王鬼',vlad),('五行山',monk),('贯穿死翔之枪',scathach),('群攻宝具',aoe),('单体宝具',single),('射杀百头',hercules),('摩根宝具',morgan),('誓约胜利之剑',saber)]:
@@ -500,7 +508,8 @@ def choose(im,attack_hint=None):
  finish_hp=ibuki_hand_hp(im) if result and not (blocked or played or danger) else 0
  opener_hp=split_hand_hp(im) if (wave==1 and len(result)==1 and result[0][1]==246
                                 and not (danger or blocked or played or rescue)) else 0
- result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played,
+ card_role='prologue_pair' if party_ai.quest_key in PROLOGUE_PAIR and tactics.living(im)==[0,1] else active_role()
+ result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,card_role,boosted,blocked,played,
                            ibuki_team=ibuki_front and party_ai.own,
                            defensive_arts=bool(must_protect or guarded or (future_team() and skill_times.get('future_turn') in (2,3))),
                            cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp,opener_hp=opener_hp)
@@ -1246,6 +1255,74 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  info('助战宝具准备 %s %s 波次%s NP约%d%% 第%d技能 %s',*key,wave,pct,slot,label)
  return [(label,x,349)]
 
+PROLOGUE_PAIR=('3000005-1','3000006-1','3000007-1')
+
+def princess_target(im):
+ # Break the Caster's first bar. Only switch away from a visibly selected
+ # flank when all three enemies are present and the middle name is exact.
+ if 'ocr' not in globals() or wave_pair(im)!=(1,1):return False
+ if [x for x,*_ in tactics._enemy_bars(im)]!=[96,398]:return False
+ # The princess's first break bar is green, not a normal red HP bar.
+ b,g,r=cv.split(im[23:30,203:222])
+ if ((b>55)&(g>65)&(r<35)&(g>b)).mean()<.75:return False
+ if selected_bars(im) not in ([0],[300]):return False
+ labels=ocr.text_rec([cv.resize(box,None,fx=5,fy=5) for box in
+                      (im[10:22,198:222],im[10:22,196:226],im[9:23,192:239])])[0]
+ return sum(party_ai.norm(name)=='皇女' and confidence>=.85 for name,confidence in labels)>=2
+
+def prologue_names(im):
+ names=list(frontline_names(im)[:2])
+ # Ice behind the level text can suppress the whole OCR row. Retry just
+ # the names, without replacing a different positively recognized servant.
+ if not all(names) and 'ocr' in globals():
+  labels=ocr.text_rec([cv.resize(im[414:432,x:y],((y-x)*4,72))
+                       for x,y in ((91,138),(282,362))])[0]
+  if len(labels)==2:
+   for i,(name,confidence) in enumerate(labels):
+    if not names[i] and confidence>=.86:names[i]=party_ai.norm(name)
+ return names
+
+def prologue_step(im,hp,ready,danger,now):
+ global pending,master_plan
+ key=party_ai.quest_key
+ if key not in PROLOGUE_PAIR:return None
+ if not (hp[0] and hp[1] and not hp[2] and guest_badge(im,0) and guest_badge(im,1)):return []
+ mash,vinci=prologue_names(im)
+ if not (mash.endswith('玛修') and vinci.endswith('达芬奇')):return []
+ if key=='3000007-1' and 'princess' not in skill_times and princess_target(im):
+  skill_times['princess']=now
+  return [('锁定皇女',224,24)]
+ if key=='3000006-1' and not danger and hp[1]>.60 and wave_pair(im)!=(2,2):return []
+ def available(x):
+  return x not in skill_times and bright_button(im,x)
+ def cast(x,title,target=None):
+  global pending
+  skill_times[x]=now
+  pending=None if target is None else (target,now)
+  return [('技能'+title,x,349)]
+ if 1 in ready:
+  if available(235):return cast(235,'达芬奇宝威')
+  if key=='3000007-1' and available(288):return cast(288,'术达芬奇持续充能')
+  if key=='3000007-1' and available(45):return cast(45,'玛修防护')
+  return []
+ pct=charge_estimates(im,ready,(1,))[1]
+ # The guest's level is not evidence of a maxed battery. Re-read after
+ # every cast. Mash's lower bound is 10%, the Caster's is 30%.
+ if pct>=90 and available(97):return cast(97,'玛修补充',1)
+ if available(341):return cast(341,'达芬奇自充')
+ if (pct>=80 and 596 not in skill_times and 'association_charge' not in skill_times
+     and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82):
+  skill_times[596]=now
+  master_plan=(596,1,now,'charge_only')
+  return [('展开御主技能',716,185)]
+ # The locked pair has Mash 6/6/6. Her 15 and Spiritron Transfer's
+ # 20 complete the second NP from 65. Re-read before opening the outfit.
+ if (pct>=80 or danger or key=='3000007-1' and pct>=65 and 596 not in skill_times) and available(97):
+  return cast(97,'玛修补充',1)
+ if available(288):return cast(288,'术达芬奇持续充能')
+ if (danger or min(hp[:2])<.5) and available(45):return cast(45,'玛修防护')
+ return []
+
 def buffs(im):
  global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
@@ -1314,6 +1391,8 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ if party_ai.quest_key in PROLOGUE_PAIR:
+  return prologue_step(im,hp,ready,danger,now)
  if not (urgent or ready) and all(hp) and king_last_point(im):return []
  if party_ai.goetia_opening(party_ai.quest_key):
   # Phase one ends on the enemy's charge. Keep the heal above and
@@ -1563,7 +1642,14 @@ def waiting_for_skill(label,age,im=None):
  if label=='确认技能' or label.startswith('技能指定'):return 0<=age<5 or wait_caption(label,age,im)
  return requested_skill(label,age) and age<2
 
+def battle_loading(im):
+ # A tutorial can begin downloading on top of a fully lit Attack button.
+ # Its progress rule runs across both HP labels and makes them look empty.
+ return bool((im[423:425,32:720].min(axis=2)>172).mean(axis=1).max()>.92
+             and im[375:421,33:512].mean()<70)
+
 def local_actions(im,waiting,age,attack_hint=None,last_action=''):
+ if battle_loading(im):return [],True
  # The Attack button remains visible underneath a skill dialog even when
  # its decision button is unreadable. Suppress all other recognizers then.
  if card_notice(im) and match(im[:80,620:],speed)>.76:return [],True
@@ -1610,6 +1696,8 @@ def skill_dialog(acts,rows,last_action,elapsed):
  if requested_skill(last_action,elapsed):
   titles={'技能水伊吹群攻强化':'盛夏的女神','技能水伊吹自充':'沙滩启示录','技能水伊吹蓝红强化':'夏日啦啦队队长'}
   titles.update({'技能'+s:s for s in ('予天以星','予地以花','予人以爱')})
+  titles.update({'技能达芬奇宝威':'睿智','技能达芬奇自充':'星之开拓者','技能术达芬奇持续充能':'黄金律',
+                 '技能玛修补充':'白垩','技能玛修防护':'雪花'})
   expected=titles.get(last_action)
   label=borrowed_skills.PREFIX+'龙之炉心/魔力放出' if last_action=='技能龙之炉心' else last_action
   if last_action in ('技能孔明支援金时','技能孔明支援输出','技能孔明单充'):label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
@@ -1630,6 +1718,12 @@ def skill_dialog(acts,rows,last_action,elapsed):
   return [('确认技能',510,254)]
  if last_action=='确认技能' and elapsed<4:return []
  return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
+
+def recheck_formation(fresh,after):
+ if party_ai.quest_key=='3000007-1':
+  from logic import launch_formation
+  return launch_formation(read(fresh),after)
+ return party_ai.formation(after)
 
 def stale(before,after,x,y):
  def patch(a):
@@ -1960,7 +2054,7 @@ def main():
         label=='关闭无法使用宝具' and not card_notice(after) or
         checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or
         label=='高等级助战' and support_levels.changed(im,after,y-30) or
-        label in ('开始任务','开始战斗') and party_ai.formation(after)!=acts or
+        label in ('开始任务','开始战斗') and recheck_formation(fresh,after)!=acts or
         label in ('确认技能','取消未发起技能') and skill_changed(im,after)):
      plan=restore_skills(before_skills)
      if label=='确认技能':last_action=revoke_prompt(plan)
