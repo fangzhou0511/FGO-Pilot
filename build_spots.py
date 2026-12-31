@@ -53,5 +53,66 @@ def build():
     return data
 
 
+def phase_location(raw, qid, phase, names):
+    quest, current = raw['mstQuest'], raw['mstQuestPhase']
+    if (quest['id'] != qid or quest['spotId'] not in names
+            or (current['questId'], current['phase']) != (qid, phase)):
+        raise ValueError('Unexpected CN quest phase')
+    detail = raw.get('mstQuestPhaseDetail')
+    if not detail:
+        return None
+    if (detail['questId'], detail['phase']) != (qid, phase):
+        raise ValueError('Unexpected CN spot override')
+    spot = detail.get('spotId')
+    if not spot or spot == quest['spotId']:
+        return None
+    return names[spot]
+
+
+def build_phase_spots(war):
+    """Refresh one chapter without changing other chapters or the base index."""
+    if war not in WARS:
+        raise ValueError('Unknown chapter')
+    with urlopen(BASE + str(war), timeout=25) as stream:
+        data = json.load(stream)
+    if data['id'] != war:
+        raise ValueError('Unexpected chapter')
+    names = {s['id']: s['name'] for s in data['spots']}
+    quests = {q['id']: q for s in data['spots'] for q in s.get('quests', [])
+              if q['type'] == 'main' and q['warId'] == war}
+    if not quests:
+        raise ValueError('Missing main quests')
+    jobs = [(qid, p) for qid, q in quests.items() for p in q['phases'] if p > 1]
+
+    def fetch(job):
+        qid, phase = job
+        url = 'https://api.atlasacademy.io/raw/CN/quest/%d/%d' % job
+        for attempt in range(3):
+            try:
+                with urlopen(url, timeout=25) as stream:
+                    raw = json.load(stream)
+                return f'{qid}-{phase}', phase_location(raw, qid, phase, names)
+            except OSError:
+                if attempt == 2:
+                    raise
+                sleep(2**attempt)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        moved = {k: s for k, s in pool.map(fetch, jobs) if s}
+    path = ROOT / 'phase_spots.json'
+    existing = json.loads(path.read_text('utf-8-sig')) if path.is_file() else {}
+    keys = {str(qid) for qid in quests}
+    keep = {k: s for k, s in existing.items() if k.partition('-')[0] not in keys}
+    save(path, {**keep, **moved})
+    print('Chapter', war, 'checked', len(jobs), 'relocated', len(moved))
+
+
 if __name__ == '__main__':
-    build()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--phase-war', type=int, choices=WARS)
+    args = parser.parse_args()
+    if args.phase_war is None:
+        build()
+    else:
+        build_phase_spots(args.phase_war)

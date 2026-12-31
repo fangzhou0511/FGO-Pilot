@@ -32,6 +32,24 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_ibuki_avoids_generic_master_buff(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.multiple(g,skill_times={},pending=None,master_plan=None,
+                            ibuki_front=False,charged=set(),skills=[],
+                            match=lambda a,b:float(a.shape[0] in (59,76)),
+                            ibuki_team=lambda *a:None,refresh_third=lambda _:None,
+                            verify_charge=lambda im,r:r,arts_team=lambda *a:[],
+                            lineup=lambda _:False,replacement_skills=lambda *a:[]), \
+             patch.object(g.tactics,'pic',return_value=im), \
+             patch.object(g.tactics,'gauges',return_value=([1,1,1],[0],False,False)), \
+             patch.multiple(g.party_ai,own=True,borrowed_role='ibuki_castoria'):
+            self.assertEqual(g.buffs(im),[])
+            self.assertNotIn(596,g.skill_times)
+            g.party_ai.borrowed_role='single'
+            self.assertEqual(g.buffs(im),[('展开御主技能',716,185)])
+
     def test_pair_charges_when_borrowed_single_is_ready(self):
         import auto_grind as g
         from unittest.mock import patch

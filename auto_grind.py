@@ -626,7 +626,10 @@ def buffs(im):
    return [('技能'+key,x,349)]
  attacker=ready[-1] if ready else next((i for i in (2,0,1) if hp[i]>0),0)
  for x,enabled,slot in [(650,danger,attacker),(544,bool(low),min(low,key=hp.__getitem__) if low else 0),(596,bool(ready) or finish,attacker)]:
-  if x==596 and 'association_charge' in skill_times:continue
+  # A subtitle can temporarily hide the Ibuki lineup. Only its dedicated
+  # NP plan may request Spiritron Transfer, even during that transition.
+  if x==596 and ('association_charge' in skill_times or
+                 party_ai.own and party_ai.borrowed_role=='ibuki_castoria'):continue
   if enabled and hp[slot]>0 and x not in skill_times and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82:
    skill_times[x]=now
    master_plan=(x,slot,now)

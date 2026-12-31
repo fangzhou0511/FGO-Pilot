@@ -38,6 +38,10 @@ $env:PILOT_ADB = "C:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe"
 & $env:PILOT_ADB devices
 ```
 
+### 可选 · 同一节切换地点
+
+有些主线会在同一节里转移到其他地点。以巴比伦尼亚为例，运行 `.\.venv\Scripts\python.exe build_spots.py --phase-war 107` 补齐各进度的地图位置。下次启动推关脚本时自动读取。其他章节的编号见[地点索引说明](docs/calibration.md#phase-spots)。
+
 ### 可选 · 返回国服 iOS 区
 
 仅在固定使用同一账号的国服 iOS 主线环境开启。先确认游戏「区服选择」里的「上次选择」标在 iOS 旁。在项目根目录运行以下 PowerShell 命令，下一次启动脚本时生效。

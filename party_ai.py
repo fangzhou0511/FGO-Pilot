@@ -31,6 +31,7 @@ def read_index(name, default):
 
 BOSSES = read_index('bosses.json',{})
 SPOTS = read_index('quest_spots.json',{'quests':{}})
+PHASE_SPOTS = read_index('phase_spots.json',{})
 preferences={}
 fixed_party=False
 QUESTS = SPOTS['quests']
@@ -186,8 +187,14 @@ def _candidates(title, war, section, phase, spot=''):
     result = []
     for k in tied:
         q = QUESTS[k]
-        if phase not in q['phases'] or (spot and norm(q['spot']) != norm(spot)):
+        if phase not in q['phases']:
             continue
+        if spot and norm(q['spot']) != norm(spot):
+            # A section may move across the map. Only accept a different
+            # location for the exact CN phase within the observed war.
+            moved = PHASE_SPOTS.get(f'{k}-{phase}')
+            if not war or not moved or norm(moved) != norm(spot):
+                continue
         if k == '3001009' and not (war == 308 and title == '终' and spot == '空洞'):
             continue
         result.append(f'{k}-{phase}')
@@ -217,6 +224,8 @@ def plan(rows, im, pt):
     # map labels visible through the overlay.
     labels = {norm(s) for s,x,y in rows if 183 <= x <= 239 and 278 <= y <= 310}
     known = {norm(q['spot']) for q in QUESTS.values() if q['war'] == war}
+    known.update(norm(s) for k,s in PHASE_SPOTS.items()
+                 if QUESTS.get(k.partition('-')[0],{}).get('war') == war)
     places = labels & known
     spot = places.pop() if len(places) == 1 else ''
     choices = _candidates(title, war, section, phase, spot)

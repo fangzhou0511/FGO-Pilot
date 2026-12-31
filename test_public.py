@@ -19,6 +19,57 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_phase_refresh_is_scoped_and_atomic(self):
+        import build_spots as build
+        import io
+        war={'id':107,'spots':[{'id':10,'name':'A','quests':[
+             {'id':123,'type':'main','warId':107,'phases':[1,2,3]}]},
+             {'id':11,'name':'B'}]}
+        def fetch(url,timeout):
+            if url.endswith('war/107'):
+                return io.StringIO(json.dumps(war))
+            phase=int(url.split('/')[-1])
+            self.assertIn(phase,(2,3))
+            raw={'mstQuest':{'id':123,'spotId':10},
+                 'mstQuestPhase':{'questId':123,'phase':phase},
+                 'mstQuestPhaseDetail':{'questId':123,'phase':phase,
+                                        'spotId':override if phase==2 else 0}}
+            return io.StringIO(json.dumps(raw))
+        with tempfile.TemporaryDirectory() as root, patch.object(build,'ROOT',Path(root)), \
+             patch.object(build,'urlopen',side_effect=fetch):
+            out=Path(root)/'phase_spots.json'
+            out.write_text('{"789-2":"C","123-3":"old"}',encoding='utf8')
+            override=11
+            build.build_phase_spots(107)
+            self.assertEqual(json.loads(out.read_text('utf8')),{'123-2':'B','789-2':'C'})
+            saved=out.read_bytes()
+            override=999
+            with self.assertRaises(KeyError):
+                build.build_phase_spots(107)
+            self.assertEqual(out.read_bytes(),saved)
+
+    def test_relocated_quest_phase(self):
+        p=g.party_ai
+        q=dict(title='天命泥板',war=107,section=7,phases=[1,2,3,4],spot='神塔')
+        boss=dict(q,phase=3,total=4,waves=3,end=[['B','assassin',240000]])
+        aliases={'1000707-3':'库撒','1000707-4':'库撒'}
+        rows=[('第七特异点',631,34),('天命泥板',552,87),('第7节',416,134),('库撒',207,292)]
+        with patch.multiple(p,QUESTS={'1000707':q},BOSSES={'1000707-3':boss},
+                            mode='aoe',enemy='',quest_key='',scene_key='',waves=0), \
+             patch.object(p,'PHASE_SPOTS',aliases,create=True), \
+             patch.object(p,'_progress',return_value=3) as phase:
+            self.assertEqual(p._lookup('天命泥板',107,7,3,'库撒'),'1000707-3')
+            self.assertFalse(p._lookup('天命泥板',107,7,3,'北壁'))
+            self.assertFalse(p._candidates('天命泥板',107,7,1,'库撒'))
+            p.plan(rows,None,(418,77))
+            self.assertEqual((p.quest_key,p.mode,p.enemy),('1000707-3','single','assassin'))
+            phase.return_value=4
+            p.plan(rows,None,(418,77))
+            self.assertEqual((p.scene_key,p.quest_key),('1000707-4',''))
+            phase.return_value=1
+            p.plan(rows,None,(418,77))
+            self.assertFalse(p.scene_key)
+
     def test_story_only_prompt(self):
         im=np.zeros((432,768,3),np.uint8)
         rows=[('关闭',66,26),('第七特异点',622,40),('无战斗',702,83),
