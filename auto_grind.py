@@ -370,6 +370,13 @@ def combo(im,hp,ready,danger,finish=False):
  for x,name in ((341,'军师的指挥'),(45,'女神的砂糖'),(426,'助战加攻'),(288,'军师的忠言')):
   if x==426 and current not in ('剑王','狂阿周那'):continue
   if available(x):return cast(x,name)
+ # Spend party-wide batteries first. Recheck the actual guest before
+ # allocating Waver's targeted 30%, including after a substitution.
+ if (party_ai.borrowed_role=='single' and not party_ai.own and hp[2]
+     and borrowed_skills.norm(party_ai.borrowed_name) in ('坂田金时','狂金时','金时')):
+  step=borrowed_step(im,hp,ready,tactics.enemy_gauges(im)[0],
+                     waver=bool(hp[1] and available(235) and bright_button(im,235)))
+  if step:return step
  for x,name in ((426,'达芬奇持续充能'),(532,'达芬奇全队充能')):
   if current=='达芬奇' and now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],tactics.pic('frame448')[332:364,x-16:x+16])>.94:
    return cast(x,name)
@@ -589,7 +596,7 @@ def ibuki_team(im,hp,ready,danger):
   return []
  return None
 
-def borrowed_step(im,hp,ready,danger):
+def borrowed_step(im,hp,ready,danger,*,waver=False):
  global pending
  role=party_ai.borrowed_role
  if (party_ai.own or role not in ('aoe','single') or not party_ai.borrowed_name
@@ -603,13 +610,19 @@ def borrowed_step(im,hp,ready,danger):
  buttons=(426,478,532)
  available={i for i,x in enumerate(buttons,1) if now-skill_times.get(x,-999)>35
             and bright_button(im,x)}
- if not available:return []
+ if not available and not waver:return []
  strips=[cv.resize(im[414:432,392:445],(212,72)),cv.resize(im[412:432,441:578],(411,60))]
  labels=ocr.text_rec(strips)[0]
  if len(labels)!=2 or labels[1][1]<.78:return []
  display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
  key=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,display)
  pct=100 if 2 in ready else min(99,round(100*(im[408,478:560,2]>120).mean()))
+ if (key==borrowed_skills.KINTOKI and role=='single' and waver and hp[1]
+     and (wave==3 or rescue) and borrowed_skills.kintoki_waver(pct,2 in available)):
+  skill_times[235]=now
+  pending=(2,now)
+  info('金时联合充能 NP约%d%% 孔明单充30%% 二技能可用%s，重读后决定下一步',pct,2 in available)
+  return [('技能孔明支援金时',235,349)]
  step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue)
  if not step:return []
  slot,label=step
@@ -895,6 +908,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
    titles.update({'技能术呆蓝放':'选定之剑','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护'})
   expected=titles.get(last_action)
   label=borrowed_skills.PREFIX+'龙之炉心/魔力放出' if last_action=='技能龙之炉心' else last_action
+  if last_action=='技能孔明支援金时':label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
   mismatch=label.startswith(borrowed_skills.PREFIX) and not borrowed_skills.matches(label,rows)
   if mismatch or (expected and not any(expected in s and 135<=y<=170 for s,x,y in rows)):
    return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]

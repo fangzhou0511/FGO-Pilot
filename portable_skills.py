@@ -1,8 +1,9 @@
-"""Conservative, template-free, non-targeted skills for the CN battle UI."""
+"""Template-free CN battle skills, including a verified Waver-to-Kintoki charge."""
 from dataclasses import dataclass
 import re
 
 import cv2 as cv
+import numpy as np
 
 import borrowed_skills
 import party_ai as party
@@ -175,12 +176,56 @@ def _prompt(rows, a, expected):
     return True
 
 
+WAVER_CHARGE = borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
+
+
+def _charge_party(a, rows, caster):
+    """The modal covers the assist badge, but not the nameplates or blue HP bars."""
+    if (party.borrowed_role != 'single' or _borrowed_key(rows) != borrowed_skills.KINTOKI
+            or not re.fullmatch(r'(?:魔术师)?(?:等级\d{1,3})?诸葛孔明', _name(rows,caster))):
+        return ()
+    alive = []
+    for i,x in enumerate((94,286,478)):
+        b,g,r = cv.split(a[386:389,x:x+12].astype(np.int16))
+        if (((b>110) & (b>r+60) & (b>g+12)).sum(axis=0)>=2).sum() >= 2:
+            alive.append(i)
+        elif _name(rows,i):
+            return ()  # Do not infer a death from an obscured gauge.
+    return tuple(alive) if caster in alive and 2 in alive else ()
+
+
+def _charge_target(a, count):
+    # No private HP-label template. Count separate portrait columns and
+    # require the same living slots as on both previous frames.
+    if ((a[106:126,337:431].min(axis=2)>145).sum() < 180
+            or (a[130:150,104:649].max(axis=2)<90).mean() < .95):
+        return None
+    mask = (a[162:293,110:658].max(axis=2)>88)
+    cols = (mask.sum(axis=0)>9).astype(np.uint8)[None,:]
+    cols = cv.morphologyEx(cols,cv.MORPH_CLOSE,np.ones((1,19),np.uint8))[0]
+    runs = np.flatnonzero(np.diff(np.r_[0,cols,0])).reshape(-1,2)
+    runs = [(lo,hi) for lo,hi in runs if hi-lo>=24]
+    if len(runs)!=count or any(not 55<=hi-lo<=170 for lo,hi in runs):
+        return None
+    expected = (195,384,573) if count==3 else (290,478)
+    if any(abs(110+(lo+hi)//2-x)>32 for (lo,hi),x in zip(runs,expected)):
+        return None
+    # Kintoki is the last live slot. Never tap a gap or the previous 3-unit position.
+    lo,hi = runs[-1]
+    x = expected[-1]-110
+    if lo+10 < x < hi-10 and mask[50:90,x-12:x+12].mean()>.25:
+        return expected[-1]
+    return None
+
+
 @dataclass
 class Pending:
     slot: int
     actor: str | tuple
     label: str
     start: float
+    charging: tuple = ()
+    confirmed: bool = False
 
 
 class SkillPlan:
@@ -209,9 +254,18 @@ class SkillPlan:
                      if self._available((2,actor,n),_lit(a,rows,x),now)}
         levels = [_percent(a,rows,i) for i in range(3)]
         ready = {i for i,v in enumerate(levels) if v==100}
-        step = borrowed_skills.plan(actor, party.borrowed_role, _wave(rows), ready, levels[2],
-                                    available, danger=enemy_gauges(a)[0],
-                                    rescue=rescue_single(a, party.own, party.borrowed_role))
+        wave = _wave(rows)
+        rescue = rescue_single(a, party.own, party.borrowed_role)
+        if actor == borrowed_skills.KINTOKI and party.borrowed_role=='single':
+            want = (wave==3 or rescue) and borrowed_skills.kintoki_waver(levels[2],2 in available)
+            for slot in (0,1):
+                key = (slot,'waver',1)
+                # Observe the cooldown even if the last charge already filled the bar.
+                if (_charge_party(a,rows,slot) and
+                        self._available(key,_lit(a,rows,CENTERS[slot][0]),now) and want):
+                    return (3,key,'孔明单充')
+        step = borrowed_skills.plan(actor, party.borrowed_role, wave, ready, levels[2],
+                                    available, danger=enemy_gauges(a)[0], rescue=rescue)
         if step:
             skill, label = step
             return (3, (2,actor,skill), label)
@@ -220,6 +274,27 @@ class SkillPlan:
     def decide(self, rows, im, now):
         a = normalize(im)
         rows = _rows(rows)
+        p = self.pending
+        if p and p.confirmed:
+            # Only a verified, recent targeted skill can pass this one chooser.
+            chooser = [r for r in rows if r[0]=='请选择对象' and 337<r[1]<431 and 104<r[2]<127]
+            if (a is None or not 0<=now-p.start<=12
+                    or PROTECTED.search(''.join(s for s,x,y in rows if (s,x,y) not in chooser))):
+                self.pending = None
+                return []
+            if not chooser:
+                if (screen(rows,a) in ('battle','cards','formation','support')
+                        or (_prompt(rows,a,None) and not borrowed_skills.matches(WAVER_CHARGE,rows))):
+                    self.pending = None
+                return []
+            if len(chooser)!=1 or _charge_party(a,rows,p.slot)!=p.charging:
+                self.pending = None
+                return []
+            x = _charge_target(a,len(p.charging))
+            if x is None:
+                return []
+            self.pending = None
+            return [('技能指定第3位',x,232)]
         if a is None or PROTECTED.search(''.join(s for s, _, _ in rows)):
             self.pending = None
             return []
@@ -227,6 +302,18 @@ class SkillPlan:
             p = self.pending
             if not 0 <= now-p.start <= 12:
                 self.pending = None
+            elif p.charging:
+                if _prompt(rows,a,None):
+                    if (_charge_party(a,rows,p.slot)==p.charging
+                            and borrowed_skills.matches(WAVER_CHARGE,rows)
+                            and not any(re.search('负面效果|自身退场|生命值减少|换装宝具',s)
+                                        for s,_,_ in rows)):
+                        p.confirmed = True
+                        return [('确认技能',510,254)]
+                    self.pending = None
+                elif now-p.start>=1.4 and screen(rows,a)=='battle':
+                    self.pending = None
+                return []
             elif isinstance(p.actor, tuple) and _prompt(rows, a, None):
                 # The dialog covers the badge. Bind the pending slot to a
                 # fresh name and class reading as well as the skill title.
@@ -320,6 +407,8 @@ class SkillPlan:
         _, key, label = min(choices)
         slot, actor, skill = key
         self.pending = Pending(slot, actor, label, now)
+        if actor=='waver' and skill==1:
+            self.pending.charging = _charge_party(a,rows,slot)
         self.used[key] = now
         self.cooling.discard(key)
         return [(label if isinstance(actor,tuple) else '技能'+label, CENTERS[slot][skill-1], 349)]

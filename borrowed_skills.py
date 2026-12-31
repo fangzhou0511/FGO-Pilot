@@ -28,6 +28,15 @@ def identify(name, cls, display):
     return matches[0] if len(matches) == 1 else None
 
 
+KINTOKI = ('坂田金时', 'berserker')
+
+
+def kintoki_waver(percent, self_ready):
+    # Waver gives 30. Animal Communication gives 30–50. Where the
+    # latter alone could suffice, try it and measure before adding more.
+    return 70 <= percent < 100 or (self_ready and 20 <= percent < 50)
+
+
 def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False):
     """Use the same wave policy as card selection. Re-read NP after each tap."""
     if not RULES.get(key) or role not in ('single', 'aoe'):
@@ -37,6 +46,13 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
     full = 2 in ready
     if not full and (wave == 0 or not 0 <= percent < 100):
         return None
+    if key == KINTOKI and role == 'single':
+        if full and wave == 3 and 3 in available:
+            # HP recovery and resistance, not a damage multiplier. Do not
+            # undo a low-HP early-wave NP decision by healing before it.
+            return 3, PREFIX + '天性的肉体'
+        if not full and 2 in available and percent >= 50:
+            return 2, PREFIX + '动物会话'
     candidates = []
     for slot, titles, kind, turns, amount in RULES[key]:
         if slot not in available:

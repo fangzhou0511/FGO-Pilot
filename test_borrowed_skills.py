@@ -29,12 +29,58 @@ class NPPrep(unittest.TestCase):
         self.assertIsNone(next_step(1, 105, {1,2}))
         self.assertEqual(next_step(3, 105, {1,2}), (1,'技能助战·怪力'))
         self.assertIsNone(next_step(3, 105, {2}))
-        self.assertIsNone(next_step(3, 69, {1,2}))
+        self.assertIsNone(next_step(3, 49, {1,2}))
+        self.assertEqual(next_step(3, 50, {1,2}), (2,'技能助战·动物会话'))
+        self.assertEqual(next_step(3, 65, {1,2}), (2,'技能助战·动物会话'))
         self.assertEqual(next_step(3, 70, {1,2}), (2,'技能助战·动物会话'))
         self.assertEqual(next_step(2, 100, {1,2}, True)[0],1)
         self.assertIsNone(b.plan(self.k, 'single', 1, [0,2], 100, {1}, True))
         self.assertIsNone(b.plan(self.k, 'castoria', 3, [2], 100, {1}))
         self.assertIsNone(b.plan(None, 'single', 3, [2], 100, {1}))
+
+    def test_golden_preparation(self):
+        self.assertFalse(b.kintoki_waver(19,True))
+        self.assertTrue(b.kintoki_waver(20,True))
+        self.assertFalse(b.kintoki_waver(42,False))
+        self.assertFalse(b.kintoki_waver(65,True))
+        self.assertTrue(b.kintoki_waver(95,False))
+        self.assertFalse(b.kintoki_waver(100,True))
+        def step(pct,slots):
+            return b.plan(self.k,'single',3,[2] if pct>=100 else [],pct,slots)
+        self.assertEqual(step(65,{1,2,3}),(2,'技能助战·动物会话'))
+        self.assertIsNone(step(95,{1,3}))
+        self.assertEqual(step(100,{1,2,3}),(3,'技能助战·天性的肉体'))
+        self.assertEqual(step(100,{1,2}),(1,'技能助战·怪力'))
+        self.assertIsNone(step(100,{2}))
+        self.assertNotEqual(b.plan(('坂田金时','rider'),'single',3,[2],100,{3}),(3,'技能助战·天性的肉体'))
+
+    def test_local_kintoki_and_waver_recheck_after_every_tap(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),dtype=np.uint8)
+        with patch.multiple(g.party_ai,borrowed_name='坂田金时',borrowed_class='berserker',
+                            borrowed_role='single',own=False),patch.object(g,'ocr',create=True) as ocr, \
+                patch.object(g.Path,'is_file',return_value=True),patch.object(g.tactics,'pic',return_value=im), \
+                patch.multiple(g,skill_times={},pending=None,tactical_wave=lambda _:3,
+                               match=lambda *args:1.,bright_button=lambda a,x:True):
+            ocr.text_rec.return_value=([('狂战士',.99),('等级120坂田金时',.99)],None)
+            def step(level):
+                im[408,478:560]=0
+                im[408,478:478+round(level*.82)]=255
+                return g.borrowed_step(im,[1]*3,[2] if level>=100 else [],False,waver=235 not in g.skill_times)
+            self.assertEqual(step(29),[('技能孔明支援金时',235,349)])
+            self.assertEqual(g.pending[0],2)
+            self.assertEqual(step(59),[('技能助战·动物会话',478,349)])
+            self.assertFalse(step(89))
+            self.assertEqual(step(100),[('技能助战·天性的肉体',532,349)])
+            self.assertEqual(step(100),[('技能助战·怪力',426,349)])
+            self.assertFalse(step(100))
+            g.skill_times.clear()
+            self.assertEqual(step(65),[('技能助战·动物会话',478,349)])
+            self.assertEqual(step(95),[('技能孔明支援金时',235,349)])
+            g.skill_times.clear()
+            ocr.text_rec.return_value=([('骑兵',.99),('等级90坂田金时',.99)],None)
+            self.assertFalse(step(35))
 
     def test_borrowed_low_hp_prioritizes_single_np_and_its_buff(self):
         import auto_grind as g

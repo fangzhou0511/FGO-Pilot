@@ -50,6 +50,24 @@ def dialog(im, rows, label='怪力 A+ 等级10'):
                         ('取消',255,255),('决定',512,255)]
 
 
+def waver_board(percent=20, wave='3/3', *, trio=True):
+    im,rows=board(percent=percent,wave=wave)
+    im[333:362,222:248]=(235,150,58)
+    rows.append(('魔术师等级90诸葛孔明',300,423))
+    for x in ((94,286,478) if trio else (286,478)):
+        im[386:389,x:x+65]=(234,120,28)
+    return im,rows
+
+
+def chooser(im,rows,centers=(195,384,573)):
+    a=im.copy()
+    a[68:364,85:682]=18
+    a[107:124,341:425:2]=220
+    for x in centers:
+        a[166:289,x-60:x+60]=(210,131,90)
+    return a,rows+[('请选择对象',384,116)]
+
+
 class PortableBorrowedTest(unittest.TestCase):
     def setUp(self):
         state=patch.multiple(p.party,borrowed_name='坂田金时',borrowed_class='berserker',
@@ -59,6 +77,7 @@ class PortableBorrowedTest(unittest.TestCase):
 
     def test_support_confirmation_and_cooldown(self):
         im, rows = board()
+        im[331:365,514:550]=0  # Third skill already cooling.
         plan = p.SkillPlan()
         self.assertEqual(plan.decide(rows,im,1), [('技能助战·怪力',426,349)])
         modal, prompt = dialog(im,rows)
@@ -78,11 +97,97 @@ class PortableBorrowedTest(unittest.TestCase):
         self.assertEqual(plan.decide(prompt,modal,3), [('确认技能',510,254)])
         self.assertFalse(plan.decide(rows,im,5))
         im, rows=board()
-        self.assertEqual(plan.decide(rows,im,7), [('技能助战·怪力',426,349)])
-        im, rows=board(percent=69)
+        self.assertEqual(plan.decide(rows,im,7), [('技能助战·天性的肉体',532,349)])
+        modal, prompt=dialog(im,rows,'天性的肉体 A 等级10')
+        self.assertEqual(plan.decide(prompt,modal,9), [('确认技能',510,254)])
+        self.assertEqual(plan.decide(rows,im,11), [('技能助战·怪力',426,349)])
+        im, rows=board(percent=49)
         self.assertFalse(p.SkillPlan().decide(rows,im,1))
-        im, rows=board(percent=98)
-        self.assertEqual(p.SkillPlan().decide(rows,im,1), [('技能助战·动物会话',478,349)])
+        for percent in (50,69,98):
+            im, rows=board(percent=percent)
+            self.assertEqual(p.SkillPlan().decide(rows,im,1), [('技能助战·动物会话',478,349)])
+
+    def test_waver_charge_then_reread_before_self_charge(self):
+        for title,trio in [('鉴识眼 A 等级10',True),('时钟塔的奇宝 EX 等级10',False)]:
+            im,rows=waver_board(trio=trio)
+            plan=p.SkillPlan()
+            self.assertEqual(plan.decide(rows,im,1), [('技能孔明单充',235,349)])
+            modal,prompt=dialog(im,rows,title)
+            self.assertEqual(plan.decide(prompt,modal,3), [('确认技能',510,254)])
+            self.assertFalse(plan.decide(prompt,modal,4))
+            pic,target=chooser(im,rows,(195,384,573) if trio else (290,478))
+            self.assertEqual(plan.decide(target,pic,5), [('技能指定第3位',573 if trio else 478,232)])
+            self.assertFalse(plan.decide(target,pic,6))
+            self.assertFalse(plan.decide(rows,im,7))
+            im,rows=waver_board(percent=50,trio=trio)
+            self.assertEqual(plan.decide(rows,im,8), [('技能助战·动物会话',478,349)])
+
+    def test_waver_thresholds_and_living_checks(self):
+        for np_value,first in [(19,None),(20,235),(49,235),(50,478),(69,478),(70,235),(99,235),(100,532)]:
+            im,rows=waver_board(np_value)
+            actions=p.SkillPlan().decide(rows,im,1)
+            self.assertEqual(actions[0][1] if actions else None,first)
+        im,rows=waver_board(50)
+        plan=p.SkillPlan()
+        self.assertEqual(plan.decide(rows,im,1), [('技能助战·动物会话',478,349)])
+        modal,prompt=dialog(im,rows,'动物会话 C 等级8')
+        self.assertEqual(plan.decide(prompt,modal,3), [('确认技能',510,254)])
+        im,rows=waver_board(80)
+        self.assertEqual(plan.decide(rows,im,6), [('技能孔明单充',235,349)])
+        im,rows=waver_board(20,wave='2/3')
+        self.assertFalse(p.SkillPlan().decide(rows,im,1))
+        im[386:389,504:560]=0
+        self.assertEqual(p.SkillPlan().decide(rows,im,1), [('技能孔明单充',235,349)])
+        im,rows=waver_board()
+        for left in (286,478):
+            bad=im.copy()
+            bad[386:389,left:left+82]=0
+            self.assertFalse(p.SkillPlan().decide(rows,bad,1))
+        for x in (235,478):
+            self.assertFalse(p.SkillPlan().decide(rows+[('剩余1',x,349)],im,1))
+        self.assertFalse(p.SkillPlan().decide(rows[:-1],im,1))
+        im[233:250,500:560]=0
+        self.assertFalse(p.SkillPlan().decide(rows,im,1))
+
+    def test_waver_chooser_requires_fresh_and_matching_confirmation(self):
+        im,rows=waver_board()
+        pic,target=chooser(im,rows)
+        self.assertFalse(p.SkillPlan().decide(target,pic,1))
+        for title in ('军师的忠言','鉴识眼改','时钟塔的奇宝伪'):
+            plan=p.SkillPlan()
+            self.assertTrue(plan.decide(rows,im,1))
+            modal,prompt=dialog(im,rows,title)
+            self.assertFalse(plan.decide(prompt,modal,3))
+            self.assertFalse(plan.decide(target,pic,4))
+        modal,prompt=dialog(im,rows,'鉴识眼 A 等级6')
+        plan=p.SkillPlan()
+        self.assertTrue(plan.decide(rows,im,1))
+        self.assertTrue(plan.decide(prompt,modal,3))
+        wrong_skill,wrong_prompt=dialog(im,rows,'军师的忠言')
+        self.assertFalse(plan.decide(wrong_prompt,wrong_skill,4))
+        self.assertFalse(plan.decide(target,pic,5))
+        wrong=[(s.replace('坂田金时','摩根'),x,y) for s,x,y in target]
+        for actual,frame,t in [(wrong,pic,5),(target,pic,20),(target,im,5),
+                               (target,chooser(im,rows,(290,478))[0],5),
+                               (target+[('是否支付圣晶石',380,212)],pic,5),
+                               (target+[('选择目标',330,220)],pic,5)]:
+            plan=p.SkillPlan()
+            self.assertTrue(plan.decide(rows,im,1))
+            self.assertTrue(plan.decide(prompt,modal,3))
+            self.assertFalse(plan.decide(actual,frame,t))
+
+    def test_waver_must_observe_cooldown_before_another_charge(self):
+        im,rows=waver_board()
+        plan=p.SkillPlan()
+        self.assertTrue(plan.decide(rows,im,1))
+        modal,prompt=dialog(im,rows,'鉴识眼 A 等级6')
+        self.assertTrue(plan.decide(prompt,modal,3))
+        pic,target=chooser(im,rows)
+        self.assertTrue(plan.decide(target,pic,5))
+        self.assertFalse(plan.decide(rows,im,60))
+        cooling,low=waver_board(10)
+        self.assertFalse(plan.decide(low+[('剩余2',235,349)],cooling,62))
+        self.assertEqual(plan.decide(rows,im,65), [('技能孔明单充',235,349)])
 
     def test_low_hp_early_buff_requires_verified_skill(self):
         im, rows=board(percent=165,wave='2/3')
@@ -148,7 +253,7 @@ class PortableBorrowedTest(unittest.TestCase):
             self.assertFalse(p.SkillPlan().decide(rows,im,1))
         im, rows=board(wave='212')
         for s in ('封印','剩余1','禁用'):
-            self.assertFalse(p.SkillPlan().decide(rows+[(s,426,349)],im,1))
+            self.assertFalse(p.SkillPlan().decide(rows+[(s,426,349),(s,532,349)],im,1))
         self.assertTrue(p.SkillPlan().decide(rows,cv.resize(im,(1280,720)),1))
 
     def test_aoe_and_melusine_alias(self):
@@ -167,6 +272,7 @@ class PortableBorrowedTest(unittest.TestCase):
 
     def test_confirm_identity_again_and_deny_partial_or_protected_dialogs(self):
         im, rows=board()
+        im[331:365,514:550]=0
         modal, prompt=dialog(im, rows)
         self.assertFalse(p.SkillPlan().decide(prompt,modal,1))
         wrong=[('狂战士等级90摩根',x,y) if y==423 else (s,x,y) for s,x,y in prompt]
