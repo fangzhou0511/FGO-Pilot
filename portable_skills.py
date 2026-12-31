@@ -409,10 +409,13 @@ class SkillPlan:
             return []
         self.pending = None
         choices = []
+        waiting = party.goetia_opening(party.quest_key)
         for slot, centers in enumerate(CENTERS):
             if (slot==2 and not party.own and party.borrowed_name
                     and party.borrowed_role in ('single','aoe')):
                 self.sabers.discard(slot)
+                if waiting:
+                    continue
                 candidate = self._borrowed(a, rows, now)
                 if candidate:
                     choices.append(candidate)
@@ -465,6 +468,8 @@ class SkillPlan:
                         priority = 4
                     elif skill == 2 and icon == 'burst' and charge >= .96:
                         priority = 5
+                if waiting and (actor,skill) not in (('waver',2),('ibaraki',3)):
+                    continue
                 if priority is not None:
                     choices.append((priority, key, label))
         if not choices:

@@ -49,6 +49,8 @@ SOLOMON_DUELS=frozenset(('1000802-1','1000802-2','1000802-3','1000818-2','100082
                          *(f'{n}-1' for n in range(1000830,1000837))))
 FUTURE_PAIR=frozenset(('1000819-2','1000825-2'))
 FUTURE_KEY='solomon/12-2'
+OPENING_PAIR=frozenset(('1000819-1','1000825-1'))
+OPENING_KEY='solomon/12-1'
 BABYLONIA_DUELS=AVENGER_DUELS|SERPENT_DUELS|TIAMAT_DUELS
 # Beast II has neutral class affinity. These are mechanics, not counters:
 # anti-Divine damage for Scathach, defense down and Divine stun for Enkidu.
@@ -271,7 +273,30 @@ def _future_boss(q):
             and [(c,hp) for _,c,hp in q.get('end',[])]==[('beastI',1500000)])
 
 
+def _opening_record():
+    # Both routes show the same phase in the client. One data row can be
+    # empty, so require positive identification from the actual battle row.
+    battle=BOSSES.get('1000819-1',{})
+    alt=BOSSES.get('1000825-1',{})
+    for index,row in enumerate((battle,alt)):
+        if not (row.get('war')==108 and row.get('section')==12 and row.get('phase')==1
+                and row.get('total')==2 and row.get('title')=='未来'):
+            return {}
+        if index and row.get('end')==[] and row.get('waves') in (0,1):
+            continue
+        if (row.get('waves')!=1
+                or [(c,hp) for _,c,hp in row.get('end',[])]!=[('beastI',1000000)]):
+            return {}
+    return battle
+
+
+def goetia_opening(key):
+    return key==OPENING_KEY and bool(_opening_record())
+
+
 def encounter(key):
+    if key==OPENING_KEY:
+        return _opening_record()
     if key!=FUTURE_KEY:
         q=BOSSES.get(key,{})
         # The seven one-off finales carry raid IDs 30..36 in the source,
@@ -314,6 +339,9 @@ def plan(rows, im, pt):
         from solomon_map import panel_seat
         spot = panel_seat(rows, im, title, section, spot)
     choices = _candidates(title, war, section, phase, spot)
+    if (war==108 and title=='未来' and phase==1 and (section==12 or spot=='玉座')
+            and set(choices)==OPENING_PAIR and encounter(OPENING_KEY)):
+        choices=[OPENING_KEY]
     if (war==108 and title=='未来' and (section==12 or spot=='玉座')
             and set(choices)==FUTURE_PAIR and encounter(FUTURE_KEY)):
         choices=[FUTURE_KEY]

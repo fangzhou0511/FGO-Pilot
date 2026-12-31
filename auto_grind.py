@@ -148,6 +148,7 @@ def stage(im):
  return 3 if total and current==total else current
 
 def reserve_np(result,wave,own,role,danger=False,*,intact=True,rescue=False):
+ if party_ai.goetia_opening(party_ai.quest_key):return []
  if party_ai.quest_key in tactics.WAIT_ENEMY_NP:
   result=[p for p in result if p[0]!='石兵八阵' and
           not (intact and own and role=='ibuki_castoria' and p[1]==385)]
@@ -1211,6 +1212,14 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ if party_ai.goetia_opening(party_ai.quest_key):
+  # Phase one ends on the enemy's charge. Keep the heal above and
+  # Waver's defense, without spending turns preparing a damage chain.
+  if (hp[1] and 288 not in skill_times and lineup(im)
+      and match(im[326:370,267:309],front[332:364,272:304])>.92):
+   skill_times[288]=now
+   return [('技能军师的忠言',288,349)]
+  return []
  protect=False
  if party_ai.shuffled_guest() and not lineup(im):
   shifted=shuffled_step(im,hp,ready,danger)

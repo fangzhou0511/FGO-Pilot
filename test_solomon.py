@@ -364,6 +364,51 @@ class FutureTests(unittest.TestCase):
         with patch.object(p,'_progress',return_value=phase):
             p.plan([('终局特异点',630,32),('未来',555,86),('第12节',415,133),('玉座',209,292)],None,(418,75))
 
+    def test_opening_skips_guest_battery_and_nps_but_allows_regular_cards(self):
+        import portable_vision as vision
+        import portable_skills as skills
+        from test_portable import sample_hand
+        from test_borrowed_portable import board
+        self.plan(1)
+        im,rows=sample_hand()
+        with patch.object(vision,'np_slots',return_value=[0,1,2]) as nps:
+            cards=vision.decide(rows,im,quest=p.quest_key,role='single')
+            self.assertEqual(len(cards),3)
+            self.assertTrue(all(label=='普通指令卡' for label,x,y in cards))
+            nps.assert_not_called()
+            self.assertEqual(vision.decide(rows+[('圣晶石',378,230)],im,quest=p.quest_key),[])
+        p.borrowed_name='坂田金时'
+        p.borrowed_class='berserker'
+        p.borrowed_role='single'
+        im,rows=board(percent=70,wave='1/1')
+        self.assertFalse(skills.SkillPlan().decide(rows,im,1))
+        p.quest_key=''
+        self.assertTrue(skills.SkillPlan().decide(rows,im,1))
+
+    def test_opening_future_waits_for_charge_and_never_uses_the_duel_rule(self):
+        import auto_grind as g
+        self.plan(1)
+        self.assertEqual(p.quest_key,'solomon/12-1')
+        self.assertEqual(p.scene_key,p.quest_key)
+        self.assertTrue(p.goetia_opening(p.quest_key))
+        self.assertFalse(p.goetia_duel())
+        self.assertEqual(p.encounter(p.quest_key),future(1))
+        cards=[('石兵八阵',385,113),('就绪宝具',523,113)]
+        self.assertEqual(g.reserve_np(cards,3,False,'single',True),[])
+        self.plan()
+        self.assertFalse(p.goetia_opening(p.quest_key))
+        self.assertTrue(p.goetia_duel())
+        self.assertEqual(g.reserve_np(cards,3,False,'single',True),cards)
+        for bad in (dict(war=308),dict(section=13),dict(title='未来之星'),
+                    dict(waves=2),dict(end=[['魔神王','beastI',1500000]])):
+            with patch.dict(p.BOSSES,{'1000819-1':dict(future(1),**bad)}):
+                self.plan(1)
+                self.assertFalse(p.goetia_opening(p.quest_key))
+                self.assertFalse(p.encounter('solomon/12-1'))
+        with patch.dict(p.BOSSES,{'1000825-1':future(2)}):
+            self.plan(1)
+            self.assertFalse(p.goetia_opening(p.quest_key))
+
     def test_future_keeps_shared_fight_without_inventing_a_quest_id(self):
         self.plan()
         self.assertEqual((p.quest_key,p.scene_key),('solomon/12-2',)*2)
