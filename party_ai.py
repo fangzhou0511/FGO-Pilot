@@ -130,7 +130,7 @@ def formation(im):
     requested=preferences.get('party',1)
     ibuki = borrowed_role=='ibuki_castoria'
     if (borrowed_role=='castoria' and own and preferences.get('support','auto')=='auto'
-            and _auto_encounter() in BABYLONIA_DUELS and not _can_switch()):
+            and (_auto_encounter() in BABYLONIA_DUELS or _auto_encounter()=='1000818-2') and not _can_switch()):
         # The XV party was required at selection. Do not launch another team
         # if a template disappears while the support screen is closing.
         return []
@@ -609,7 +609,7 @@ def choose(rows, im):
     counter='lancer' if tiamat else 'assassin' if key in SERPENT_DUELS else 'moonCancer'
     # The XV preset has Berserker Vlad (700700, alignmentEvil) in slot 1.
     # formation() rechecks both portraits before it will actually start.
-    vlad_ready=special and can_switch and len(_portraits(15))==2
+    vlad_ready=(special or throne) and can_switch and len(_portraits(15))==2
     ibuki = (automatic and desired=='aoe' and can_switch and (_ibuki_group(key) or preferences.get('_batch_aoe',False))
              and _ibuki_ready())
     options = []
@@ -630,9 +630,18 @@ def choose(rows, im):
                 and (kind,cls)==('support','archer') and name=='超人俄里翁'
                 and np_name.startswith('月女神的纯洁之爱')):
             kind='crit'
-        if throne and tries<5 and not (lv>=100 and (kind,cls,name)==('single','berserker','坂田金时')
-                                     and re.match(r'黄金冲击等级[3-5](?!\d)',np_name)):
-            continue
+        if throne:
+            # Six Berserker pages, then four Rider pages. Do not return to
+            # the first NP1 Rider if the verified Vlad party is available.
+            if tries>=11 and vlad_ready and _ibuki_castoria(name,np_name,kind,cls):
+                options.append((lv+180,y,'castoria',detail))
+                continue
+            if tries<7:
+                if not (lv>=100 and (kind,cls,name)==('single','berserker','坂田金时')
+                        and re.match(r'黄金冲击等级[3-5](?!\d)',np_name)):continue
+            elif tries<10 or vlad_ready:
+                if not (lv>=90 and (kind,cls)==('single','rider')
+                        and re.search(r'.+等级[2-5](?!\d)',np_name)):continue
         bonus = duel_bonus(key,cls,kind,name)
         if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
             continue
@@ -677,7 +686,7 @@ def choose(rows, im):
                 continue
         # Search only a bounded number of pages for the preferred class.
         # A matching DPS already on screen needs no tab change or refresh.
-        fallback = automatic and not route and desired=='single' and tries>=5 and can_switch
+        fallback = automatic and not route and not throne and desired=='single' and tries>=5 and can_switch
         if (desired=='castoria' or fallback) and '卡斯特' in detail and kind=='support' and cls=='caster':
             options.append((lv+180, y, 'castoria', detail))
             continue
@@ -728,6 +737,13 @@ def choose(rows, im):
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if throne:
+        if tries==1:return [('筛选狂阶',tab_x(im,'berserker'),77)]
+        if tries==7:return [('筛选克制职阶',tab_x(im,'rider'),77)]
+        if tries==11:
+            if vlad_ready:return [('查找术呆',tab_x(im,'caster'),77)]
+            return [('筛选克制职阶',tab_x(im,None),77)]
+        return [('翻页找输出',350,351)] if tries<15 else []
     if defend:
         if tries==1:return [('查找术呆',tab_x(im,'caster'),77)]
         return [('翻页找输出',350,351)] if tries<10 else []
@@ -759,7 +775,6 @@ def choose(rows, im):
                      '筛选狂阶' if cls=='berserker' else '筛选克制职阶')
             return [(label,tab_x(im,cls),77)]
         if tries==5:
-            if throne:return [('筛选克制职阶',tab_x(im,'rider'),77)]
             if priority[0]!='berserker':
                 return [('筛选狂阶',tab_x(im,'berserker'),77)]
             return [('筛选克制职阶',tab_x(im,None),77)]

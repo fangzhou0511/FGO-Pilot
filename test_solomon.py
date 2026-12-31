@@ -343,9 +343,28 @@ class SolomonTests(unittest.TestCase):
             self.assertEqual(p.choose(row(0)+row(1,y=252),None)[0][0],'高等级助战')
             self.assertEqual((p.borrowed_name,p.borrowed_class),('坂田金时','berserker'))
             p.tries=4
+            self.assertEqual(p.choose([],None)[0][0],'翻页找输出')
+            self.assertEqual(p.choose(row(1,100,3),None)[0][0],'高等级助战')
+            self.assertEqual(p.borrowed_class,'berserker')
+            p.tries=6
             self.assertEqual(p.choose([],None)[0][1],'rider')
-            self.assertEqual(p.choose(row(0),None)[0][0],'高等级助战')
+            self.assertEqual(p.choose(row(0,90,1),None)[0][0],'翻页找输出')
+            self.assertEqual(p.choose(row(0,90,2),None)[0][0],'高等级助战')
             self.assertEqual(p.borrowed_name,'奥斯曼狄斯')
+            p.tries=10
+            self.assertEqual(p.choose(row(0,90,1),None)[0][0],'高等级助战')
+            caster=[('90/90',80,128),('从者阿尔托莉雅·卡斯特宝具环抱着你的希望之星等级2',245,175)]
+            with patch.object(p,'_can_switch',return_value=True),patch.object(p,'_portraits',return_value=(1,2)):
+                p.tries=10
+                self.assertEqual(p.choose(row(0,90,1),None)[0][1],'caster')
+                self.assertEqual(p.choose(caster,None)[0][0],'高等级助战')
+                self.assertEqual((p.own,p.borrowed_role),(True,'castoria'))
+                with patch.object(p,'_can_switch',return_value=False),patch.object(p,'saved_party') as fallback:
+                    self.assertEqual(p.formation(None),[])
+                    fallback.assert_not_called()
+                p.tries=10
+                with patch.object(p,'_portraits',return_value=()):
+                    self.assertEqual(p.choose(caster,None)[0][1],None)
             for bad in (dict(waves=2),dict(end=[['x','caster',700000]]),dict(war=301),dict(section=8)):
                 with patch.object(p,'BOSSES',{key:dict(boss,**bad)}):
                     p.tries=0
