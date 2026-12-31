@@ -118,9 +118,18 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
   if 426 in available:return 426,'术呆群充',None
   # At a tough boss the other two gauges matter even if Ibuki is full.
   # Tactician's Advice charges the whole field, including Waver himself.
-  if (final and np_percent==100 and 288 in available
-      and any(90<=n<100 for n in support_np)):
-   return 288,'孔明补齐辅助宝具',None
+  if final and np_percent==100 and len(support_np)==2:
+   group=10 if 288 in available else 0
+   if group and any(90<=n<100 for n in support_np):
+    return 288,'孔明补齐辅助宝具',None
+   if 478 in available:
+    # Keep Waver's targeted NP damage boost on Ibuki. Lake's Protection
+    # can instead finish a support gauge, including Castoria's own.
+    for target in ((2,1) if danger else (1,2)):
+     need=100-support_np[target-1]
+     if 0<need<=caster_charge[1]+group:
+      if need>caster_charge[1]:return 288,'孔明补齐辅助宝具',None
+      return 478,'术呆单充',target
   if final and np_boost and 235 in available and np_percent>=100:
    return 235,'孔明宝威',0
  if np_percent>=100:return None

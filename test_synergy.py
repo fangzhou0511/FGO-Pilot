@@ -81,6 +81,26 @@ class Synergy(unittest.TestCase):
         self.assertEqual(step((90,100),buttons={288,341})[0],341)
         self.assertEqual(step((100,100),buttons={235,288}),(235,'孔明宝威',0))
 
+    def test_castoria_transfers_only_enough_for_the_support_np(self):
+        def plan(gauges,skills=(478,),level=10,threat=False):
+            return tactics.ibuki_step(0,skills,100,team=True,final=True,danger=threat,
+                                      caster_charge=b.castoria_charge((10,level,10)),
+                                      support_np=gauges)
+        self.assertEqual(plan((80,100)),(478,'术呆单充',1))
+        self.assertEqual(plan((100,85),level=6),(478,'术呆单充',2))
+        self.assertIsNone(plan((100,84),level=6))
+        self.assertEqual(plan((85,82),threat=True),(478,'术呆单充',2))
+        self.assertEqual(plan((85,82)),(478,'术呆单充',1))
+        self.assertEqual(plan((72,100),(288,478)),(288,'孔明补齐辅助宝具',None))
+        self.assertEqual(plan((82,100),(478,)),(478,'术呆单充',1))
+        self.assertEqual(plan((92,80),(288,478)),(288,'孔明补齐辅助宝具',None))
+        for values in ((69,68),(100,100),(),(80,)):
+            self.assertIsNone(plan(values,(288,478)))
+        self.assertIsNone(plan((89,100),level=0))
+        self.assertEqual(plan((90,100),level=0),(478,'术呆单充',1))
+        self.assertEqual(tactics.ibuki_step(0,{478},80,team=True,final=True,support_np=(85,100)),
+                         (478,'术呆单充',0))
+
     def test_ibuki_support_chain_gate_and_skill_title(self):
         import auto_grind as g
         import numpy as np
@@ -115,6 +135,18 @@ class Synergy(unittest.TestCase):
             self.assertFalse(act())
             self.assertEqual(tactics.ibuki_nps({0,2},3,False),[2,0])
             self.assertEqual(tactics.ibuki_nps({0,1,2},3,False),[1,2,0])
+            a[335:362,275:301]=0
+            a[335:362,465:491]=255
+            a[408,286:360,2]=0
+            a[408,286:352,2]=255
+            with patch.object(party,'borrowed_levels',(10,10,10)):
+                self.assertEqual(act(),[('技能术呆单充',478,349)])
+                self.assertEqual(g.pending[0],1)
+                self.assertFalse(act())
+                g.skill_times.clear()
+                a[408,478:544,2]=255
+                self.assertEqual(g.ibuki_team(a,[1,1,1],[0,1],False),[('技能术呆单充',478,349)])
+                self.assertEqual(g.pending[0],2)
 
     def test_np_seal_floats_but_never_locks_busters(self):
         import numpy as np

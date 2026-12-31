@@ -758,7 +758,7 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
   raise TacticHandoff('盖提亚首回合未能充满术呆，保留攻击机会')
  final=tactical_wave(im)==3
  support_np=()
- if (ibuki_front and final and 0 in ready and 288 in available and not {341,426}&available
+ if (ibuki_front and final and 0 in ready and {288,478}&available and not {341,426}&available
      and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()):
   support_np=tuple(charge_estimates(im,ready,(1,2)).values())
  step=tactics.ibuki_step(slot,available,npct,team=ibuki_front,
@@ -769,6 +769,8 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
   x,name,target=step
   if name=='孔明补齐辅助宝具':
    info('末波核对 孔明与术呆NP估计%s，军师的忠言后重读全队',support_np)
+  if name=='术呆单充' and target in (1,2):
+   info('末波核对 孔明与术呆NP估计%s，术呆补给%s',support_np,'孔明' if target==1 else '术呆')
   skill_times[x]=now
   pending=(target,now) if target is not None else None
   info('水伊吹 第%d位 NP约%d%% %s 目标%s',slot+1,npct,name,'全体或自身' if target is None else target+1)
