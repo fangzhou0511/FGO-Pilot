@@ -18,6 +18,7 @@ class EndingCredits:
    return False
   if self.started is not None and now-self.started>=480:return False
   if len(rows)<4 or im is None or im.shape[:2]!=(432,768):return False
+  if any(re.search('健康游戏|防止沉迷|适度游戏|版号|ISBN',s,re.I) for s,_,_ in rows):return False
   # Both the single-column and two-column staff lists have blank gutters.
   if ((im.min(axis=2)>226).mean()<.75 or (im[:,:78].min(axis=2)>226).mean()<.98
       or (im[:,690:].min(axis=2)>226).mean()<.98):return False
@@ -160,6 +161,18 @@ def decide(rows,im,age):
     crop=im[max(y-13,0):y+14,max(x-38,0):x+39]
     cv.imencode('.png',crop)[1].tofile(str(path))
   return [(label or s,x,y)]
+ if has('播放影片|是否播放该影片'):
+  # Only decline optional trailers that the game explicitly offers to replay.
+  skip=find('不收看',221,315,303,361)
+  if (skip and find('收看',464,315,546,361)
+      and sum(s in ('不收看','收看') for s,_,_ in rows)==2
+      and find('播放影片',327,62,439,98)
+      and find('.*第[12](?:[.．]5)?部 *预告.*',305,124,459,162)
+      and find('.*下载资源大小.*[0-9] *MB.*',300,163,460,197)
+      and find('是否播放该影片[？?]',321,198,440,231)
+      and find('.*图鉴中重新收看.*',291,241,474,284)
+      and not has('圣晶|支付|购买|消耗|充值|兑换|确认|确定|取消|下载确认')):return [('跳过可回放预告',*skip[1:])]
+  return []
  cancel=find('取消|关闭|稍后|否|放弃续关|不续关',0,180)
  if has('请选择对象|请选择目标|选择技能对象'):return []
  if find('管理室',0,0,115,56) and mission_banner(rows):return []

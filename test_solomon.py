@@ -19,6 +19,41 @@ def pillar(i=0):
 
 
 class SolomonTests(unittest.TestCase):
+    def test_optional_preview_only_declines_a_replayable_download(self):
+        from logic import decide
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('播放影片',384,80),('[第1.5部预告］',385,145),('【下载资源大小：47.44MB】',385,179),
+              ('是否播放该影片？',381,214),('之后也可以在图鉴中重新收看。',381,266),
+              ('不收看',265,339),('收看',504,339)]
+        self.assertEqual(decide(rows,im,1),[('跳过可回放预告',265,339)])
+        for i in range(len(rows)):
+            self.assertFalse(decide(rows[:i]+rows[i+1:],im,1))
+        for other in (rows+[('支付',410,126)],rows+[('不收看',222,331)],
+                      rows[:-2]+[('收看',265,339),('不收看',504,339)]):
+            self.assertFalse(decide(other,im,1))
+
+    def test_return_after_solomon_rechecks_last_ios(self):
+        from recovery import ResumeIOS
+        title=[('清除缓存',70,348),('区服选择',697,348),('点击屏幕',386,325)]
+        menu=[('区服选择',385,80),('ios',384,176),('哔哩安卓',384,246),
+              ('享游安卓',384,315),('上次选择',437,160)]
+        def move(s,rows=title,activity='剧情',key='1000822-1'):
+            return s.decide(rows,activity,story_key=key)
+        self.assertIsNone(move(ResumeIOS(False))[0])
+        self.assertIsNone(move(ResumeIOS(True),activity='战斗')[0])
+        self.assertIsNone(move(ResumeIOS(True),key='1000821-1')[0])
+        self.assertIsNone(move(ResumeIOS(True),title[:-1])[0])
+        self.assertTrue(move(ResumeIOS(True),title+[('切换账号',202,8)])[1])
+        s=ResumeIOS(True)
+        for rows,label in ((title,'查看上次区服'),(menu,'确认上次iOS'),(title,'进入已核对区服')):
+            if rows==menu:
+                self.assertTrue(move(s,menu[:-1])[1])
+            self.assertEqual(move(s,rows)[0][0][0],label)
+            s.sent(label)
+        self.assertEqual(move(s,[('终端',730,20)]),(None,''))
+        self.assertFalse(s.phase)
+
     def test_credits_require_changed_lines_and_expire(self):
         from logic import EndingCredits
         import numpy as np
@@ -50,6 +85,7 @@ class SolomonTests(unittest.TestCase):
             credits.observe(bad,page(7),im,25)
             self.assertFalse(credits.moving(25))
         for rows,frame in ((page(7)[:2],im),(page(7,(112,)),im),
+                           (page(7)+[('健康游戏忠告',385,105)],im),
                            (page(7),np.zeros_like(im))):
             credits=EndingCredits()
             credits.observe(state,page(1),im,20)

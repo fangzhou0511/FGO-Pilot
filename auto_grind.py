@@ -1857,7 +1857,7 @@ def main():
    if batch and resume.phase=='entering' and any(
        re.search('登录奖励|累计登录|连续登录',s) for s,x,y in rows):
     resume.phase=''
-   recovery_moves,warning=resume.decide(rows,state['activity'])
+   recovery_moves,warning=resume.decide(rows,state['activity'],story_key='' if farm.enabled else state['key'])
    if recovery_moves is not None:
     if reason=='核对iOS区服':reason=''
     reason=reason or warning

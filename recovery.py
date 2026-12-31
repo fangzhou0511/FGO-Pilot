@@ -22,10 +22,16 @@ class ResumeIOS:
   elif label=='确认上次iOS':self.phase='verified'
   elif label=='进入已核对区服':self.phase='entering'
 
- def decide(self,rows,activity):
+ def decide(self,rows,activity,*,story_key=""):
   """None delegates to normal play. [] waits, including between title screens."""
   def at(pattern,x,y,dx=44,dy=17):
    return [(u,v) for s,u,v in rows if abs(u-x)<=dx and abs(v-y)<=dy and re.fullmatch(pattern,s,re.I)]
+  # The end of Part 1 returns to the title. Use exactly the same last-server
+  # verification as a reconnect, only on a previously enabled installation.
+  title=at('清除缓存',70,348) and at('区服选择',697,348) and at('点击屏幕',384,325)
+  if (self.enabled and not self.phase and story_key=='1000822-1'
+      and activity=='剧情' and title):
+   self.phase='title'
   if self.phase or any('支援角色不存在' in s for s,_,_ in rows):
    if re.search('引继|更换账号|切换账号|验证码|账号登录|密码|充值|支付|是否|圣晶石|购买|删除|替换存档', ''.join(s for s,_,_ in rows)):
     return [],'恢复时遇到需要核实的提示'
@@ -48,7 +54,7 @@ class ResumeIOS:
        and sum('上次选择' in s for s,_,_ in rows)==1):
     return [('确认上次iOS',384,176)],''
    return [],'上次区服未确认为iOS'
-  if at('清除缓存',70,348) and at('区服选择',697,348) and at('点击屏幕',384,325):
+  if title:
    if self.phase=='title':return [('查看上次区服',697,348)],''
    if self.phase=='verified':return [('进入已核对区服',384,325)],''
   if self.phase=='title' and at('请点击游戏界面',385,404):
