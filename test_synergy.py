@@ -10,6 +10,39 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_lancer_melusine_pairs_stars_with_waver_without_switching_np(self):
+        actor=('梅柳齐娜','lancer')
+        self.assertEqual(b.identify('妖精骑士兰斯洛特','lancer','枪兵等级100兰斯洛特'),actor)
+        self.assertEqual(b.plan(actor,'single',3,[2],100,{1,2,3}),(1,b.PREFIX+'龙之心'))
+        self.assertEqual(b.plan(actor,'single',3,[2],100,{2,3}),(2,b.PREFIX+'佩里舞者'))
+        self.assertIsNone(b.plan(actor,'single',3,[],35,{2,3}))
+        self.assertIsNone(b.plan(actor,'single',3,[2],100,{3}))
+        self.assertIsNone(b.plan(actor,'single',1,[2],100,{2,3}))
+        self.assertTrue(b.waver_target(actor,'single',3,[2],100,{2,3},boost=True))
+        self.assertFalse(b.identify('妖精骑士兰斯洛特','lancer','剑士等级100兰斯洛特'))
+
+    def test_kama_overcharge_needs_a_ready_healthy_assassin(self):
+        actor=('迦摩','assassin')
+        def target(healthy=True,**kw):
+            args=dict(key=actor,role='single',wave=3,ready=[2],percent=100,available={1,3},
+                      hp_safe=healthy)
+            args.update(kw)
+            return b.target_self(**args)
+        self.assertEqual(target(),b.PREFIX+'女神的恩惠')
+        self.assertEqual(b.targeted_slot(actor),1)
+        self.assertFalse(target(False))
+        self.assertFalse(target(key=('迦摩','avenger')))
+        self.assertFalse(target(wave=1))
+        self.assertFalse(target(role='aoe'))
+        self.assertFalse(target(ready=[],percent=99))
+        self.assertFalse(target(available={1,2,3}))
+        self.assertFalse(target(rescue=True))
+        self.assertFalse(target(danger=True))
+        self.assertFalse(b.target_self(actor,'single',3,[2],100,{1}))
+        self.assertEqual(b.plan(actor,'single',3,[2],100,{1,2,3})[0],2)
+        self.assertIsNone(b.plan(actor,'single',3,[2],100,{1,3}))
+        self.assertEqual(b.plan(actor,'single',3,[],63,{1,3},levels=(10,0,10))[0],3)
+
     def test_ozymandias_pairs_success_rate_before_privilege(self):
         actor=('奥斯曼狄斯','rider')
         for pct,ready in ((35,[]),(80,[]),(100,[2])):

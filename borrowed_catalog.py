@@ -37,6 +37,7 @@ RULES = {
     ('梅柳齐娜', 'lancer'): [
         # 光之地平线 has the same title in both forms. It can replace the NP.
         (1, ('龙之心',), 'mixed', 3, 20),
+        (2, ('佩里舞者',), 'buff', 3, 0),
     ],
     ('摩根', 'berserker'): [
         (1, ('渴望的魅力',), 'mixed', 3, 20),

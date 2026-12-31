@@ -1105,9 +1105,12 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  if (key==borrowed_skills.KINTOKI and 2 in ready and 1 in available
      and not danger and evade_candidate(im,key)):
   available.discard(1)
+ healthy=(key==borrowed_skills.KAMA and 'kama_oc' not in skill_times
+          and tactics.healthy_hp_bar(im,guest))
  target=borrowed_skills.target_self(key,role,wave,ready,pct,available,levels=levels,
-                                    waver=waver,danger=danger,rescue=rescue)
+                                    waver=waver,danger=danger,rescue=rescue,hp_safe=healthy)
  if target:
+  if target==borrowed_skills.KAMA_OC:skill_times['kama_oc']=now
   pending=(guest,now)
   x=buttons[borrowed_skills.targeted_slot(key)-1]
   skill_times[x]=now

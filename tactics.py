@@ -22,6 +22,14 @@ def pending_reinforcements(text):
 WAIT_ENEMY_NP = frozenset(('1000709-2', '1000709-3', '1000711-2'))
 
 
+def healthy_hp_bar(a,slot):
+ # A permanent max-HP cost needs positive evidence of a healthy blue bar.
+ if slot not in (0,1,2) or a.shape[:2]!=(432,768):return False
+ x=(94,286,478)[slot]
+ b,g,r=cv.split(a[386:389,x:x+51].astype(np.int16))
+ blue=((b>110)&(b>r+60)&(b>g+12)).sum(axis=0)>=2
+ return bool(blue[:3].all() and blue.sum()>=49)
+
 def rescue_single(a,own,role):
  # Both views show the same blue HP bar. The hand dims it, and moves
  # the support tag from the portrait to the NP above the third slot.

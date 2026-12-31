@@ -8,7 +8,7 @@ import numpy as np
 import borrowed_skills
 import party_ai as party
 from portable_vision import normalize, screen, _rows
-from tactics import enemy_gauges, filled_np, hold_burst, pending_reinforcements, rescue_single, rider_skills
+from tactics import enemy_gauges, filled_np, healthy_hp_bar, hold_burst, pending_reinforcements, rescue_single, rider_skills
 
 
 PROTECTED = re.compile(
@@ -193,6 +193,7 @@ def _prompt(rows, a, expected):
 
 WAVER_CHARGE = borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
 SELF_TARGET = {
+    borrowed_skills.KAMA_OC: borrowed_skills.KAMA,
     borrowed_skills.PREFIX+'Blue Glass Moon': borrowed_skills.PHANTASMOON,
     borrowed_skills.PREFIX+'夏日啦啦队队长': ('伊吹童子','berserker'),
     borrowed_skills.PREFIX+'原初之卢恩': ('斯卡哈','lancer'),
@@ -319,7 +320,9 @@ class SkillPlan:
             skill, label = step
             return (3, (2,actor,skill), label)
         if can_target:
-            label=borrowed_skills.target_self(*context,waver=waver,**status)
+            healthy=(actor==borrowed_skills.KAMA and (2,actor,1) not in self.used
+                     and healthy_hp_bar(a,2))
+            label=borrowed_skills.target_self(*context,waver=waver,hp_safe=healthy,**status)
             if SELF_TARGET.get(label)==actor:
                 return (3,(2,actor,borrowed_skills.targeted_slot(actor)),label)
         return None
@@ -362,8 +365,9 @@ class SkillPlan:
             elif p.charging:
                 if _prompt(rows,a,None):
                     if (_charge_party(a,rows,p.slot)==p.charging
-                            and not any(re.search('负面效果|自身退场|生命值减少|换装宝具',s)
-                                        for s,_,_ in rows)):
+                            and (p.label==borrowed_skills.KAMA_OC
+                                 or not any(re.search('负面效果|自身退场|生命值减少|换装宝具',s)
+                                            for s,_,_ in rows))):
                         if _target_prompt(p,rows):
                             p.confirmed = True
                             return [('确认技能',510,254)]

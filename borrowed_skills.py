@@ -39,6 +39,8 @@ def identify(name, cls, display):
 OZYMANDIAS = ('奥斯曼狄斯', 'rider')
 ARCHER_ARTORIA = ('阿尔托莉雅·潘德拉贡', 'archer')
 KINTOKI = ('坂田金时', 'berserker')
+KAMA = ('迦摩', 'assassin')
+KAMA_OC = PREFIX+'女神的恩惠'
 LILITH = ('莉莉丝', 'berserker')
 PHANTASMOON = ('Phantasmoon', 'pretender')
 CIEL = ('谜之代行者C.I.E.L', 'moonCancer')
@@ -84,15 +86,22 @@ def castoria_charge(levels):
 
 
 def targeted_slot(key):
+    if key == KAMA:
+        return 1
     return 3 if key == PHANTASMOON else 2
 
 
 def target_self(key, role, wave, ready, percent, available, *, levels=(), waver=False,
-                danger=False, rescue=False):
+                danger=False, rescue=False, hp_safe=False):
     """Verified targeted skills only. Caller must also verify the ally chooser."""
     if (wave not in (1,2,3) or targeted_slot(key) not in available or
             not may_fire(key,role,wave,ready,danger,rescue)):
         return None
+    if key == KAMA and role == 'single' and wave == 3 and 2 in ready:
+        # Raise OC on her own Quick NP after the attack buff. Never budget
+        # this as flat NP or trade max HP when preparing a rescue strike.
+        if hp_safe and not (danger or rescue or 2 in available):
+            return KAMA_OC
     if key == PHANTASMOON and 2 in ready and not {1,2}.intersection(available):
         return PREFIX+'Blue Glass Moon'
     if key == ('伊吹童子','berserker') and 2 in ready:
@@ -234,6 +243,18 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
     return slot, PREFIX + '/'.join(allowed)
 
 
+def kama_effect(rows):
+    """Only the reviewed single-target 1000 max-HP cost plus OC and self-heal."""
+    effect = norm(''.join(s for s,x,y in rows if 147 < x < 644 and 165 <= y < 232))
+    cost = r'己方单体(?:的)?最大(?:hp|生命值)减少1000(?!\d)'
+    oc = r'(?:使用宝具时|宝具使用时)(?:的)?充能阶段(?:上升|提升)1(?:级|阶段)'
+    heal = r'自身(?:的)?(?:hp|生命值)(?:回复|恢复)'
+    rest, count = re.subn(cost,'',effect)
+    return bool(count == 1 and re.search(oc,rest) and re.search(heal,rest)
+                and not re.search('退场|减少|扣除|即死|牺牲|换装宝具|其他己方|己方全体|消耗',rest)
+                and rest.count('负面效果') <= 1)
+
+
 def matches(label, rows):
     """Require an exact title, including qualifiers, ignoring only rank/level."""
     if not label.startswith(PREFIX):
@@ -251,4 +272,4 @@ def matches(label, rows):
     title = unicodedata.normalize('NFKC', ''.join(titles)).replace(' ', '')
     title = re.sub(r'(?:等级|Lv\.?)\d{1,2}$', '', title, flags=re.I)
     title = re.sub(r'(?:EX|[A-E])[-+]*$', '', title, flags=re.I)
-    return norm(title) in allowed
+    return norm(title) in allowed and (label != KAMA_OC or kama_effect(rows))

@@ -333,6 +333,32 @@ class PortableBorrowedTest(unittest.TestCase):
                     im,rows=frame(40)
                     self.assertEqual(p.SkillPlan().decide(rows,im,1)[0][1],478)
 
+    def test_kama_only_targets_herself_on_a_verified_healthy_final_wave(self):
+        title='女神的恩惠 B 等级10'
+        cost='付与己方单体最大HP减少1000的状态(永续)【负面效果】'
+        oc='使用宝具时充能阶段上升1级(1次·3回合)'
+        heal='自身的HP回复[等级10]'
+        with patch.multiple(p.party,borrowed_name='迦摩',borrowed_class='assassin'):
+            im,rows=waver_board(100,name='暗匿者等级90迦摩')
+            im[330:364,210:260]=0
+            im[330:364,453:506]=0
+            for text in (cost,cost.replace('1000','2000'),cost+'自身退场',cost+'生命值减少',cost+'圣晶石'):
+                plan=p.SkillPlan()
+                label='技能助战·女神的恩惠'
+                self.assertEqual(plan.decide(rows,im,1),[(label,426,349)])
+                modal,prompt=dialog(im,rows,title)
+                prompt.extend([(text,350,178),(oc,350,197),(heal,280,216)])
+                pic,target=chooser(im,rows)
+                if text==cost:
+                    self.assertEqual(plan.decide(prompt,modal,3),[('确认技能',510,254)])
+                    self.assertEqual(plan.decide(target,pic,4),[('技能指定第3位',573,232)])
+                    self.assertNotIn((label,426,349),plan.decide(rows,im,99))
+                else:
+                    self.assertNotIn(('确认技能',510,254),plan.decide(prompt,modal,3))
+                    self.assertFalse(plan.decide(target,pic,4))
+            im[386:389,511:559]=0
+            self.assertNotIn((label,426,349),p.SkillPlan().decide(rows,im,1))
+
     def test_borrowed_arts_and_quick_require_name_effect_and_verified_targets(self):
         cases=[('水伊吹','berserker','aoe','狂战士等级90伊吹童子',100,'夏日啦啦队队长 C','己方单体的技指令卡性能提升'),
                ('斯卡哈','lancer','single','枪兵等级90斯卡哈',80,'原初之卢恩','己方单体的迅指令卡性能提升及NP增加')]
