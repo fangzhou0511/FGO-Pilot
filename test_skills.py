@@ -163,6 +163,18 @@ class Skills(unittest.TestCase):
             g.charged.add(2)
             self.assertEqual(run(3.5),(attack,False))
 
+    def test_dim_hand_requires_distinct_wave(self):
+        import auto_grind as g
+        ref=np.random.default_rng(12).integers(0,2,(14,28),dtype=np.uint8)
+        a=np.zeros((22,49,3),dtype=np.uint8)
+        a[5:19,12:40]=ref[:,:,None]*125
+        refs=[(ref,(1,3)),(1-ref,(3,3))]
+        self.assertEqual(g.dim_wave(a,refs),(1,3))
+        self.assertEqual(g.dim_wave(a,refs+[(ref,(1,3))]),(1,3))
+        self.assertEqual(g.dim_wave(a,refs+[(ref,(1,2))]),(0,0))
+        self.assertEqual(g.dim_wave(a*0,refs),(0,0))
+        self.assertEqual(g.dim_wave(a,[(ref*0,(1,3))]),(0,0))
+
     def test_attack_hint_for_obscured_reinforcements(self):
         import auto_grind as g
         from unittest.mock import patch

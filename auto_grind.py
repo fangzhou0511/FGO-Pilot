@@ -117,14 +117,30 @@ orion=template('orion','frame240',472,132,109,45)
 melu=template('melusine','frame269',462,126,125,49)
 charged=set()
 beast_np=private_pic('frame422')[136:180,190:302]
+def dim_wave(a,refs):
+ # The hand overlay dims both numerals. Require one clear, distinct pair.
+ mask=(a.min(axis=2)>110).astype(np.uint8)
+ if not mask.std():return (0,0)
+ scores={}
+ for ref,pair in refs:
+  if ref.std():
+   scores[pair]=max(scores.get(pair,0),match(mask,ref))
+ if not scores:return (0,0)
+ best=max(scores,key=scores.get)
+ score=scores.pop(best)
+ return best if score>.75 and score-max(scores.values(),default=0)>.09 else (0,0)
+
 def wave_pair(im):
  a=im[2:24,519:568]
  def digits(img):return (img.min(axis=2)>152).astype(np.uint8)
  scores=[]
+ refs=[]
  for f,i in ((416,(1,3)),(426,(2,3)),(431,(3,3)),(450,(1,2)),(204,(2,2)),(235,(1,1)),(493,(2,2))):
   ref=tactics.pic('frame'+str(f))[7:21,531:559]
-  scores.append((max(match(a,ref),match(digits(a),digits(ref))),i))
- return max(scores+[(.73,(0,0))])[1]
+  refs.append((digits(ref),i))
+  scores.append((max(match(a,ref),match(digits(a),refs[-1][0])),i))
+ score,pair=max(scores)
+ return pair if score>.73 else dim_wave(a,refs)
 
 def stage(im):
  # The tactical policy uses 3 for the last wave, including 1/1 and 2/2.
