@@ -130,20 +130,22 @@ def choose(im):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
  wave=tactical_wave(im)
  danger=tactics.enemy_gauges(im)[0]
+ held=set()
  result=[('月女神的纯洁之爱',523,113)] if match(im[105:199,458:590],orion)>.8 else []
  for name,t in [('裁定归灭之回剑',arjuna),('血染的王鬼',vlad),('五行山',monk),('贯穿死翔之枪',scathach),('群攻宝具',aoe),('单体宝具',single),('射杀百头',hercules),('摩根宝具',morgan),('誓约胜利之剑',saber)]:
-  if not danger and name in ('血染的王鬼','五行山','射杀百头','单体宝具','贯穿死翔之枪') and max(match(im[:32,515:578],wave1),match(im[:32,515:578],wave2))>.92 and match(im[:32,515:578],wave3)<.91:continue
-  if not danger and name=='摩根宝具' and match(im[:32,515:578],wave2)>.90:continue
+  save=not danger and name in ('血染的王鬼','五行山','射杀百头','单体宝具','贯穿死翔之枪') and max(match(im[:32,515:578],wave1),match(im[:32,515:578],wave2))>.92 and match(im[:32,515:578],wave3)<.91
+  save|=not danger and name=='摩根宝具' and match(im[:32,515:578],wave2)>.90
   for x in (246,385,523):
-   if any(abs(x-p[1])<60 for p in result):continue
+   if x in held or any(abs(x-p[1])<60 for p in result):continue
    if match(im[107:199,x-65:x+65],t)>.74:
-    result.append((name,x,113))
+    if save:held.add(x)
+    else:result.append((name,x,113))
     break
  for i,x in enumerate((246,385,523)):
-  if any(abs(x-p[1])<60 for p in result):continue
+  if x in held or any(abs(x-p[1])<60 for p in result):continue
   if match(im[103:195,x-67:x+67],melu)>.78:
    result.append(('尚未知晓的无垢湖光',x,113))
-  elif i in charged:
+  elif i in charged or tactics.hand_meter(im,i):
    b,g,r=cv.split(im[126:176,x-60:x+60])
    gold=(r>205)&(g>173)&(b<181)&(b>45)
    if gold.sum()>210 and (r<55).sum()>450:

@@ -165,6 +165,13 @@ def target_x(a,slot):
  nominal=195+189*slot
  return nominal if abs(nominal-center)<28 and left+10<nominal<right-10 else center
 
+def hand_meter(a,i):
+ # The hand darkens the HUD. Check orange across the end of the gauge,
+ # then require a visible NP card separately to exclude seals and near-full bars.
+ x=(94,286,478)[i]
+ b,g,r=a[408,x+73:x+82].mean(axis=0)
+ return bool(r>=90 and r-g>=22 and g-b>=18)
+
 def gauges(a):
  hp=[]; ready=[]
  alive=living(a)

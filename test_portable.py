@@ -50,6 +50,15 @@ def test_card_order():
     assert [c.critical for c in cards] == [100, 0, 100, 0, 100]
     assert {x for _, x, _ in pv.decide(rows, im)} == {77, 384, 691}
     assert not pv.np_slots(rows, im, ready={0, 1, 2})
+    dim=im.copy()
+    dim[408,359:368]=(28,70,120)
+    dim[408,551:560]=(47,83,123)
+    assert not pv.np_slots(rows,dim)
+    for x in pv.NP_X:
+        dim[138:153,x-36:x+36]=(80,219,249)
+    assert pv.np_slots(rows,dim)==[1,2]
+    dim[408,359:368]=(120,120,120)
+    assert pv.np_slots(rows,dim)==[2]
     for x in (246, 523):
         im[138:153, x-36:x+36] = (80, 219, 249)
         rows.append(('宝具名称', x, 152))

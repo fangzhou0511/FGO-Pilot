@@ -19,6 +19,18 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_miniature_cards_during_attack_are_not_a_hand(self):
+        from logic import decide
+        im=np.zeros((432,768,3),np.uint8)
+        hud=[('暴击星',600,409)]
+        mini=[('技击',x,371) for x in (644,683,720)]
+        back=[('返回',720,410)]
+        self.assertFalse(decide(hud+mini,im,0))
+        self.assertFalse(decide(hud+mini+back,im,0))
+        actual=[('技击',x,340) for x in (77,384,691)]
+        self.assertFalse(decide(hud+actual,im,0))
+        self.assertEqual(len(decide(hud+actual+back,im,0)),3)
+
     def test_replacement_uses_actual_living_slot(self):
         # The same portrait and icon can occupy different columns after a KO.
         rng=np.random.default_rng(7)

@@ -93,8 +93,10 @@ def decide(rows,im,age):
   return hit(find('自动战斗',450,0))
  if find('攻击',625,305,750,398) and has('宝具|暴击星|生命'):
   return [('攻击',680,360)]
- cards=[r for r in rows if re.fullmatch('技击|力击|迅击|Buster|Arts|Quick',r[0],re.I) and 260<r[2]<380]
- if len(cards)>=3 and (find('返回',630,365) or has('指令卡|暴击星')):
+ # During attack animations three miniature cards can still be read at the right edge.
+ cards={i for i,x in enumerate((77,231,384,537,691)) for s,u,y in rows
+        if abs(u-x)<50 and 305<y<380 and re.fullmatch('技击|力击|迅击|Buster|Arts|Quick',s,re.I)}
+ if len(cards)>=3 and find('返回',668,380):
   return [('指令卡',x,302) for x in (84,234,384)]
  if has('是否|确认购买|使用道具|确定要|注意事项|支付|消耗道具'):
   return hit(cancel,'关闭未知提示') if age>=60 else []

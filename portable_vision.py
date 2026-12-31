@@ -12,7 +12,7 @@ import unicodedata
 import cv2 as cv
 import numpy as np
 
-from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges
+from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -170,7 +170,7 @@ def np_slots(rows, im, ready=None, templates=None):
         ink = ((r < 55) & (g < 55) & (b < 55)).sum()
         text = any(abs(u-x) < 61 and 122 <= y < 183 and len(s) >= 2
                    and s not in ('目标', '点击', '助战') for s, u, y in rows)
-        charged = ready is not None and i in ready
+        charged = (ready is not None and i in ready) or hand_meter(a,i)
         if gold >= 175 and ink >= 200 and (text or charged):
             slots.append(i)
     return slots
