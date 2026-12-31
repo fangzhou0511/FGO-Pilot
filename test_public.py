@@ -19,6 +19,25 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_support_reversal_and_stale_page(self):
+        p=g.party_ai
+        self.assertFalse(p.ready_list([('助战选择',683,22),('列表更新',555,80)]))
+        rows=[('等级100/100',84,222),('从者阿尔托莉雅·潘德拉贡宝具誓约胜利之剑等级3A',310,272)]
+        self.assertTrue(p.ready_list(rows))
+        with patch.multiple(p,quest_key='1000619-4',mode='single',enemy='archer',tries=2,
+                            preferences={},borrowed_name='',borrowed_role='',own=False), patch.object(
+                                p,'_identify',side_effect=lambda d:('single' if '冲田' in d else 'aoe','saber')):
+            before=p.support_state()
+            self.assertEqual(p.choose(rows,None),[('高等级助战',335,252)])
+            p.restore_support(before)
+            self.assertEqual(p.tries,2)
+            self.assertEqual(p.borrowed_name,'')
+            single=[('90/90',80,118),('从者冲田总司宝具无明三段突等级1',272,164)]
+            self.assertEqual(p.choose(rows+single,None),[('高等级助战',335,148)])
+            p.restore_support(before)
+            p.preferences={'support':'single'}
+            self.assertEqual(p.choose(rows,None)[0][0],'翻页找输出')
+
     def test_profile(self):
         self.assertEqual(settings.validate({})['apples'],[])
         for cfg in (dict(runs=0),dict(party=16),dict(runs=True),dict(skill_cap=7),dict(np_cap=11),

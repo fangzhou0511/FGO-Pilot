@@ -246,11 +246,28 @@ def _affinity(cls):
     return 12 if cls == 'berserker' and enemy != 'berserker' else 0
 
 
+def support_state():
+    return tries, own, borrowed_role, borrowed_name
+
+
+def restore_support(snapshot):
+    global tries, own, borrowed_role, borrowed_name
+    tries, own, borrowed_role, borrowed_name = snapshot
+
+
+def ready_list(rows):
+    # Heading appears before the list is populated. Don't consume a search step.
+    return any(106<y<400 and ((x<135 and re.search(r'\d{1,3}[/／]\d+',s))
+                              or '客将从者' in s or '宝具' in s or '无可用' in s
+                              or '没有可' in s) for s,x,y in rows)
+
+
 def choose(rows, im):
     global tries, own, borrowed_role, borrowed_name
     selected=preferences.get('support','auto')
     desired=mode if selected=='auto' else selected
     options = []
+    alternate = []
     for s, x, y in rows:
         m = re.search(r'(\d{2,3})/', unicodedata.normalize('NFKC', s))
         if x >= 135 or not 112 < y < 390 or not m:
@@ -276,6 +293,13 @@ def choose(rows, im):
         score += 26*('摩根' in detail) + 18*bool(re.search('金时|阿周那|伊吹童子|弗拉德|赫拉克勒斯', detail))
         if kind == desired:
             score += 200
+        elif (selected=='auto' and quest_key in REVERSED and tries>=1
+              and cls=='saber' and kind=='aoe' and lv>=100 and power and int(power[1])>=3
+              and '誓约胜利之剑' in detail):
+            # A highly developed Saber can beat neutral Berserkers on Reversal.
+            # Still prefer a matching single-target Saber visible on this page.
+            alternate.append((score,y,kind,detail))
+            continue
         # These have damaging NPs but are primarily buffers. Reserve them
         # for a last resort when a dedicated damage dealer is unavailable.
         if re.search('光之高扬斯卡娅|奥伯龙|灵裳重光|于彼方点缀的梦之童话', detail):
@@ -285,7 +309,9 @@ def choose(rows, im):
         if tries < 9 and (score < 240 or _affinity(cls) < 0):
             continue
         options.append((score, y, kind, detail))
-    if options and (max(options)[2] in (desired, 'castoria') or tries >= 9):
+    if alternate and not any(row[2]==desired for row in options):
+        options=alternate
+    if options and (max(options)[2] in (desired, 'castoria') or tries >= 9 or options is alternate):
         score, y, kind, name = max(options)
         own, borrowed_role = kind == 'castoria', kind
         borrowed_name = name.partition('宝具')[0].removeprefix('从者').strip()

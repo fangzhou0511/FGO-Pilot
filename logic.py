@@ -125,6 +125,7 @@ def route(rows,im):
  if '队伍确认' in text and (locate('start') or any(x>590 and y>370 and s in ('开始任务','开始战斗','战斗开始') for s,x,y in rows)):
   return party_ai.formation(im)
  if '助战选择' in text:
+  if not party_ai.ready_list(rows):return []
   return party_ai.choose(rows,im)
  headers=''.join(s for s,x,y in rows if x>465 and y<58)
  chapter=party_ai._map_id(headers) or re.search('特异点|异闻带|异闻域|Lostbelt',headers,re.I)

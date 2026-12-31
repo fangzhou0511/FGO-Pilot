@@ -433,7 +433,7 @@ def main():
   custom=vision.load_templates(settings.LOCAL/'vision')
  info('识别配置 %s 模式 %s','本机标定' if LOCAL_PROFILE else '通用',cfg['mode'])
  state=session.state
- if state['activity'] in ('选关','编队','战斗','出战'):
+ if state['activity'] in ('选关','编队','战斗','出战','剧情'):
   party_ai.mode,party_ai.enemy=state['mode'],state['enemy']
   party_ai.borrowed_role,party_ai.own=state['role'],state['own']
   party_ai.quest_key=state['key'] if state['key'] in party_ai.BOSSES else ''
@@ -493,6 +493,7 @@ def main():
    if not acts or acts[0][0].startswith(('技能御主','教程','确认技能')):
     rows=read(a)
    reason=danger_reason(rows)
+   support_snapshot=party_ai.support_state() if any('助战选择' in s for s,_,_ in rows) else None
    if not reason and (now-since>125 or now-last_sent>165):reason='画面无进展'
    if not acts and not reason:
     block_dialog=False
@@ -526,6 +527,7 @@ def main():
    if acts and rows:
     _,x,y=acts[0]
     if stale(im,small(capture()),x,y):
+     if support_snapshot is not None:party_ai.restore_support(support_snapshot)
      if acts[0][0].startswith('补体力'):fruit.pending=None
      info('画面变化，放弃旧点击 %s',acts[0])
      continue
@@ -556,7 +558,9 @@ def main():
      tap(('战斗加速',680,32))
      stop.wait(.5)
     for action in acts:
-     if not tap(action):break
+     if not tap(action):
+      if support_snapshot is not None:party_ai.restore_support(support_snapshot)
+      break
      last_sent=time.monotonic()
      apples.sent(action[0],last_sent)
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
