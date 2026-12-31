@@ -348,6 +348,15 @@ def _ibuki_group(key):
             and all(cls in standard for _,cls,_ in group))
 
 
+def durable_ibuki_boss():
+    # Static HP is a reason to plan the chain, never evidence that an NP
+    # or skill is ready. The caller still verifies the wave and frontline.
+    key=_auto_encounter()
+    if fixed_party or mode!='aoe' or not _ibuki_group(key):
+        return False
+    return max(hp for _,_,hp in BOSSES[key]['end'])>=120000
+
+
 def _ibuki_castoria(name,np_name,kind,cls):
     # The two Castorias have the same name. Require the Caster NP as a
     # separate piece of evidence even when the name is fully readable.

@@ -80,7 +80,7 @@ def support_charge(choices,missing):
  return None
 
 def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
-               caster_charge=(30,20),np_boost=False):
+               caster_charge=(30,20),np_boost=False,support_np=()):
  # Only one action at a time. Re-evaluate the real gauge and cooldowns
  # before each subsequent action. Reserve the targeted damage buff for last.
  a,b,c=((45,97,150),(235,288,341),(426,478,532))[slot]
@@ -100,6 +100,11 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
  if final or danger:
   if 341 in available:return 341,'军师的指挥',None
   if 426 in available:return 426,'术呆群充',None
+  # At a tough boss the other two gauges matter even if Ibuki is full.
+  # Tactician's Advice charges the whole field, including Waver himself.
+  if (final and np_percent==100 and 288 in available
+      and any(90<=n<100 for n in support_np)):
+   return 288,'孔明补齐辅助宝具',None
   if final and np_boost and 235 in available and np_percent>=100:
    return 235,'孔明宝威',0
  if np_percent>=100:return None

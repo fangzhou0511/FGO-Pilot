@@ -10,6 +10,55 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_waver_tops_up_support_chain_with_ibuki_already_full(self):
+        def step(gauges,final=True,team=True,buttons=(288,)):
+            return tactics.ibuki_step(0,buttons,100,team=team,final=final,
+                                      np_boost=True,support_np=gauges)
+        for gauges in ((90,100),(100,99),(90,90)):
+            self.assertEqual(step(gauges),(288,'孔明补齐辅助宝具',None))
+        for gauges in ((),(100,100),(89,100),(45,89)):
+            self.assertIsNone(step(gauges))
+        self.assertIsNone(step((90,100),final=False))
+        self.assertIsNone(step((90,100),team=False))
+        self.assertEqual(step((90,100),buttons={288,426})[0],426)
+        self.assertEqual(step((90,100),buttons={288,341})[0],341)
+        self.assertEqual(step((100,100),buttons={235,288}),(235,'孔明宝威',0))
+
+    def test_ibuki_support_chain_gate_and_skill_title(self):
+        import auto_grind as g
+        import numpy as np
+        key='1000715-1'
+        group=[['甲','caster',66000],['乙','caster',240100],['丙','caster',66000]]
+        a=np.zeros((432,768,3),np.uint8)
+        a[335:362,275:301]=255
+        a[408,286:360,2]=255
+        modal=[('技能使用',376,109),('取消',255,254),('决定',510,254),('充能时间6',550,150)]
+        names=('伊吹童子','诸葛孔明','阿尔托莉雅')
+        with patch.multiple(party,BOSSES={key:{'end':group}},quest_key=key,mode='aoe',
+                            preferences={},own=True,fixed_party=False,_ibuki_ready=lambda:True,
+                            borrowed_role='ibuki_castoria'), \
+                patch.multiple(g,skill_times={},pending=None,ibuki_front=False,
+                               frontline_names=lambda _:names,identify_third=lambda _:'术呆',
+                               tactical_wave=lambda _:3,charge_digits=lambda a,i:{}):
+            def act():
+                return g.ibuki_team(a,[1,1,1],[0,2],False)
+            for change in (dict(quest_key=''),dict(fixed_party=True),dict(preferences={'mode':'farm'}),
+                           dict(BOSSES={key:{'end':[group[0],group[2]]}})):
+                with patch.multiple(party,**change):
+                    self.assertFalse(act())
+            with patch.object(g,'tactical_wave',return_value=1):
+                self.assertFalse(act())
+            cast=act()
+            self.assertEqual(cast,[('技能孔明补齐辅助宝具',288,349)])
+            self.assertIsNone(g.pending)
+            def prompt(title):
+                return g.skill_dialog([('确认技能',510,254)],modal+[(title,303,151)],cast[0][0],2)
+            self.assertEqual(prompt('军师的忠言 A+ 等级6'),[('确认技能',510,254)])
+            self.assertEqual(prompt('军师的指挥 A+ 等级10'),[('取消未发起技能',255,254)])
+            self.assertFalse(act())
+            self.assertEqual(tactics.ibuki_nps({0,2},3,False),[2,0])
+            self.assertEqual(tactics.ibuki_nps({0,1,2},3,False),[1,2,0])
+
     def test_np_seal_floats_but_never_locks_busters(self):
         import numpy as np
         for x in (246,385,523):

@@ -680,12 +680,19 @@ def ibuki_team(im,hp,ready,danger):
  available={x for i in range(3) if ibuki_front or i==slot for x in buttons[i]
             if now-skill_times.get(x,-999)>35 and
             (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
+ final=tactical_wave(im)==3
+ support_np=()
+ if (ibuki_front and final and 0 in ready and 288 in available and not {341,426}&available
+     and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()):
+  support_np=tuple(charge_estimates(im,ready,(1,2)).values())
  step=tactics.ibuki_step(slot,available,npct,team=ibuki_front,
-                         final=tactical_wave(im)==3,danger=danger,
+                         final=final,danger=danger,support_np=support_np,
                          caster_charge=borrowed_skills.castoria_charge(party_ai.borrowed_levels),
                          np_boost=ibuki_front)
  if step:
   x,name,target=step
+  if name=='孔明补齐辅助宝具':
+   info('末波核对 孔明与术呆NP估计%s，军师的忠言后重读全队',support_np)
   skill_times[x]=now
   pending=(target,now) if target is not None else None
   info('水伊吹 第%d位 NP约%d%% %s 目标%s',slot+1,npct,name,'全体或自身' if target is None else target+1)
@@ -1069,6 +1076,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
   if last_action in ('技能孔明支援金时','技能孔明支援输出','技能孔明单充'):label=borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
   if last_action=='技能孔明宝威':label=borrowed_skills.PREFIX+'时钟塔的奇宝'
   aliases={'技能弑神':'弑神','技能闪耀之路':'闪耀之路','技能原初之卢恩':'原初之卢恩',
+           '技能孔明补齐辅助宝具':'军师的忠言',
            '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}
   if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]
   rune=last_action in ('技能原初之卢恩补充',borrowed_skills.PREFIX+'原初之卢恩补充')
