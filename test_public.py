@@ -19,6 +19,25 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_nested_skill_dialog_after_restart(self):
+        acts=[('确认技能',510,254)]
+        rows=[('技能使用',376,109),('取消',255,255),('决定',512,255)]
+        cancel=[('取消未发起技能',255,255)]
+        for previous in ('','取消遗留目标','取消技能目标不明确','技能指定第2位'):
+            self.assertEqual(g.skill_dialog(acts,rows,previous,3),cancel)
+        self.assertEqual(g.skill_dialog(acts,rows,'技能鉴识眼',3),acts)
+        self.assertEqual(g.skill_dialog(acts,rows,'技能御主充能',3),acts)
+        self.assertEqual(g.skill_dialog(acts,rows,'技能鉴识眼',20),cancel)
+        self.assertFalse(g.skill_dialog(acts,rows,'确认技能',1))
+        for i in range(len(rows)):
+            self.assertFalse(g.skill_dialog(acts,rows[:i]+rows[i+1:],'',3))
+        history=[]
+        for label in ('取消遗留目标','取消未发起技能')*2:
+            self.assertFalse(g.navigation_limit(history,label))
+        self.assertTrue(g.navigation_limit(history,'取消遗留目标'))
+        self.assertFalse(g.navigation_limit(history,'攻击'))
+        self.assertFalse(history)
+
     def test_waver_charge_after_both_attackers(self):
         im=np.zeros((432,768,3),np.uint8)
         now=g.time.monotonic()
@@ -35,7 +54,7 @@ class PublicTests(unittest.TestCase):
                 result=g.combo(im,[1,1,1],ready,False,finish)
                 target=g.pending[0] if g.pending else g.master_plan[1] if g.master_plan else None
                 return (result[0][0],target) if result else None
-        self.assertEqual(decision(94),('技能鉴识眼',1))
+        self.assertEqual(decision(94),('技能孔明单充',1))
         self.assertEqual(decision(94,eye=False),('展开御主技能',1))
         self.assertFalse(decision(94,wave=1))
         self.assertFalse(decision(94,finish=True))

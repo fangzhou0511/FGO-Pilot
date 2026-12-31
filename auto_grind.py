@@ -195,15 +195,17 @@ front[332:364,219:251]=private_pic('frame482')[332:364,219:251]
 third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448'}
 if LOCAL_PROFILE and Path('samples/ibaraki.png').is_file():
  third_refs['茨木']='ibaraki'
-if LOCAL_PROFILE and Path('samples/taigong.png').is_file():
- third_refs['太公望']='taigong'
+riders={'太公望':'taigong','奥斯曼狄斯':'ozy'}
+for name,ref in riders.items():
+ if LOCAL_PROFILE and Path('samples',ref+'.png').is_file():
+  third_refs[name]=ref
 third=''
 def identify_third(im):
  score,name=max((match(im[233:314,435:527],tactics.pic(f)[256:293,455:502]),n) for n,f in third_refs.items())
  return name if score>.8 else ''
 def active_role():
  if third in ('剑王','狂阿周那','达芬奇','太公望'):return 'aoe'
- if third in ('狂库','茨木'):return 'single'
+ if third in ('狂库','茨木','奥斯曼狄斯'):return 'single'
  return party_ai.borrowed_role
 def refresh_third(im):
  global third
@@ -229,13 +231,11 @@ def combo(im,hp,ready,danger,finish=False):
   pending=None if slot is None else (slot,now)
   info('配合 波次%s NP估计%s %s 目标%s',wave,npct,name,slot)
   return [('技能'+name,x,349)]
- if current=='太公望':
-  ref=tactics.pic('taigong')
-  for x,label,trigger in (
-      (532,'思想键纹',2 not in ready and (wave==3 or 0 not in ready)),
-      (426,'原始兵法',bool(ready) or danger),
-      (478,'封神执行',wave==3 and (2 in ready or danger))):
-   if (trigger and now-skill_times.get(x,-999)>35
+ if current in riders:
+  ref=tactics.pic(riders[current])
+  for slot,label in tactics.rider_skills(riders[current],wave==3,2 in ready,0 in ready,danger):
+   x=(426,478,532)[slot-1]
+   if (now-skill_times.get(x,-999)>35
        and match(im[326:370,x-21:x+21],ref[332:364,x-16:x+16])>.93):
     return cast(x,label)
  if current=='茨木':
@@ -271,12 +271,12 @@ def combo(im,hp,ready,danger,finish=False):
    skill_times[596]=now
    master_plan=(596,i,now)
    return [('展开御主技能',716,185)]
-  if npct[i]>=68 and available(235):return cast(235,'鉴识眼',i)
+  if npct[i]>=68 and available(235):return cast(235,'孔明单充',i)
  # Both attackers already have their NPs. With a healthy last group, enable
  # Waver's defense down before them only if one remaining charge is enough.
  if (wave==3 and not finish and set(ready)=={0,2} and hp[1]>0
      and active_role() in ('aoe','single') and not party_ai.own):
-  if 72<=npct[1]<100 and available(235):return cast(235,'鉴识眼',1)
+  if 72<=npct[1]<100 and available(235):return cast(235,'孔明单充',1)
   if 82<=npct[1]<100 and 596 not in skill_times:
    skill_times[596]=now
    master_plan=(596,1,now)
@@ -426,7 +426,21 @@ def navigation_limit(history,label):
   history.clear()
  if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换大公队','切换群攻队','重试','重新连接','再试一次'):
   history.append(label)
+ if label in ('取消遗留目标','取消未发起技能','取消技能目标不明确'):
+  history.append(label)
+  if history.count(label)>2:return True
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
+
+def skill_dialog(acts,rows,last_action,elapsed):
+ # On a restart the actor and target are lost. Dismissing a portrait chooser
+ # returns to the previous skill dialog, which must also be cancelled.
+ if not acts or acts[0][0]!='确认技能':return acts
+ if (last_action.startswith('技能') and not last_action.startswith('技能指定')
+     and 0<=elapsed<12):return acts
+ if last_action=='确认技能' and elapsed<4:return []
+ if not any(s=='技能使用' and 315<x<452 and 88<y<126 for s,x,y in rows):return []
+ if not any(s=='决定' and 462<x<558 and 230<y<277 for s,x,y in rows):return []
+ return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
 
 def stale(before,after,x,y):
  def patch(a):
@@ -496,6 +510,7 @@ def main():
  errors=0
  unfocused=None
  last_sent=since=time.monotonic()
+ last_action=''
  apples=fruit.AppleGate()
  exit_reason=''
  preview=0
@@ -565,6 +580,7 @@ def main():
     if not acts and not block_dialog:
      acts=decide(rows,im,now-since)
      if not LOCAL_PROFILE and acts and acts[0][0] in ('攻击','指令卡','自动战斗'):acts=[]
+   if LOCAL_PROFILE:acts=skill_dialog(acts,rows,last_action,now-last_sent)
    if acts and not farm.allow(acts[0][0]):acts=[]
    if acts and acts[0][0] in ('开始任务','开始战斗'):
     reason=reason or settings.team_guard(cfg)
@@ -614,6 +630,7 @@ def main():
       if support_snapshot is not None:party_ai.restore_support(support_snapshot)
       break
      last_sent=time.monotonic()
+     last_action=action[0]
      apples.sent(action[0],last_sent)
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
       w,total=wave_pair(im)

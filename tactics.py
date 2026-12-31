@@ -24,6 +24,19 @@ def early_np(slots,wave,own,role,supports=()):
  order=(2,0,1) if wave==1 else (0,2,1)
  return [i for i in order if i in available][:1]
 
+def rider_skills(actor,last,charged,ally_ready,urgent=False):
+ # Untargeted skills only. Ozymandias improves Imperial Privilege's
+ # success rate with Protection of the Sun God on the same turn.
+ if actor=='ozy':
+  if not (last or urgent):return ()
+  return ((3,'太阳神的加护'),(2,'皇帝特权'),(1,'热砂的神王'))
+ if actor=='taigong':
+  return tuple((slot,label) for slot,label,enabled in (
+      (3,'思想键纹',not charged and (last or not ally_ready)),
+      (1,'原始兵法',charged or ally_ready or urgent),
+      (2,'封神执行',last and (charged or urgent))) if enabled)
+ return ()
+
 def sim(a,b):
  return cv.minMaxLoc(cv.matchTemplate(a,b,cv.TM_CCOEFF_NORMED))[1]
 @lru_cache(None)

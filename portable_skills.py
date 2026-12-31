@@ -5,6 +5,7 @@ import re
 import cv2 as cv
 
 from portable_vision import normalize, screen, _rows
+from tactics import rider_skills
 
 
 PROTECTED = re.compile(
@@ -13,9 +14,6 @@ PROTECTED = re.compile(
     r'请选择对象|选择目标|删除|引继|替换存档|强化确认|贩卖|出售|放弃'
 )
 LABELS = {
-    ('taigong', 1): '原始兵法',
-    ('taigong', 2): '封神执行',
-    ('taigong', 3): '思想键纹',
     ('ibaraki', 1): '鬼种之魔',
     ('ibaraki', 3): '变化',
     ('waver', 2): '军师的忠言',
@@ -25,7 +23,10 @@ LABELS = {
     ('saber', 3): '光辉之路',
 }
 CENTERS = ((45, 97, 150), (235, 288, 341), (426, 478, 532))
-TAIGONG = re.compile(r'骑[兵宾]等级\d{1,3}太公望')
+RIDERS = {
+    'taigong': (re.compile(r'骑[兵宾]等级\d{1,3}太公望'), ('quick','seal','sword')),
+    'ozy': (re.compile(r'骑[兵宾]等级\d{1,3}奥斯曼狄斯'), ('attack','privilege','sword')),
+}
 
 
 def _name(rows, slot):
@@ -44,6 +45,9 @@ def _profile(a, rows, x):
     if ((v > 202).mean() > .25 and ((h < 8) & colored).mean() > .15
             and ((h > 140) & colored).mean() > .12 and (v < 115).mean() > .30):
         return 'seal'
+    if ((v>202).mean() > .38 and (v<115).mean() < .2 and (s<100).mean() > .6
+            and ((h>=45) & (h<95) & (s>32) & (v>95)).mean() > .55):
+        return 'privilege'
     if (v > 202).mean() < .38 or colored.mean() < .30 or (v < 115).mean() > .24:
         return ''
     if ((h >= 36) & (h < 64) & colored).mean() > .44:
@@ -65,8 +69,9 @@ def _profile(a, rows, x):
 
 def _actor(rows, i, profiles, verified=False):
     name = _name(rows, i)
-    if TAIGONG.fullmatch(name):
-        return 'taigong'
+    for actor, (pattern, _) in RIDERS.items():
+        if pattern.fullmatch(name):
+            return actor
     if name.endswith('茨木童子') and re.search('狂.士', name):
         return 'ibaraki'
     if '诸葛孔明' in name:
@@ -141,7 +146,7 @@ class SkillPlan:
             elif _prompt(rows, a, p.label):
                 self.pending = None
                 actor = _name(rows, p.slot)
-                if ((p.actor == 'taigong' and TAIGONG.fullmatch(actor))
+                if ((p.actor in RIDERS and RIDERS[p.actor][0].fullmatch(actor))
                         or (p.actor == 'waver' and '诸葛孔明' in actor)
                         or (p.actor == 'ibaraki' and actor.endswith('茨木童子'))
                         or (p.actor == 'saber' and actor.endswith('阿尔托莉雅'))):
@@ -163,8 +168,15 @@ class SkillPlan:
             if not actor:
                 continue
             charge = _np(a, slot)
+            rider_order = {}
+            if actor in RIDERS:
+                ally_ready = any(i!=slot and _np(a,i)>=.96 for i in range(3))
+                order = rider_skills(actor,_final_group(rows),charge>=.96,ally_ready)
+                rider_order = {s:(3+n,label) for n,(s,label) in enumerate(order)}
             for skill, icon in enumerate(icons, 1):
                 label = LABELS.get((actor, skill))
+                if skill in rider_order:
+                    label = rider_order[skill][1]
                 if not label:
                     continue
                 key = slot, actor, skill
@@ -174,14 +186,9 @@ class SkillPlan:
                     if key not in self.cooling or now - self.used[key] < 45:
                         continue
                 priority = None
-                if actor == 'taigong':
-                    if skill == 3 and icon == 'sword' and charge < .96 and (
-                            _final_group(rows) or not any(_np(a,i) >= .96 for i in range(3))):
-                        priority = 3
-                    elif skill == 1 and icon == 'quick' and any(_np(a,i) >= .96 for i in range(3)):
-                        priority = 4
-                    elif skill == 2 and icon == 'seal' and charge >= .96 and _final_group(rows):
-                        priority = 5
+                if actor in RIDERS:
+                    if icon == RIDERS[actor][1][skill-1]:
+                        priority = rider_order[skill][0]
                 elif actor == 'waver':
                     if skill == 3 and icon == 'attack':
                         priority = 1

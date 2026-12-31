@@ -32,6 +32,21 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_ozymandias_order(self):
+        im, rows = board()
+        rows[-1] = ('骑兵等级90奥斯曼狄斯', 490, 423)
+        rows += [('3/3', 546, 16), ('还剩1名', 555, 37)]
+        button(im, 426, ATTACK)
+        tile=np.full((33,32,3),(69,60,235),np.uint8)
+        im[332:365,462:494]=cv.cvtColor(tile,cv.COLOR_HSV2BGR)
+        button(im, 532, SWORD)
+        plan=SkillPlan()
+        self.assertFalse(plan.decide(rows[:-2]+[('1/3',546,16),rows[-1]],im,0))
+        self.assertFalse(plan.decide(rows[:-1]+[('还剩5名',555,37)],im,1))
+        self.assertEqual([plan.decide(rows,im,t)[0][1] for t in (2,9,16)],[532,478,426])
+        self.assertFalse(plan.decide(rows,im,23))
+        self.assertFalse(SkillPlan().decide(rows[:3]+rows[4:],im,1))
+
     def test_taigong_burst_and_hold(self):
         im, rows = board()
         rows[-1] = ('骑宾等级90太公望', 490, 423)
