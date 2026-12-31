@@ -195,12 +195,14 @@ front[332:364,219:251]=private_pic('frame482')[332:364,219:251]
 third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448'}
 if LOCAL_PROFILE and Path('samples/ibaraki.png').is_file():
  third_refs['茨木']='ibaraki'
+if LOCAL_PROFILE and Path('samples/taigong.png').is_file():
+ third_refs['太公望']='taigong'
 third=''
 def identify_third(im):
  score,name=max((match(im[233:314,435:527],tactics.pic(f)[256:293,455:502]),n) for n,f in third_refs.items())
  return name if score>.8 else ''
 def active_role():
- if third in ('剑王','狂阿周那','达芬奇'):return 'aoe'
+ if third in ('剑王','狂阿周那','达芬奇','太公望'):return 'aoe'
  if third in ('狂库','茨木'):return 'single'
  return party_ai.borrowed_role
 def refresh_third(im):
@@ -227,6 +229,15 @@ def combo(im,hp,ready,danger):
   pending=None if slot is None else (slot,now)
   info('配合 波次%s NP估计%s %s 目标%s',wave,npct,name,slot)
   return [('技能'+name,x,349)]
+ if current=='太公望':
+  ref=tactics.pic('taigong')
+  for x,label,trigger in (
+      (532,'思想键纹',2 not in ready and (wave==3 or 0 not in ready)),
+      (426,'原始兵法',bool(ready) or danger),
+      (478,'封神执行',wave==3 and (2 in ready or danger))):
+   if (trigger and now-skill_times.get(x,-999)>35
+       and match(im[326:370,x-21:x+21],ref[332:364,x-16:x+16])>.93):
+    return cast(x,label)
  if current=='茨木':
   ref=tactics.pic('ibaraki')
   for x,label,trigger in ((532,'变化',danger or 0<hp[2]<.40),

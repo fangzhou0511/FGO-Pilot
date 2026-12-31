@@ -13,6 +13,9 @@ PROTECTED = re.compile(
     r'请选择对象|选择目标|删除|引继|替换存档|强化确认|贩卖|出售|放弃'
 )
 LABELS = {
+    ('taigong', 1): '原始兵法',
+    ('taigong', 2): '封神执行',
+    ('taigong', 3): '思想键纹',
     ('ibaraki', 1): '鬼种之魔',
     ('ibaraki', 3): '变化',
     ('waver', 2): '军师的忠言',
@@ -22,6 +25,7 @@ LABELS = {
     ('saber', 3): '光辉之路',
 }
 CENTERS = ((45, 97, 150), (235, 288, 341), (426, 478, 532))
+TAIGONG = re.compile(r'骑[兵宾]等级\d{1,3}太公望')
 
 
 def _name(rows, slot):
@@ -36,8 +40,14 @@ def _profile(a, rows, x):
         return ''
     h, s, v = cv.split(cv.cvtColor(a[332:365, x-16:x+16], cv.COLOR_BGR2HSV))
     colored = (s > 100) & (v > 160)
+    # Taigong's seal has a dark silhouette on a crimson and violet field.
+    if ((v > 202).mean() > .25 and ((h < 8) & colored).mean() > .15
+            and ((h > 140) & colored).mean() > .12 and (v < 115).mean() > .30):
+        return 'seal'
     if (v > 202).mean() < .38 or colored.mean() < .30 or (v < 115).mean() > .24:
         return ''
+    if ((h >= 36) & (h < 64) & colored).mean() > .44:
+        return 'quick'
     red = ((h < 8) & colored).mean()
     orange = ((h >= 8) & (h < 16) & colored).mean()
     gold = ((h >= 16) & (h < 26) & colored).mean()
@@ -55,6 +65,8 @@ def _profile(a, rows, x):
 
 def _actor(rows, i, profiles, verified=False):
     name = _name(rows, i)
+    if TAIGONG.fullmatch(name):
+        return 'taigong'
     if name.endswith('茨木童子') and re.search('狂.士', name):
         return 'ibaraki'
     if '诸葛孔明' in name:
@@ -74,6 +86,14 @@ def _actor(rows, i, profiles, verified=False):
 def _np(a, i):
     x = (94, 286, 478)[i]
     return (a[408, x:x+82, 2] > 120).mean()
+
+
+def _final_group(rows):
+    # In the tiny wave counter OCR may read the slash as 1.
+    return (any(518 < x < 578 and y < 31 and re.fullmatch(r'([123])[/1]\1', s)
+                for s,x,y in rows) and
+            any(517 < x < 595 and 29 < y < 47 and re.fullmatch('还剩[123][名久]?', s)
+                for s,x,y in rows))
 
 
 def _prompt(rows, a, expected):
@@ -121,7 +141,8 @@ class SkillPlan:
             elif _prompt(rows, a, p.label):
                 self.pending = None
                 actor = _name(rows, p.slot)
-                if ((p.actor == 'waver' and '诸葛孔明' in actor)
+                if ((p.actor == 'taigong' and TAIGONG.fullmatch(actor))
+                        or (p.actor == 'waver' and '诸葛孔明' in actor)
                         or (p.actor == 'ibaraki' and actor.endswith('茨木童子'))
                         or (p.actor == 'saber' and actor.endswith('阿尔托莉雅'))):
                     return [('确认技能', 510, 254)]
@@ -153,7 +174,15 @@ class SkillPlan:
                     if key not in self.cooling or now - self.used[key] < 45:
                         continue
                 priority = None
-                if actor == 'waver':
+                if actor == 'taigong':
+                    if skill == 3 and icon == 'sword' and charge < .96 and (
+                            _final_group(rows) or not any(_np(a,i) >= .96 for i in range(3))):
+                        priority = 3
+                    elif skill == 1 and icon == 'quick' and any(_np(a,i) >= .96 for i in range(3)):
+                        priority = 4
+                    elif skill == 2 and icon == 'seal' and charge >= .96 and _final_group(rows):
+                        priority = 5
+                elif actor == 'waver':
                     if skill == 3 and icon == 'attack':
                         priority = 1
                     elif skill == 2 and icon == 'shield':

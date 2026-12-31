@@ -32,6 +32,36 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_taigong_burst_and_hold(self):
+        im, rows = board()
+        rows[-1] = ('骑宾等级90太公望', 490, 423)
+        rows += [('212', 546, 16), ('还剩3名', 555, 37)]
+        button(im, 426, [(20, 49)])
+        button(im, 478, [(7, 4), (7, 159)])
+        im[332:365, 476:494] = 40
+        button(im, 532, SWORD)
+        im[408, 478:546, 2] = 200
+        plan = SkillPlan()
+        self.assertEqual(plan.decide(rows, im, 0), [('技能思想键纹', 532, 349)])
+        im[408, 478:560, 2] = 200
+        self.assertEqual(plan.decide(rows, im, 6), [('技能原始兵法', 426, 349)])
+        self.assertFalse(plan.decide(rows[:-1]+[('还剩6名', 555, 37)], im, 11))
+        self.assertFalse(plan.decide(rows[:-2]+[('1/2', 546, 16), rows[-1]], im, 14))
+        self.assertEqual(plan.decide(rows, im, 17), [('技能封神执行', 478, 349)])
+        self.assertFalse(plan.decide(rows, im, 21))
+        wrong = rows.copy()
+        wrong[3] = ('等级90太公望', 490, 423)
+        self.assertFalse(SkillPlan().decide(wrong, im, 1))
+        dialog = [('技能使用', 375, 108), ('原始兵法A+等级1', 287, 151),
+                  ('充能时间', 571, 151), ('取消', 255, 255), ('决定', 512, 255)]
+        modal = im.copy()
+        for center in (255, 512):
+            modal[237:272, center-74:center+74] = 244
+        for actual, expected in [(rows, True), (wrong, False), (board()[1], False)]:
+            plan = SkillPlan()
+            self.assertEqual(plan.decide(rows, im, 2), [('技能原始兵法', 426, 349)])
+            self.assertEqual(bool(plan.decide(actual+dialog, modal, 5)), expected)
+
     def test_ibaraki(self):
         im, rows = board()
         rows[-1] = ('狂战士等级90茨木童子', 490, 423)
