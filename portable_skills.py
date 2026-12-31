@@ -182,6 +182,25 @@ def _prompt(rows, a, expected):
 
 
 WAVER_CHARGE = borrowed_skills.PREFIX+'鉴识眼/时钟塔的奇宝'
+SELF_TARGET = {
+    borrowed_skills.PREFIX+'夏日啦啦队队长': ('伊吹童子','berserker'),
+    borrowed_skills.PREFIX+'原初之卢恩': ('斯卡哈','lancer'),
+    borrowed_skills.PREFIX+'原初之卢恩补充': ('斯卡哈','lancer'),
+    borrowed_skills.PREFIX+'湖之加护/阿瓦隆妖精': ('摩根','berserker'),
+}
+
+
+def _target_prompt(p, rows):
+    if p.actor=='waver':
+        return borrowed_skills.matches(WAVER_CHARGE,rows)
+    if p.slot!=2 or SELF_TARGET.get(p.label)!=p.actor:
+        return False
+    label=p.label.removesuffix('补充')
+    effect=borrowed_skills.norm(''.join(s for s,x,y in rows if 160<x<605 and 165<y<231))
+    # The unupgraded rune has the very same title, but no immediate NP.
+    if (p.label.endswith('补充') or p.actor==('摩根','berserker')) and 'np增加' not in effect:
+        return False
+    return '己方单体' in effect and borrowed_skills.matches(label,rows)
 
 
 def _support_state(rows):
@@ -194,7 +213,7 @@ def _charge_party(a, rows, caster):
     """The modal covers the assist badge, but not the nameplates or blue HP bars."""
     if (not _counter(rows) or not _borrowed_key(rows)
             or not borrowed_skills.identify(party.borrowed_name,'',_name(rows,2))
-            or not re.fullmatch(r'(?:魔术师)?(?:等级\d{1,3})?诸葛孔明', _name(rows,caster))):
+            or (caster!=2 and not re.fullmatch(r'(?:魔术师)?(?:等级\d{1,3})?诸葛孔明', _name(rows,caster)))):
         return ()
     alive = []
     for i,x in enumerate((94,286,478)):
@@ -203,7 +222,7 @@ def _charge_party(a, rows, caster):
             alive.append(i)
         elif _name(rows,i):
             return ()  # Do not infer a death from an obscured gauge.
-    return tuple(alive) if caster in alive and 2 in alive else ()
+    return tuple(alive) if len(alive)>=2 and caster in alive and 2 in alive else ()
 
 
 def _charge_target(a, count):
@@ -274,17 +293,24 @@ class SkillPlan:
         if (status['danger'] and not status['rescue']
                 and hold_burst(a,wave,party.own,party.borrowed_role,rows=rows)):
             return None
+        can_target=bool(_charge_party(a,rows,2))
+        waver=False
         for slot in (0,1):
             key = (slot,'waver',1)
             # A lit button alone cannot prove the upgraded damage bonus.
             if (_charge_party(a,rows,slot)
-                    and self._available(key,_lit(a,rows,CENTERS[slot][0]),now)
-                    and borrowed_skills.waver_target(*context,boost=False,**status)):
-                return (3,key,'孔明单充')
+                    and self._available(key,_lit(a,rows,CENTERS[slot][0]),now)):
+                waver=True
+                if borrowed_skills.waver_target(*context,boost=False,targeted=can_target,**status):
+                    return (3,key,'孔明单充')
         step = borrowed_skills.plan(*context,ciel_duel=party.ciel_duel(),**status)
         if step:
             skill, label = step
             return (3, (2,actor,skill), label)
+        if can_target:
+            label=borrowed_skills.target_self(*context,waver=waver,**status)
+            if SELF_TARGET.get(label)==actor:
+                return (3,(2,actor,2),label)
         return None
 
     def decide(self, rows, im, now):
@@ -304,7 +330,7 @@ class SkillPlan:
                 return []
             if not chooser:
                 if (screen(rows,a) in ('battle','cards','formation','support')
-                        or (_prompt(rows,a,None) and not borrowed_skills.matches(WAVER_CHARGE,rows))):
+                        or (_prompt(rows,a,None) and not _target_prompt(p,rows))):
                     self.pending = None
                 return []
             if len(chooser)!=1 or _charge_party(a,rows,p.slot)!=p.charging:
@@ -325,11 +351,16 @@ class SkillPlan:
             elif p.charging:
                 if _prompt(rows,a,None):
                     if (_charge_party(a,rows,p.slot)==p.charging
-                            and borrowed_skills.matches(WAVER_CHARGE,rows)
                             and not any(re.search('负面效果|自身退场|生命值减少|换装宝具',s)
                                         for s,_,_ in rows)):
-                        p.confirmed = True
-                        return [('确认技能',510,254)]
+                        if _target_prompt(p,rows):
+                            p.confirmed = True
+                            return [('确认技能',510,254)]
+                        if p.slot==2:
+                            if now-p.start<1.4:
+                                return []
+                            self.pending=None
+                            return [('取消未发起技能',255,254)]
                     self.pending = None
                 elif now-p.start>=1.4 and screen(rows,a)=='battle':
                     self.pending = None
@@ -427,7 +458,7 @@ class SkillPlan:
         _, key, label = min(choices)
         slot, actor, skill = key
         self.pending = Pending(slot, actor, label, now)
-        if actor=='waver' and skill==1:
+        if (actor=='waver' and skill==1) or SELF_TARGET.get(label)==actor:
             self.pending.charging = _charge_party(a,rows,slot)
         if self.pending.charging or isinstance(actor,tuple):
             self.pending.support = _support_state(rows)

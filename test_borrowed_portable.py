@@ -255,6 +255,10 @@ class PortableBorrowedTest(unittest.TestCase):
             with self.subTest(name=name), patch.multiple(
                     p.party,borrowed_name=name,borrowed_class=cls,borrowed_role='aoe'):
                 im,rows=waver_board(percent,name=display)
+                # Isolate Waver + the untargeted battery. With Morgan S2
+                # also available even her two minimum rolls add up to 30.
+                if name=='摩根':
+                    im[332:364,464:492]=0
                 for levels in ((),(1,1,1)):
                     with patch.object(p.party,'borrowed_levels',levels,create=True):
                         self.assertFalse(p.SkillPlan().decide(rows,im,1))
@@ -267,6 +271,88 @@ class PortableBorrowedTest(unittest.TestCase):
                     self.assertEqual(plan.decide(target,pic,5), [('技能指定第3位',573,232)])
                     im,rows=waver_board(percent+30,name=display)
                     self.assertTrue(plan.decide(rows,im,8)[0][0].startswith('技能助战·'))
+
+    def test_morgan_lake_then_waver_then_charisma(self):
+        with patch.multiple(p.party,borrowed_name='摩根',borrowed_role='aoe',borrowed_levels=(10,10,10)):
+            for trio,title in ((True,'湖之加护 C'),(False,'阿瓦隆妖精 C')):
+                with self.subTest(trio=trio):
+                    def frame(n):
+                        return waver_board(n,name='狂战士等级100摩根',trio=trio)
+                    plan=p.SkillPlan()
+                    im,rows=frame(20)
+                    self.assertEqual(plan.decide(rows,im,1),[('技能助战·湖之加护/阿瓦隆妖精',478,349)])
+                    modal,prompt=dialog(im,rows,title+' 等级10')
+                    prompt.append(('己方单体的NP增加',314,185))
+                    self.assertEqual(plan.decide(prompt,modal,3),[('确认技能',510,254)])
+                    pic,target=chooser(im,rows,(195,384,573) if trio else (290,478))
+                    expected=[('技能指定第3位',573 if trio else 478,232)]
+                    self.assertEqual(plan.decide(target,pic,5),expected)
+                    self.assertFalse(plan.decide(target,pic,6))
+                    self.assertFalse(plan.decide(rows,im,7))  # No credit until the gauge changed.
+                    im,rows=frame(40)
+                    self.assertEqual(plan.decide(rows,im,8),[('技能孔明单充',235,349)])
+                    modal,prompt=dialog(im,rows,'时钟塔的奇宝 EX')
+                    self.assertTrue(plan.decide(prompt,modal,10))
+                    pic,target=chooser(im,rows,(195,384,573) if trio else (290,478))
+                    self.assertEqual(plan.decide(target,pic,12),expected)
+                    im,rows=frame(70)
+                    self.assertEqual(plan.decide(rows,im,14),[('技能助战·渴望的魅力',426,349)])
+            for levels in ((), (1,1,1)):
+                with patch.object(p.party,'borrowed_levels',levels):
+                    im,rows=frame(39)
+                    self.assertFalse(p.SkillPlan().decide(rows,im,1))
+                    im,rows=frame(40)
+                    self.assertEqual(p.SkillPlan().decide(rows,im,1)[0][1],478)
+
+    def test_borrowed_arts_and_quick_require_name_effect_and_verified_targets(self):
+        cases=[('水伊吹','berserker','aoe','狂战士等级90伊吹童子',100,'夏日啦啦队队长 C','己方单体的技指令卡性能提升'),
+               ('斯卡哈','lancer','single','枪兵等级90斯卡哈',80,'原初之卢恩','己方单体的迅指令卡性能提升及NP增加')]
+        for name,cls,role,display,n,title,effect in cases:
+            with self.subTest(name=name),patch.multiple(
+                    p.party,borrowed_name=name,borrowed_class=cls,borrowed_role=role):
+                im,rows=waver_board(n,name=display)
+                im[330:364,210:260]=0
+                im[330:364,405:450]=0
+                im[330:364,510:554]=0
+                for caption,body in ((title,effect),('无关技能',effect),(title,'己方全体的NP增加'),
+                                     (title,effect+'自身退场')):
+                    plan=p.SkillPlan()
+                    self.assertEqual(plan.decide(rows,im,1)[0][1],478)
+                    modal,prompt=dialog(im,rows,caption+' 等级10')
+                    prompt.append((body,339,183))
+                    pic,target=chooser(im,rows)
+                    if (caption,body)==(title,effect):
+                        self.assertEqual(plan.decide(prompt,modal,3),[('确认技能',510,254)])
+                        self.assertEqual(plan.decide(target,pic,4),[('技能指定第3位',573,232)])
+                    else:
+                        self.assertNotIn(('确认技能',510,254),plan.decide(prompt,modal,3))
+                        self.assertFalse(plan.decide(target,pic,4))
+                if n==80:
+                    plan=p.SkillPlan()
+                    self.assertTrue(plan.decide(rows,im,1))
+                    modal,prompt=dialog(im,rows,title)
+                    old=prompt+[('己方单体的迅指令卡性能提升',335,184)]
+                    self.assertEqual(plan.decide(old,modal,3),[('取消未发起技能',255,254)])
+
+    def test_borrowed_target_no_reuse_when_formation_changes(self):
+        with patch.multiple(p.party,borrowed_name='斯卡哈',borrowed_class='lancer',borrowed_role='single'):
+            im,rows=waver_board(50,name='枪兵等级90斯卡哈')
+            plan=p.SkillPlan()
+            self.assertEqual(plan.decide(rows,im,1),[('技能孔明单充',235,349)])
+            modal,prompt=dialog(im,rows,'鉴识眼 A 等级10')
+            self.assertEqual(plan.decide(prompt,modal,3),[('确认技能',510,254)])
+            pic,target=chooser(im,rows)
+            self.assertEqual(plan.decide(target,pic,4),[('技能指定第3位',573,232)])
+            im,rows=waver_board(80,name='枪兵等级90斯卡哈')
+            self.assertEqual(plan.decide(rows,im,6),[('技能助战·原初之卢恩补充',478,349)])
+            modal,prompt=dialog(im,rows,'原初之卢恩')
+            prompt.append(('己方单体的迅指令卡性能提升及NP增加',340,183))
+            self.assertTrue(plan.decide(prompt,modal,8))
+            pic,target=chooser(im,rows,(290,478))
+            pic[386:389,94:176]=0
+            self.assertFalse(plan.decide(target,pic,9))
+            pic,target=chooser(im,rows)
+            self.assertFalse(plan.decide(target,pic,10))
 
     def test_waver_requires_live_class_and_same_counter(self):
         with patch.object(p.party,'borrowed_name','赫拉克勒斯'):
