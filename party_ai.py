@@ -398,6 +398,20 @@ def durable_ibuki_boss():
     return max(hp for _,_,hp in BOSSES[key]['end'])>=120000
 
 
+def elite_reinforcements():
+    """Length of a short, single-wave gauntlet with no low-HP opening mobs."""
+    key=_auto_encounter()
+    row=BOSSES.get(key,{})
+    if (not own or fixed_party or borrowed_role!='ibuki_castoria' or mode!='aoe'
+            or preferences.get('support','auto')!='auto' or row.get('waves')!=1
+            or not _ibuki_group(key)):
+        return 0
+    group=row['end']
+    if 4<=len(group)<=12 and all(hp>=50000 for _,_,hp in group):
+        return len(group)
+    return 0
+
+
 def _ibuki_castoria(name,np_name,kind,cls):
     # The two Castorias have the same name. Require the Caster NP as a
     # separate piece of evidence even when the name is fully readable.

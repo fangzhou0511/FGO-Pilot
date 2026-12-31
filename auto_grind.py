@@ -498,6 +498,12 @@ def combo(im,hp,ready,danger,finish=False):
   return cast(97,'兽之驱动')
  if (current=='花嫁尼禄' and party_ai.borrowed_role=='single' and hp[2]>0
      and '尼禄' in party_ai.borrowed_name and '新娘' in party_ai.borrowed_name):
+  # Bride has three targeted skills, outside the untargeted guest catalog.
+  # At 85%, a transfer and Waver both suffice, but only Waver buffs her NP.
+  if (wave==3 and not party_ai.own and hp[1] and available(235)
+      and bright_button(im,235) and guest_badge(im,2)):
+   if 2 in ready and not finish:return cast(235,'孔明宝威',2)
+   if 2 not in ready and 70<=npct[2]<100:return cast(235,'孔明支援输出',2)
   ref=tactics.pic('nero_bride')
   for x,label in tactics.bride_skills(npct[2],wave==3,danger):
    if (now-skill_times.get(x,-999)>35
@@ -719,6 +725,12 @@ def ibuki_hand_hp(im):
      or tactics.cleanup_hp(im,ocr.text_rec)!=value):return 0
  return value
 
+def ibuki_reinforcements(im):
+ total=party_ai.elite_reinforcements()
+ if not total or wave_pair(im)!=(1,1):return False
+ count=remaining_enemies(im,.9)
+ return count is not None and 3<count<=total
+
 def ibuki_team(im,hp,ready,danger,*,protect=False):
  global ibuki_front,pending,master_plan
  ibuki_front=False
@@ -757,16 +769,20 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
    return [('展开御主技能',716,185)]
   raise TacticHandoff('盖提亚首回合未能充满术呆，保留攻击机会')
  final=tactical_wave(im)==3
+ elite=(ibuki_front and not final and bool({235,341,426}&available) and ibuki_reinforcements(im))
  support_np=()
  if (ibuki_front and final and 0 in ready and {288,478}&available and not {341,426}&available
      and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()):
   support_np=tuple(charge_estimates(im,ready,(1,2)).values())
  step=tactics.ibuki_step(slot,available,npct,team=ibuki_front,
+                         reinforcements=elite,
                          final=final,danger=danger,support_np=support_np,
                          caster_charge=borrowed_skills.castoria_charge(party_ai.borrowed_levels),
                          np_boost=ibuki_front)
  if step:
   x,name,target=step
+  if elite and x in (235,341,426):
+   info('高血量增援 提前启动三回合增伤 %s',name)
   if name=='孔明补齐辅助宝具':
    info('末波核对 孔明与术呆NP估计%s，军师的忠言后重读全队',support_np)
   if name=='术呆单充' and target in (1,2):

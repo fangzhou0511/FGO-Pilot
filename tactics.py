@@ -96,7 +96,7 @@ def support_charge(choices,missing):
  return None
 
 def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
-               caster_charge=(30,20),np_boost=False,support_np=()):
+               caster_charge=(30,20),np_boost=False,support_np=(),reinforcements=False):
  # Only one action at a time. Re-evaluate the real gauge and cooldowns
  # before each subsequent action. Reserve the targeted damage buff for last.
  a,b,c=((45,97,150),(235,288,341),(426,478,532))[slot]
@@ -104,6 +104,14 @@ def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
  small=[(10,341,'军师的指挥',None),(10,288,'军师的忠言',None),
         (caster_charge[1],478,'术呆单充',0),(caster_charge[0],426,'术呆群充',None)]
  missing=100-np_percent
+ if team and slot==0 and reinforcements and not final:
+  # Spend the three-turn damage buffs on the first full group. With 60
+  # starting NP, Waver's 10 + 30 can keep Ibuki's battery for the next NP.
+  if 341 in available:return 341,'军师的指挥',None
+  if 235 in available:
+   if missing>0:return 235,'孔明单充',0
+   if np_boost:return 235,'孔明宝威',0
+  if 426 in available:return 426,'术呆群充',None
  if c in available and missing>0:
   # A verified small top-up can save S3 for an additional wave.
   if team and slot==0 and not (final or danger) and missing<=30:

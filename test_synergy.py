@@ -10,6 +10,69 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_elite_reinforcements_use_damage_batteries_before_self_charge(self):
+        import auto_grind as g
+        key='1000718-2'
+        group=[['敌人','berserker',65892] for i in range(6)]
+        with patch.multiple(party,quest_key=key,mode='aoe',preferences={},fixed_party=False,
+                            own=True,borrowed_role='ibuki_castoria',BOSSES={key:dict(waves=1,end=group)}), \
+             patch.object(g,'wave_pair',return_value=(1,1)) as pair, \
+             patch.object(g,'remaining_enemies',return_value=6) as count:
+            self.assertTrue(g.ibuki_reinforcements(None))
+            for n in (None,0,2,3,7):
+                count.return_value=n
+                self.assertFalse(g.ibuki_reinforcements(None))
+            count.return_value=4
+            for changes in (dict(fixed_party=True),dict(quest_key=''),dict(preferences={'mode':'farm'}),
+                            dict(preferences={'support':'single'}),dict(own=False),dict(mode='single')):
+                with patch.multiple(party,**changes):
+                    self.assertFalse(g.ibuki_reinforcements(None))
+            pair.return_value=(1,3)
+            self.assertFalse(g.ibuki_reinforcements(None))
+            pair.return_value=(1,1)
+            group[0][-1]=26170
+            self.assertFalse(g.ibuki_reinforcements(None))
+        skills={341,235,288,150,97,426,478,532}
+        def step(gauge,boost=True):
+            return tactics.ibuki_step(0,skills,gauge,team=True,reinforcements=True,np_boost=boost)
+        self.assertEqual(step(60),(341,'军师的指挥',None))
+        skills.remove(341)
+        self.assertEqual(step(70),(235,'孔明单充',0))
+        self.assertEqual(step(100),(235,'孔明宝威',0))
+        self.assertNotEqual(step(100,False)[0],235)
+        skills.remove(235)
+        self.assertEqual(step(100),(426,'术呆群充',None))
+        skills.remove(426)
+        self.assertEqual(step(100),(97,'水伊吹蓝红强化',0))
+        skills.remove(97)
+        self.assertEqual(step(100),(532,'术呆蓝放',0))
+        skills.remove(532)
+        self.assertIsNone(step(100))
+        self.assertEqual(step(42),(150,'水伊吹自充',None))
+        self.assertEqual(tactics.ibuki_step(0,{150,341,235,426},60,team=True)[0],150)
+
+    def test_waver_and_bride_route_the_charge_with_damage_first(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.full((432,768,3),245,np.uint8)
+        def plan(gauge,full=False):
+            g.skill_times.clear()
+            g.skill_times.update(dict.fromkeys((45,97,150,288,341,426,478,532),g.time.monotonic()))
+            with patch.object(g,'charge_estimates',return_value={0:100,1:35,2:gauge}):
+                return g.combo(im,[1,1,1],[0,2] if full else [0],False)
+        with patch.multiple(g,skill_times={},pending=None,master_plan=None,guest_badge=lambda *a:True,
+                            identify_third=lambda _:'花嫁尼禄',tactical_wave=lambda _:3,
+                            match=lambda a,b:1.0,borrowed_step=lambda *a,**k:[]), \
+             patch.object(tactics,'pic',return_value=im), \
+             patch.multiple(party,own=False,borrowed_role='single',borrowed_name='尼禄【新娘】'):
+            self.assertEqual(plan(85),[('技能孔明支援输出',235,349)])
+            self.assertEqual(g.pending[0],2)
+            self.assertEqual(plan(100,True),[('技能孔明宝威',235,349)])
+            with patch.object(g,'guest_badge',return_value=False):
+                self.assertFalse(plan(100,True))
+            with patch.object(party,'borrowed_name','尼禄'):
+                self.assertFalse(plan(100,True))
+
     def test_ibuki_conserves_only_one_safe_turn_per_wave(self):
         import auto_grind as g
         from unittest.mock import Mock
