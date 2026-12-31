@@ -150,6 +150,14 @@ def choose(im):
   if len(reds)>=3 and any(match(im[194:252,x-55:x+55],crit100)>.83 for x in reds):
    xs=sorted(reds,key=lambda x:weight(x)+4*(match(im[194:252,x-55:x+55],crit60)>.93)+10*(match(im[194:252,x-55:x+55],crit100)>.83))[-3:]
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage)
+ if len(result)>1 and Path('samples/waver_combo.png').is_file():
+  # Stone Sentinel Maze lowers defense. Confirm the title on the card itself,
+  # since a replacement may now occupy the old support slot.
+  ref=tactics.pic('waver_combo')[146:174,350:420]
+  for i,(_,x,y) in enumerate(result):
+   if y==113 and match(im[130:183,x-59:x+59],ref)>.88:
+    result.insert(0,('石兵八阵',*result.pop(i)[1:]))
+    break
  return (result+[('普通指令卡',x,300) for x in xs])[:3]
 
 skill_times={}
@@ -172,13 +180,15 @@ target_sent_at=-100.
 front=private_pic('frame416').copy()
 front[332:364,219:251]=private_pic('frame482')[332:364,219:251]
 third_refs={'剑王':'frame406','狂阿周那':'arjuna','狂库':'frame527','术呆':'frame493','光狐':'frame482','达芬奇':'frame448'}
+if LOCAL_PROFILE and Path('samples/ibaraki.png').is_file():
+ third_refs['茨木']='ibaraki'
 third=''
 def identify_third(im):
  score,name=max((match(im[233:314,435:527],tactics.pic(f)[256:293,455:502]),n) for n,f in third_refs.items())
  return name if score>.8 else ''
 def active_role():
  if third in ('剑王','狂阿周那','达芬奇'):return 'aoe'
- if third=='狂库':return 'single'
+ if third in ('狂库','茨木'):return 'single'
  return party_ai.borrowed_role
 def refresh_third(im):
  global third
@@ -204,6 +214,13 @@ def combo(im,hp,ready,danger):
   pending=None if slot is None else (slot,now)
   info('配合 波次%s NP估计%s %s 目标%s',wave,npct,name,slot)
   return [('技能'+name,x,349)]
+ if current=='茨木':
+  ref=tactics.pic('ibaraki')
+  for x,label,trigger in ((532,'变化',danger or 0<hp[2]<.40),
+                          (426,'鬼种之魔',danger or (wave==3 and (2 in ready or npct[2]>=67)))):
+   if (trigger and now-skill_times.get(x,-999)>35
+       and match(im[326:370,x-21:x+21],ref[332:364,x-16:x+16])>.90):
+    return cast(x,label)
  for x,name in ((341,'军师的指挥'),(45,'女神的砂糖'),(426,'助战加攻'),(288,'军师的忠言')):
   if x==426 and current not in ('剑王','狂阿周那'):continue
   if available(x):return cast(x,name)

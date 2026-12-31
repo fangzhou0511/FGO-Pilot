@@ -57,6 +57,9 @@ def test_card_order():
     assert all(y == 300 for _, _, y in pv.decide(rows, im))
     other = [(s, x, y) for s, x, y in rows if not s.startswith('100')]
     assert [y for _, _, y in pv.decide(other, im)] == [113, 113, 300]
+    waver = other + [('石兵八阵', 523, 151)]
+    assert [x for _, x, y in pv.decide(waver, im) if y == 113] == [523, 246]
+    assert [x for _, x, y in pv.decide(other+[('石兵八阵', 523, 420)], im) if y == 113] == [246, 523]
     early = [(s.replace('3/3', '1/3'), x, y) for s, x, y in other]
     assert [y for _, _, y in pv.decide(early, im)] == [113, 300, 300]
     assert pv.screen(early + [('充能时间', 500, 154)], im) == 'blocked'

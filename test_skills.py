@@ -32,6 +32,20 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_ibaraki(self):
+        im, rows = board()
+        rows[-1] = ('狂战士等级90茨木童子', 490, 423)
+        button(im, 426, ATTACK)
+        button(im, 532, SHIELD)
+        plan = SkillPlan()
+        self.assertFalse(plan.decide(rows, im, 0))
+        im[386, 478:498, 0] = 200
+        im[408, 478:560, 2] = 198
+        self.assertEqual(plan.decide(rows, im, 1), [('技能变化', 532, 349)])
+        self.assertEqual(plan.decide(rows, im, 4), [('技能鬼种之魔', 426, 349)])
+        rows[-1] = ('枪兵等级90茨木童子', 490, 423)
+        self.assertFalse(SkillPlan().decide(rows, im, 6))
+
     def test_order(self):
         im, rows = board()
         button(im, 235, ATTACK)

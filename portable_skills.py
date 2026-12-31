@@ -13,6 +13,8 @@ PROTECTED = re.compile(
     r'请选择对象|选择目标|删除|引继|替换存档|强化确认|贩卖|出售|放弃'
 )
 LABELS = {
+    ('ibaraki', 1): '鬼种之魔',
+    ('ibaraki', 3): '变化',
     ('waver', 2): '军师的忠言',
     ('waver', 3): '军师的指挥',
     ('saber', 1): '领导力',
@@ -53,6 +55,8 @@ def _profile(a, rows, x):
 
 def _actor(rows, i, profiles, verified=False):
     name = _name(rows, i)
+    if name.endswith('茨木童子') and re.search('狂.士', name):
+        return 'ibaraki'
     if '诸葛孔明' in name:
         return 'waver'
     if not name.endswith('阿尔托莉雅') or re.search('魔术师|弓兵|枪兵|骑兵|狂战士|暗匿者', name):
@@ -118,6 +122,7 @@ class SkillPlan:
                 self.pending = None
                 actor = _name(rows, p.slot)
                 if ((p.actor == 'waver' and '诸葛孔明' in actor)
+                        or (p.actor == 'ibaraki' and actor.endswith('茨木童子'))
                         or (p.actor == 'saber' and actor.endswith('阿尔托莉雅'))):
                     return [('确认技能', 510, 254)]
                 return []
@@ -153,6 +158,15 @@ class SkillPlan:
                         priority = 1
                     elif skill == 2 and icon == 'shield':
                         priority = 2
+                elif actor == 'ibaraki':
+                    # Her upgraded second skill asks for a target. Only use the
+                    # untargeted skills, and keep the damage buff for the NP.
+                    if skill == 1 and icon == 'attack' and charge >= .96:
+                        priority = 3
+                    left = (94, 286, 478)[slot]
+                    hp = (a[386, left:left+82, 0] > 135).mean()
+                    if skill == 3 and icon == 'shield' and .01 < hp < .40:
+                        priority = 0
                 elif actor == 'saber':
                     if skill == 3 and icon == 'sword' and .12 < charge < .96:
                         priority = 3

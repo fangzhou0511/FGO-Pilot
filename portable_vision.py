@@ -199,6 +199,11 @@ def decide(rows, im, ready=None, templates=None):
     hand = select(values, owners, crits, colors)
     chain = len({owners[x] for x in hand}) == 1 and all(crits[x] == 100 for x in hand)
     slots = [] if chain else np_slots(rows, a, ready, templates)
+    if len(slots)>1:
+        supports = [i for i in slots if any('石兵八阵' in s and abs(x-NP_X[i])<53
+                    and 124<y<187 for s,x,y in rows)]
+        if len(supports)==1:
+            slots=sorted(slots,key=lambda i:i!=supports[0])
     if len(slots) > 1 and any(re.fullmatch('[12]/[23]0?', s) and s[0] < s[2]
                               and 518 < x < 578 and y < 31 for s, x, y in rows):
         slots = slots[-1:]
