@@ -1753,6 +1753,7 @@ def main():
  repeats=0
  navigation=[]
  nav=Navigation()
+ credits=EndingCredits()
  errors=0
  unfocused=None
  last_sent=since=time.monotonic()
@@ -1877,7 +1878,18 @@ def main():
      party_ai.own=False
      party_ai.tries=party_ai.waves=0
    support_snapshot=party_ai.support_state() if any('助战选择' in s for s,_,_ in rows) else None
-   if not reason and (now-since>125 or now-last_sent>165):reason='画面无进展'
+   roll=(not reason and not exclusive and recovery_moves is None and not acts
+         and credits.observe(state,rows,im,now))
+   idle=now-since>125 or now-last_sent>165
+   if not reason and idle and not credits.moving(now):reason='画面无进展'
+   if roll and not reason:
+    # Do not refresh last_sent. An ending cannot extend the authority of
+    # an old skill, confirmation or navigation action.
+    if now-report>30:
+     info('终局片尾播放中，等待字幕结束')
+     report=now
+    stop.wait(1.5)
+    continue
    if not exclusive and not acts and not reason and recovery_moves is None and not loading_page(rows):
     if any(t=='无法使用宝具' for t,_,_ in rows):
      modal=True
@@ -2074,7 +2086,7 @@ def main():
   info('请接手 %s %s',session.reason,state['key'])
   (session.folder/'HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
  info('已退出')
-from logic import Navigation,decide,loading_page
+from logic import EndingCredits,Navigation,decide,loading_page
 if __name__=='__main__':main()
 
 

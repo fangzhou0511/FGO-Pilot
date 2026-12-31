@@ -6,6 +6,38 @@ import cv2 as cv
 import logging
 info=logging.getLogger('grind').info
 quest=''
+class EndingCredits:
+ """Count changing credits as progress, without generating a click."""
+ def __init__(self):
+  self.started=self.changed=None
+  self.lines=set()
+
+ def observe(self,state,rows,im,now):
+  if state.get('key')!='1000822-1' or state.get('activity')!='剧情':
+   if self.started is not None:self.__init__()
+   return False
+  if self.started is not None and now-self.started>=480:return False
+  if len(rows)<4 or im is None or im.shape[:2]!=(432,768):return False
+  # Both the single-column and two-column staff lists have blank gutters.
+  if ((im.min(axis=2)>226).mean()<.75 or (im[:,:78].min(axis=2)>226).mean()<.98
+      or (im[:,690:].min(axis=2)>226).mean()<.98):return False
+  cells=[(s,y) for s,x,y in rows if 23<y<411 and len(s)>1
+         and min(abs(x-c) for c in (265,385,503))<=28]
+  lines={s for s,_ in cells}
+  if len(lines)<4 or max(y for _,y in cells)-min(y for _,y in cells)<110:return False
+  if self.started is None:
+   self.started=now
+   self.lines=lines
+  elif len(lines-self.lines)>=2:
+   self.changed=now
+   self.lines=lines
+  return True
+
+ def moving(self,now):
+  return (self.changed is not None and 0<=now-self.changed<45
+          and 0<=now-self.started<480)
+
+
 class Navigation:
  """Require evidence of a page change before sending another story tap."""
  CLOSE=('关闭空任务面板','退出未识别关卡面板','退出自由关卡')

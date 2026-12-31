@@ -19,6 +19,43 @@ def pillar(i=0):
 
 
 class SolomonTests(unittest.TestCase):
+    def test_credits_require_changed_lines_and_expire(self):
+        from logic import EndingCredits
+        import numpy as np
+        im=np.full((432,768,3),249,np.uint8)
+        def page(n,cols=(385,)):
+            rows=[]
+            for i in range(6):
+                x,y=cols[i%len(cols)],50+45*i
+                rows.append((f'制作成员{n+i}',x,y))
+                im[y:y+8,x-12:x+12]=3
+            return rows
+        state=dict(key='1000822-1',activity='剧情')
+        credits=EndingCredits()
+        credits.observe(state,page(1),im,10)
+        self.assertFalse(credits.moving(12))
+        credits.observe(state,page(1),im,13)
+        self.assertFalse(credits.moving(13))
+        credits.observe(state,page(7,(265,503)),im,25)
+        self.assertTrue(credits.moving(26))
+        credits.observe(state,page(7,(265,503)),im,61)
+        self.assertFalse(credits.moving(72))
+        credits.observe(state,page(14),im,180)
+        self.assertTrue(credits.moving(181))
+        credits.observe(state,page(20),im,500)
+        self.assertFalse(credits.moving(500))
+        for bad in (dict(state,key='1000821-1'),dict(state,activity='战斗')):
+            credits=EndingCredits()
+            credits.observe(state,page(1),im,20)
+            credits.observe(bad,page(7),im,25)
+            self.assertFalse(credits.moving(25))
+        for rows,frame in ((page(7)[:2],im),(page(7,(112,)),im),
+                           (page(7),np.zeros_like(im))):
+            credits=EndingCredits()
+            credits.observe(state,page(1),im,20)
+            credits.observe(state,rows,frame,25)
+            self.assertFalse(credits.moving(25))
+
     def test_last_ring_needs_name_counter_and_two_identical_one_hp_reads(self):
         import auto_grind as g
         import numpy as np
