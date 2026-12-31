@@ -1,0 +1,72 @@
+"""Conservative, one-step-at-a-time NP preparation for the borrowed attacker."""
+import re
+import unicodedata
+
+from borrowed_catalog import ALIASES, RULES
+from tactics import early_np
+
+PREFIX = '技能助战·'
+CLASSES = dict(剑士='saber', 弓兵='archer', 枪兵='lancer', 骑兵='rider',
+               魔术师='caster', 暗匿者='assassin', 狂战士='berserker',
+               裁定者='ruler', 复仇者='avenger', 他人格='alterEgo', 兽='beastEresh')
+
+
+def norm(text):
+    return re.sub(r'[^一-鿿a-z0-9]', '', unicodedata.normalize('NFKC', text).lower())
+
+
+def identify(name, cls, display):
+    """Bind the chosen support to the live HUD. A name alone is insufficient."""
+    text = norm(display)
+    seen = next((value for label, value in CLASSES.items() if text.startswith(label)), '')
+    if not name or (cls and seen and cls != seen):
+        return None
+    cls = cls or seen
+    live = re.split(r'\d+', text)[-1]
+    matches = [k for k, aliases in ALIASES.items() if k[1] == cls and RULES[k]
+               and norm(name) in map(norm, aliases) and live in map(norm, aliases)]
+    return matches[0] if len(matches) == 1 else None
+
+
+def plan(key, role, wave, ready, percent, available, danger=False):
+    """Use the same wave policy as card selection. Re-read NP after each tap."""
+    if not RULES.get(key) or role not in ('single', 'aoe'):
+        return None
+    if wave in (1, 2) and 2 not in early_np(set(ready) | {2}, wave, False, role, [1], danger):
+        return None
+    full = 2 in ready
+    if not full and (wave == 0 or not 0 <= percent < 100):
+        return None
+    candidates = []
+    for slot, titles, kind, turns, amount in RULES[key]:
+        if slot not in available:
+            continue
+        if full:
+            if kind == 'charge':
+                continue
+            priority = -turns  # longer buffs first, one-turn boosts last
+        else:
+            if not amount or percent + amount < 100:
+                continue
+            priority = (kind != 'mixed', amount)
+        candidates.append((priority, slot, titles))
+    if not candidates:
+        return None
+    _, slot, _ = min(candidates, key=lambda row: row[0])
+    allowed = [title for _, s, titles in candidates if s == slot for title in titles]
+    return slot, PREFIX + '/'.join(allowed)
+
+
+def matches(label, rows):
+    """Require an exact title, including qualifiers, ignoring only rank/level."""
+    if not label.startswith(PREFIX):
+        return False
+    allowed = {norm(t) for t in label[len(PREFIX):].split('/') if t}
+    titles = [s for s, x, y in rows if 158 < x < 475 and 133 < y < 172]
+    if not titles or not any('充能时间' in s and 482 < x < 649 and 133 < y < 172
+                             for s, x, y in rows):
+        return False
+    title = unicodedata.normalize('NFKC', ''.join(titles)).replace(' ', '')
+    title = re.sub(r'(?:等级|Lv\.?)\d{1,2}$', '', title, flags=re.I)
+    title = re.sub(r'(?:EX|[A-E])[-+]*$', '', title, flags=re.I)
+    return norm(title) in allowed

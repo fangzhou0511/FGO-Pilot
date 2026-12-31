@@ -25,7 +25,8 @@ class PublicTests(unittest.TestCase):
         event.is_set.return_value=False
         event.wait.side_effect=[False,False,True]
         with patch.multiple(g,stop=event,stop_note=''), patch.object(g,'corner_active') as corner, \
-             patch.object(g.Path,'exists',side_effect=[False,True]), patch.object(g,'info'):
+             patch.object(g, 'Path') as root, patch.object(g,'info'), patch.object(settings,'LOCAL'):
+            root.return_value.exists.side_effect=[False,True]
             g.watch(None)
             corner.assert_not_called()
             event.set.assert_called_once()
@@ -81,8 +82,9 @@ class PublicTests(unittest.TestCase):
             with patch.multiple(g,stop=event,corner_pending=pending,stop_note=''), \
                  patch.object(g,'corner_active',side_effect=[v for t,v in samples]), \
                  patch.object(g.time,'monotonic',side_effect=[t for t,v in samples]), \
-                 patch.object(g.Path,'exists',side_effect=file if isinstance(file,list) else None,
-                              return_value=file), patch.object(g,'info'):
+                 patch.object(g, 'Path') as root, patch.object(g,'info'), patch.object(settings,'LOCAL'):
+                root.return_value.exists.side_effect=file if isinstance(file,list) else None
+                root.return_value.exists.return_value=file
                 g.watch(hold)
                 return event.set.call_count,g.stop_note,pending.is_set()
         self.assertEqual(replay(0,[(2,True)])[:2],(1,'鼠标左上角'))

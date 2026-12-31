@@ -118,3 +118,18 @@ dialog p{white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:1090px){:root{--side:175px;--gap:15px}.hero{background-position:75% center}.card:not(.metrics){padding:19px}aside{padding:26px 10px}nav a{padding:13px 12px}#slots{grid-template-columns:repeat(3,1fr)}.split:not(.overview){grid-template-columns:1fr}}
 @media(max-width:890px){:root{--side:0px}aside{position:static;width:100%;padding:11px 14px;gap:10px}.brand{font-size:18px}.brand small{display:inline;margin-left:9px}.brand svg{width:32px;height:32px}.local{display:none}nav{display:flex;gap:5px;overflow:auto}nav a{font-size:13px;flex:1;justify-content:center;white-space:nowrap;gap:6px;padding:9px}main{padding-top:18px}.metrics div{padding:0 13px}}
 @media(max-width:680px){:root{--radius:13px}nav a .icon{display:none}nav a{padding:9px 7px}header{margin-bottom:14px;align-items:flex-start}h1{font-size:21px}main{padding:14px}.split,.caps{grid-template-columns:minmax(0,1fr)}header .actions{width:100%;gap:7px}header button{min-width:70px}#connection{margin-right:auto}.hero{min-height:192px;padding:20px;gap:11px;background-image:linear-gradient(90deg,#122445ab 28%,#10214933),url(orbit.svg);background-position:83% center}.hero h2,#detail{max-width:87%;text-shadow:0 1px 6px #101e37}#segments{width:51%}.metrics,.fruit{grid-template-columns:1fr 1fr;row-gap:20px}.metrics div:nth-child(3){border:0}.metrics strong{font-size:24px}.switch label,.fruit label{padding:9px}#slots li{padding:8px;font-size:13px}footer{bottom:5px}.timeline li{gap:9px}}
+.planner{overflow-wrap:anywhere}
+.planner .stack,.planner .fields{display:grid;align-content:start;gap:14px;grid-template-columns:minmax(0,1fr)}
+.planner .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.planner .split>*{height:100%}
+.planner label{font-weight:600;min-width:0}
+.planner textarea,.planner input,.planner select{font-weight:400}
+.planner textarea{font:14px/1.6 Consolas,"Microsoft YaHei UI",monospace;border:1px solid #c7d2e2;border-radius:9px;padding:10px 13px;color:var(--ink);resize:vertical;width:100%}
+.planner summary{cursor:pointer;color:var(--blue);font-weight:600;margin-bottom:8px}
+#cycles label{flex-direction:row;gap:12px;padding:12px 3px;align-items:center;border-bottom:1px solid var(--border)}
+#cycles label:last-child{border:0}
+.planner .line{padding:12px 14px;border-radius:10px;background:#f4f7fc;margin-top:8px}
+.planner .line strong{color:#17448e}
+#planList:empty,#guideReview:empty,#deviceList:empty{display:none}
+#batchReport{max-height:305px;overflow:auto}
+@media(max-width:520px){.planner .fields{grid-template-columns:minmax(0,1fr)}}

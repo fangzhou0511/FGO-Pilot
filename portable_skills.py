@@ -4,8 +4,10 @@ import re
 
 import cv2 as cv
 
+import borrowed_skills
+import party_ai as party
 from portable_vision import normalize, screen, _rows
-from tactics import rider_skills
+from tactics import enemy_gauges, pending_reinforcements, rider_skills
 
 
 PROTECTED = re.compile(
@@ -30,8 +32,64 @@ RIDERS = {
 
 
 def _name(rows, slot):
-    return ''.join(s for s, x, y in rows
+    return ''.join(s for s, x, y in sorted(rows, key=lambda r: r[1])
                    if 416 <= y < 432 and 191*slot <= x < 191*(slot+1))
+
+
+def _third_badge(a, rows):
+    """Look for a white tag with a red plus and two red characters above slot 3."""
+    def marked(x):
+        b, g, r = cv.split(a[233:250, x:x+60].astype('int16'))
+        white = (b > 175) & (g > 175) & (r > 175)
+        red = (r > 145) & (r > g+40) & (r > b+40)
+        return (white.mean() > .46 and .10 < red.mean() < .40
+                and red[:, 3:15].sum() >= 12 and red[:, 17:32].sum() >= 32
+                and red[:, 35:53].sum() >= 32)
+    if any('助战' in s and 228 < y < 254 and x < 480 for s, x, y in rows):
+        return False
+    return marked(500) and not marked(309) and not marked(118)
+
+
+def _borrowed_key(rows):
+    if party.own or party.borrowed_role not in ('single', 'aoe'):
+        return None
+    return borrowed_skills.identify(party.borrowed_name, party.borrowed_class, _name(rows, 2))
+
+
+def _wave(rows):
+    if any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47 for s,x,y in rows):
+        return 1
+    pairs = {(s[0],s[2]) for s,x,y in rows if 518 < x < 578 and y < 31
+             and re.fullmatch(r'[123][/1][123]0?',s) and s[0] <= s[2]}
+    if len(pairs) != 1:
+        return 0
+    current, total = pairs.pop()
+    return 3 if current == total else int(current)
+
+
+def _percent(a, rows, i):
+    # A nearly full bar can already look complete. A readable percentage
+    # can veto it, but an OCR number alone cannot promote a dark bar.
+    level = _np(a, i)
+    bar = 100 if level >= .96 else round(100*level)
+    left = (94, 286, 478)[i]
+    values = {int(s[:-1]) for s,x,y in rows if left+28 < x < left+92 and 392 <= y < 406
+              and re.fullmatch(r'\d{1,3}%',s)}
+    if len(values)==1:
+        value = next(iter(values))
+        if value < 100 and abs(value-bar) <= 3:
+            return value
+    return min({bar, *values})
+
+
+def _lit(a, rows, x):
+    if any(re.search(r'封印|剩余|无法|禁用|冷却', s) and abs(u-x)<25 and 319<v<372
+           for s,u,v in rows):
+        return False
+    # Do not assume a red sword icon. Batteries and card buffs have a wide
+    # variety of shapes. The dialog must independently verify the exact name.
+    _, sat, value = cv.split(cv.cvtColor(a[335:362,x-13:x+13],cv.COLOR_BGR2HSV))
+    return (value>192).mean()>.25 and ((sat>60) & (value>145)).mean()>.12
 
 
 def _profile(a, rows, x):
@@ -104,7 +162,8 @@ def _final_group(rows):
 def _prompt(rows, a, expected):
     if not any(s == '技能使用' and 320 < x < 448 and 92 < y < 125 for s, x, y in rows):
         return False
-    if not any(expected in s and 158 < x < 445 and 133 < y < 172 for s, x, y in rows):
+    if not any((expected is None or expected in s) and 158 < x < 475 and 133 < y < 172
+               for s, x, y in rows):
         return False
     if not any('充能时间' in s and 482 < x < 649 and 133 < y < 172 for s, x, y in rows):
         return False
@@ -119,7 +178,7 @@ def _prompt(rows, a, expected):
 @dataclass
 class Pending:
     slot: int
-    actor: str
+    actor: str | tuple
     label: str
     start: float
 
@@ -133,6 +192,30 @@ class SkillPlan:
         self.cooling = set()
         self.sabers = set()
 
+    def _available(self, key, lit, now):
+        if key not in self.used:
+            return lit
+        if not lit:
+            self.cooling.add(key)
+        return lit and key in self.cooling and now - self.used[key] >= 45
+
+    def _borrowed(self, a, rows, now):
+        if not _third_badge(a, rows):
+            return None
+        actor = _borrowed_key(rows)
+        if actor is None:
+            return None
+        available = {n for n,x in enumerate(CENTERS[2],1)
+                     if self._available((2,actor,n),_lit(a,rows,x),now)}
+        levels = [_percent(a,rows,i) for i in range(3)]
+        ready = {i for i,v in enumerate(levels) if v==100}
+        step = borrowed_skills.plan(actor, party.borrowed_role, _wave(rows), ready, levels[2],
+                                    available, danger=enemy_gauges(a)[0])
+        if step:
+            skill, label = step
+            return (3, (2,actor,skill), label)
+        return None
+
     def decide(self, rows, im, now):
         a = normalize(im)
         rows = _rows(rows)
@@ -143,6 +226,21 @@ class SkillPlan:
             p = self.pending
             if not 0 <= now-p.start <= 12:
                 self.pending = None
+            elif isinstance(p.actor, tuple) and _prompt(rows, a, None):
+                # The dialog covers the badge. Bind the pending slot to a
+                # fresh name and class reading as well as the skill title.
+                if (p.slot != 2 or _borrowed_key(rows) != p.actor
+                        or any(re.search(r'负面效果|自身退场|生命值减少|换装宝具|己方单体|选择对象',s)
+                               and 155 < y < 232 for s, _, y in rows)):
+                    self.pending = None
+                    return []
+                if borrowed_skills.matches(p.label,rows):
+                    self.pending = None
+                    return [('确认技能', 510, 254)]
+                if now-p.start >= 1.4:
+                    self.pending = None
+                    return [('取消未发起技能', 255, 254)]
+                return []
             elif _prompt(rows, a, p.label):
                 self.pending = None
                 actor = _name(rows, p.slot)
@@ -159,6 +257,13 @@ class SkillPlan:
         self.pending = None
         choices = []
         for slot, centers in enumerate(CENTERS):
+            if (slot==2 and not party.own and party.borrowed_name
+                    and party.borrowed_role in ('single','aoe')):
+                self.sabers.discard(slot)
+                candidate = self._borrowed(a, rows, now)
+                if candidate:
+                    choices.append(candidate)
+                continue
             icons = tuple(_profile(a, rows, x) for x in centers)
             actor = _actor(rows, slot, icons, slot in self.sabers)
             if actor == 'saber':
@@ -180,11 +285,8 @@ class SkillPlan:
                 if not label:
                     continue
                 key = slot, actor, skill
-                if key in self.used:
-                    if not icon:
-                        self.cooling.add(key)
-                    if key not in self.cooling or now - self.used[key] < 45:
-                        continue
+                if not self._available(key, bool(icon), now):
+                    continue
                 priority = None
                 if actor in RIDERS:
                     if icon == RIDERS[actor][1][skill-1]:
@@ -219,4 +321,4 @@ class SkillPlan:
         self.pending = Pending(slot, actor, label, now)
         self.used[key] = now
         self.cooling.discard(key)
-        return [('技能'+label, CENTERS[slot][skill-1], 349)]
+        return [(label if isinstance(actor,tuple) else '技能'+label, CENTERS[slot][skill-1], 349)]

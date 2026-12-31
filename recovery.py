@@ -1,7 +1,8 @@
-import json,re,subprocess as sp
+import json,re,subprocess as sp,sys,threading
 from pathlib import Path
-from probe import adb,focus,reconnect
-from settings import SERIAL
+import emulator_profiles as devices
+from probe import PROFILE,adb,focus,reconnect,selected
+from settings import ROOT,LOCAL
 
 
 class ResumeIOS:
@@ -54,43 +55,138 @@ class ResumeIOS:
    return [('继续加载标题',385,404)],''
   return [],''
 
-manager=r"C:\Program Files\YXArkNights-12.0\shell\MuMuManager.exe"
-def manage(*args):
- return sp.check_output([manager,*args],timeout=25,creationflags=sp.CREATE_NO_WINDOW)
-def running():
- data=json.loads(manage('info','-v','0'))
- return data.get('0',data)['is_process_started']
-def recover_app(stop,info):
- # Do not take focus away from an unrelated app, login or payment page.
+ARK='com.hypergryph.arknights'
+FGO='com.bilibili.fatego'
+
+def can_resume_ios():
+ # The original opt-in belongs to this installation and instance, not the
+ # serial alone (ports can be reused). The login screen still needs OCR.
+ return bool((LOCAL/'resume-ios').is_file() and PROFILE['special']
+             and PROFILE['index']==0 and PROFILE['serial']==devices.DEFAULT_SERIAL
+             and Path(PROFILE['manager'])==devices.SPECIAL/'MuMuManager.exe'
+             and selected())
+
+def _halt(stop):
+ return stop.is_set() or (ROOT/'STOP').exists() or not selected()
+
+def _wait(stop,seconds):
+ for _ in range(seconds):
+  if _halt(stop) or stop.wait(1):return True
+ return _halt(stop)
+
+def _window():
  lines=adb('shell','dumpsys','window').splitlines()
- window=next((line for line in lines if b'mCurrentFocus=' in line),b'')
- if not any(s in window.lower() for s in (b'launcher',b'com.hypergryph.arknights/')):return False
- if b'com.bilibili.fatego' in adb('shell','ps','-A'):return False
- if stop.is_set() or Path('STOP').exists():return False
- if b'com.hypergryph.arknights/' in window:
-  adb('shell','am','force-stop','com.hypergryph.arknights')
- if stop.is_set() or Path('STOP').exists():return False
- adb('shell','am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n','com.bilibili.fatego/.EmptyClass')
- info('游戏进程已消失，重启后请核对iOS区服')
+ line=next((line for line in lines if b'mCurrentFocus=' in line),b'')
+ if line.strip()==b'mCurrentFocus=launcher':return 'launcher'
+ match=re.search(rb'mCurrentFocus=.*?(?<![\w.])([\w.]+)/',line)
+ return match[1].decode('ascii','replace') if match else ''
+
+def _launcher(package):
+ return package in ('launcher','com.android.launcher','com.android.launcher3',
+                    'com.netease.launcher','com.netease.mumu.launcher','com.mumu.launcher',
+                    'com.google.android.apps.nexuslauncher','com.ldmnq.launcher3',
+                    'com.bluestacks.launcher','com.microvirt.launcher','com.bignox.launcher')
+
+def _special():
+ return PROFILE['special'] and PROFILE['manager'] and PROFILE['index'] is not None
+
+def _enter_game(stop,window):
+ if _halt(stop):return False
+ if window==ARK and _special():
+  adb('shell','am','force-stop',ARK)
+ elif not _launcher(window):
+  return False
+ if _halt(stop):return False
+ adb('shell','am','start','-a','android.intent.action.MAIN','-c',
+     'android.intent.category.LAUNCHER','-n',FGO+'/.EmptyClass')
  return True
-def recover(stop,info,resume=False):
- if SERIAL!='127.0.0.1:16384' or not Path(manager).is_file():return False
- if running() or stop.wait(10) or running():return
- info('0号实例已退出，恢复MuMu')
- manage('control','-v','0','launch')
- for _ in range(50):
-  if stop.wait(4):return
+
+def recover_app(stop,info):
+ # A user switching apps while FGO is alive is not a crash.
+ if _halt(stop):return False
+ window=_window()
+ if window==ARK and (LOCAL/'game-takeover').exists():return False
+ if not _launcher(window) and not (window==ARK and _special()):return False
+ if FGO.encode() in adb('shell','ps','-A'):return False
+ if not _enter_game(stop,window):return False
+ info('游戏进程已消失，重启后请核对iOS区服及原账号')
+ return True
+
+def _boot(stop,info):
+ index=PROFILE['index']
+ if _halt(stop) or not PROFILE['manager']:return False
+ binary=devices.executable(PROFILE['manager'],True)
+ if devices.instance(PROFILE)['running'] or _halt(stop):return False
+ info('启动 MuMu 实例 %d'%index)
+ sp.check_output([binary,'control','-v',str(index),'launch'],timeout=25,
+                 creationflags=devices.HIDDEN,stderr=sp.DEVNULL)
+ return True
+
+def _open(stop,info,booted):
+ # Re-check the manager's reported port and ADB authorization after boot.
+ for _ in range(45 if booted else 1):
+  if _halt(stop) or (booted and _wait(stop,3)):return False
   try:
    reconnect()
    if adb('shell','getprop','sys.boot_completed').strip()!=b'1':continue
-   if stop.wait(8):return
-   adb('shell','am','force-stop','com.hypergryph.arknights')
-   if stop.is_set() or Path('STOP').exists():return
-   adb('shell','am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n','com.bilibili.fatego/.EmptyClass')
-   if resume:return True
-   info('已启动国服FGO，等待助手核对iOS服务器')
-   Path('HANDOFF').write_text('恢复后核对iOS服务器及原账号',encoding='utf8')
-   stop.set()
-   return True
-  except sp.SubprocessError:continue
- raise TimeoutError('重启模拟器未完成')
+   if booted and _wait(stop,8 if _special() else 2):return False
+   window=_window()
+   if not window:continue
+   if window==FGO:return 'foreground'
+   if not _launcher(window) and not (window==ARK and _special()):
+    raise ValueError('前台为其他应用，已保留现场，请手动切回模拟器桌面')
+   if not booted and FGO.encode() in adb('shell','ps','-A'):
+    raise ValueError('FGO 仍在后台，请手动切回，避免打断当前操作')
+   if not adb('shell','pm','path',FGO).strip().startswith(b'package:'):
+    raise ValueError('所选模拟器未安装国服 FGO')
+  except (OSError,sp.SubprocessError):
+   if booted:continue
+   raise
+  if _halt(stop) or _window()!=window:return False
+  if not _enter_game(stop,window):return False
+  # Never resend start/force-stop during an animation, login or manual switch.
+  for _ in range(20):
+   if _wait(stop,1):return False
+   if focus():return 'started'
+  raise TimeoutError('未核实 FGO 前台，请检查游戏启动画面')
+ raise TimeoutError('未核实模拟器启动及 ADB 授权')
+
+def recover(stop,info,resume=False):
+ if _halt(stop) or not PROFILE['manager']:return False
+ if devices.instance(PROFILE)['running'] or _wait(stop,10):return False
+ if not _boot(stop,info) or not _open(stop,info,True):return False
+ if not resume or not can_resume_ios():
+  info('已启动国服 FGO，等待核对 iOS 区服及原账号')
+  stop.set()
+ return True
+
+def launch(stop=None,info=None):
+ """For a caller already holding grind.lock. Never taps through a title screen."""
+ if stop is None:stop=threading.Event()
+ if info is None:info=lambda *_:None
+ try:
+  if _halt(stop):raise ValueError('已急停或模拟器选择已变更')
+  booted=_boot(stop,info) if PROFILE['manager'] else False
+  outcome=_open(stop,info,booted)
+  if not outcome or _halt(stop):
+   raise ValueError('已停止或前台已变化，请核对所选设备')
+  return dict(ok=True,started=outcome=='started',message='已核实国服 FGO 在前台，请确认 iOS 区服和原账号')
+ except (ValueError,TimeoutError) as error:
+  return dict(ok=False,started=False,message=str(error))
+ except (OSError,sp.SubprocessError):
+  return dict(ok=False,started=False,message='无法连接所选模拟器，请检查路径、端口及 ADB 授权')
+
+def _main():
+ import msvcrt
+ if sys.argv[1:]!=['--launch']:
+  return dict(ok=False,started=False,message='仅支持 --launch')
+ with (ROOT/'grind.lock').open('a+b') as lock:
+  lock.seek(0)
+  try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+  except OSError:return dict(ok=False,started=False,message='已有任务占用模拟器，请先停止')
+  return launch()
+
+if __name__=='__main__':
+ result=_main()
+ print(json.dumps(result,ensure_ascii=True))
+ sys.exit(0 if result['ok'] else 1)

@@ -4,7 +4,7 @@ from pathlib import Path
 os.chdir(Path(__file__).resolve().parent)
 from logging.handlers import RotatingFileHandler
 from probe import adb,focus,reconnect
-import fruit,party_ai
+import fruit,party_ai,borrowed_skills
 import settings
 from farm import Farm
 from portable_skills import PROTECTED as SKILL_RISK
@@ -30,6 +30,9 @@ def request_stop(note):
  if stop.is_set():return
  stop_note=note
  stop.set()
+ if (settings.LOCAL/'schedule.json').exists():
+  try:(settings.LOCAL/'schedule-paused').touch()
+  except OSError:log.exception('无法标记定时任务暂停')
  info('紧急停止 %s',stop_note)
 
 def corner_active(p):
@@ -256,7 +259,8 @@ def choose(im,attack_hint=None):
  prepare_single=(wave==3 and not party_ai.own and party_ai.mode=='single'
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
- result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role())
+ boosted=any(p[1]==523 for p in result) and time.monotonic()-skill_times.get('borrowed_np',-999)<60
+ result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted)
  normal=[('普通指令卡',x,300) for x in xs]
  return break_evade(im,party_ai.quest_key,result,normal,party_ai.borrowed_name) or (result+normal)[:3]
 
@@ -554,6 +558,35 @@ def ibuki_team(im,hp,ready,danger):
   return []
  return None
 
+def borrowed_step(im,hp,ready,danger):
+ global pending
+ role=party_ai.borrowed_role
+ if (party_ai.own or role not in ('aoe','single') or not party_ai.borrowed_name
+     or not hp[2] or 'ocr' not in globals() or not Path('samples/frame493.png').is_file()):return []
+ # A replacement occupying the same slot cannot inherit the support's skills.
+ if match(im[231:253,493:558],tactics.pic('frame493')[235:249,497:554])<.87:return []
+ wave=tactical_wave(im)
+ if wave in (1,2) and role=='single' and not danger:return []
+ now=time.monotonic()
+ buttons=(426,478,532)
+ available={i for i,x in enumerate(buttons,1) if now-skill_times.get(x,-999)>35
+            and (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.30}
+ if not available:return []
+ strips=[cv.resize(im[414:432,392:445],(212,72)),cv.resize(im[412:432,441:578],(411,60))]
+ labels=ocr.text_rec(strips)[0]
+ if len(labels)!=2 or labels[1][1]<.78:return []
+ display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
+ key=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,display)
+ pct=100 if 2 in ready else min(99,round(100*(im[408,478:560,2]>120).mean()))
+ step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger)
+ if not step:return []
+ slot,label=step
+ x=buttons[slot-1]
+ skill_times[x]=now
+ pending=None
+ info('助战宝具准备 %s %s 波次%s NP约%d%% 第%d技能 %s',*key,wave,pct,slot,label)
+ return [(label,x,349)]
+
 def buffs(im):
  global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
@@ -626,9 +659,11 @@ def buffs(im):
   if stage(im)==3 or danger:
    relief=replacement_skills(im,hp,ready,danger)
    if relief:return relief
-  return combo(im,hp,ready,urgent,finish)
+  return combo(im,hp,ready,urgent,finish) or borrowed_step(im,hp,ready,danger)
  arts=arts_team(im,ready,urgent)
  if arts:return arts
+ borrowed=borrowed_step(im,hp,ready,danger)
+ if borrowed:return borrowed
  # Icon-only fallback must not overrule a recognized servant waiting for NP.
  controlled=set()
  relief=replacement_skills(im,hp,ready,danger,controlled)
@@ -674,7 +709,8 @@ def battle(im,attack_hint=None):
   return [('教程指示',x,min(410,y+55))]
  return []
 def tap(action):
- name,x,y=action
+ name,x,y=action[:3]
+ if len(action) not in (3,6):return False
  if not (0<x<768 and 0<y<432) or not focus() or stop.is_set() or Path('STOP').exists():return False
  if game_touch is not None and not game_touch.permits_input():return False
  if corner_pending.is_set():
@@ -683,6 +719,11 @@ def tap(action):
    if stop.wait(.03) or Path('STOP').exists():return False
   if not focus() or stop.is_set() or Path('STOP').exists():return False
  info('点击 %s (%s,%s) @768x432',name,x,y)
+ if len(action)==6:
+  u,v,ms=action[3:]
+  if not (0<u<768 and 0<v<432 and 100<=ms<=1500):return False
+  adb('shell','input','swipe',round(x*scale),round(y*scale),round(u*scale),round(v*scale),ms)
+  return True
  if name=='翻页找输出':
   adb('shell','input','swipe',round(350*scale),round(361*scale),round(350*scale),round(125*scale),450)
   return True
@@ -819,7 +860,8 @@ def skill_dialog(acts,rows,last_action,elapsed):
   if party_ai.borrowed_role=='ibuki_castoria':
    titles.update({'技能术呆蓝放':'选定之剑','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护'})
   expected=titles.get(last_action)
-  if expected and not any(expected in s and 135<=y<=170 for s,x,y in rows):
+  mismatch=last_action.startswith(borrowed_skills.PREFIX) and not borrowed_skills.matches(last_action,rows)
+  if mismatch or (expected and not any(expected in s and 135<=y<=170 for s,x,y in rows)):
    return [('取消未发起技能',x,y) for s,x,y in rows if s=='取消' and 208<x<298 and 230<y<277][:1]
   return [('确认技能',510,254)]
  if last_action=='确认技能' and elapsed<4:return []
@@ -870,14 +912,31 @@ def main():
  else:
   info('左上角急停等待 %d 秒，STOP 文件立即生效',hold)
  threading.Thread(target=watch,args=(hold,),daemon=True).start()
- session=Session()
+ batch=sys.argv[1:]==['--routine']
+ if batch:
+  from routine_run import Batch,new_session
+ session=new_session() if batch else Session()
  session.begin()
  cfg=settings.load()
- farm=Farm(cfg)
+ farm=Batch(cfg,session,info) if batch else Farm(cfg)
+ claims=None
+ if cfg['story_claims'] and not farm.enabled:
+  from routine_run import StoryClaims
+  from probe import SERIAL
+  claims=StoryClaims(settings.LOCAL,SERIAL,info)
  party_ai.preferences=cfg
  party_ai.fixed_party=settings.fixed_party(cfg)
  plan=None
+ if batch and farm.options['launch']:
+  from recovery import launch
+  launched=launch(stop,info)
+  if not launched['ok']:
+   session.finish('' if stop.is_set() else launched['message'],stop_note=stop_note)
+   return
  try:reconnect()
+ except ValueError as exc:
+  session.finish(str(exc))
+  return
  except (OSError,subprocess.SubprocessError):info('等待 ADB 连接')
  fruit.permitted={settings.APPLES[k] for k in cfg['apples']}
  if not LOCAL_PROFILE:
@@ -891,6 +950,7 @@ def main():
   party_ai.mode,party_ai.enemy=state['mode'],state['enemy']
   party_ai.borrowed_role,party_ai.own=state['role'],state['own']
   party_ai.borrowed_name=state.get('support','')
+  party_ai.borrowed_class=state.get('support_class','')
   party_ai.quest_key=state['key'] if state['key'] in party_ai.BOSSES else ''
   party_ai.waves=party_ai.BOSSES.get(party_ai.quest_key,{}).get('waves',0)
  info('启动 PID=%d',os.getpid())
@@ -913,8 +973,10 @@ def main():
  exit_reason=''
  preview=0
  recovered=False
- from recovery import ResumeIOS
- resume=ResumeIOS(not farm.enabled and (settings.LOCAL/'resume-ios').is_file())
+ from recovery import ResumeIOS,can_resume_ios
+ resume=ResumeIOS((not farm.enabled or (batch and farm.options['launch'])) and can_resume_ios())
+ if batch and farm.options['launch'] and launched.get('started') and resume.enabled:
+  resume.phase='title'
  a=None
  next_hand=None
  while not stop.wait(.6):
@@ -966,7 +1028,9 @@ def main():
     last=thumb
     since=now
    before_skills=skill_snapshot(plan)
-   native=LOCAL_PROFILE and not resume.phase
+   collecting=bool(claims and claims.active)
+   exclusive=(batch and farm.exclusive) or collecting
+   native=LOCAL_PROFILE and not resume.phase and not exclusive
    waiting=native and waiting_for_skill(last_action,now-last_sent) and not farm.awaiting_start
    acts,modal=local_actions(im,waiting,now-last_sent,attack_hint) if native else ([],False)
    if waiting and not acts:
@@ -981,14 +1045,35 @@ def main():
    elif not acts or acts[0][0].startswith(('技能御主','教程','确认技能')) or farm.awaiting_start:
     rows=read(a)
    reason=danger_reason(rows)
+   if batch and exclusive and resume.enabled and not resume.phase and any(
+       '请点击游戏界面' in s or '区服选择' in s for s,x,y in rows):
+    resume.phase='title'
+   if batch and resume.phase=='entering' and any(
+       re.search('登录奖励|累计登录|连续登录',s) for s,x,y in rows):
+    resume.phase=''
    recovery_moves,warning=resume.decide(rows,state['activity'])
    if recovery_moves is not None:
     if reason=='核对iOS区服':reason=''
     reason=reason or warning
     acts=recovery_moves
+   if collecting and recovery_moves is None and not reason:
+    acts,reason=claims.decide(rows,im,now)
+   if batch and exclusive and recovery_moves is None:
+    acts,warning=farm.propose(rows,im,now)
+    free_check=(farm.reward and farm.reward.kind=='friend' and farm.reward.phase=='friend_open'
+                and not acts and not warning and farm.reward.owner)
+    if ((free_check or (farm.decision and farm.decision.free_friend)) and reason=='受保护操作'
+        and not re.search('圣[晶品]|聖晶|晶石|支付|购买|兑换|充值|付费|删除|替换|使用圣杯|灵基变还确认',''.join(s for s,_,_ in rows))):
+     reason=''
+    reason=reason or warning
+    if acts and acts[0][0]=='指定关卡':
+     party_ai.mode,party_ai.enemy=cfg['target'],cfg['enemy']
+     party_ai.quest_key=party_ai.scene_key=party_ai.borrowed_role=party_ai.borrowed_name=party_ai.borrowed_class=''
+     party_ai.own=False
+     party_ai.tries=party_ai.waves=0
    support_snapshot=party_ai.support_state() if any('助战选择' in s for s,_,_ in rows) else None
    if not reason and (now-since>125 or now-last_sent>165):reason='画面无进展'
-   if not acts and not modal and not reason and recovery_moves is None and not loading_page(rows):
+   if not exclusive and not acts and not modal and not reason and recovery_moves is None and not loading_page(rows):
     block_dialog=False
     if not LOCAL_PROFILE:
      acts=plan.decide(rows,im,now)
@@ -1016,9 +1101,14 @@ def main():
     if proposed and not acts:
      plan=restore_skills(before_skills)
      if support_snapshot is not None:party_ai.restore_support(support_snapshot)
-   if acts and not farm.allow(acts[0][0]):acts=[]
+   if acts and not (batch and recovery_moves is not None) and not farm.allow(acts[0][0]):acts=[]
    scene=getattr(party_ai,'scene_key','') or party_ai.quest_key
-   if not farm.enabled and not reason and recovery_moves is None:
+   if (claims and not collecting and not reason and acts and acts[0][0]=='主线地图'
+       and not state.get('final') and claims.begin(rows,state['settlements'])):
+    collecting=True
+    nav=Navigation()
+    acts,reason=claims.decide(rows,im,now)
+   if not farm.enabled and not collecting and not reason and recovery_moves is None:
     proposed=acts
     acts,reason=nav.observe(rows,acts,now,im,scene)
     if proposed and not acts:
@@ -1035,7 +1125,7 @@ def main():
     break
    check_bars=waiting and not modal
    if acts and (rows or check_bars):
-    _,x,y=acts[0]
+    _,x,y=acts[0][:3]
     after=small(capture())
     label=acts[0][0]
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
@@ -1051,6 +1141,7 @@ def main():
    if acts==previous and acts:repeats+=1
    else:repeats=0
    previous=acts
+   if batch and acts and len(acts[0])==6:repeats=0
    if repeats>=3 and acts[0][0] not in ('攻击','普通指令卡','指令卡','战斗结算','翻页找输出','剧情跳过'):
     exit_reason='同一动作无响应 '+str(acts[0])
     break
@@ -1075,12 +1166,20 @@ def main():
     if LOCAL_PROFILE and acts[0][0] in ('普通指令卡','群攻宝具','单体宝具') and match(im[12:53,640:720],slow_icon)>.94:
      tap(('战斗加速',680,32))
      stop.wait(.5)
+    if collecting:
+     exit_reason=claims.prepare()
+     if exit_reason:break
+    if batch:
+     exit_reason=farm.prepare(acts[0])
+     if exit_reason:break
     for action in acts:
      if not tap(action):
       if action is acts[0]:plan=restore_skills(before_skills)
       if support_snapshot is not None:party_ai.restore_support(support_snapshot)
       break
      last_sent=time.monotonic()
+     if action[0]=='确认技能' and last_action.startswith(borrowed_skills.PREFIX):skill_times['borrowed_np']=last_sent
+     if action[2] in (113,300):skill_times.pop('borrowed_np',None)
      last_action=action[0]
      if last_action=='取消未发起技能':revoke_prompt(plan)
      resume.sent(last_action)
@@ -1090,10 +1189,13 @@ def main():
       if w:state['wave']=f'{w}/{total}'
       if native and not farm.enabled and last_action=='攻击' and (w,total)==(1,1):
        next_hand=reinforcement_hint(im,party_ai.quest_key,last_sent)
+     if batch and last_action=='下一步':session.sent(last_action,party_ai)
      farm.sent(action[0],last_sent)
-     if farm.enabled:state['farm']=farm.job
+     if farm.enabled:
+      if farm.job:state['farm']=farm.job
+     elif collecting:claims.sent(last_action,last_sent)
      else:nav.sent(action,last_sent,im,scene)
-     session.sent(action[0],party_ai)
+     if not (batch and last_action=='下一步'):session.sent(action[0],party_ai)
      if stop.wait(.48):break
     if not (native and waiting_for_skill(acts[0][0],0)):
      stop.wait(.7 if acts[0][0].startswith('技能') else 1.1)
@@ -1109,6 +1211,9 @@ def main():
    if game_touch is not None:game_touch.close()
    errors+=1
    log.exception('异常 暂停重试')
+   if batch or (claims and claims.active):
+    exit_reason='日常执行异常，保留记录并停止，避免重复操作'
+    break
    if errors>=5:
     exit_reason='连续异常，请查看 grind.log'
     break
@@ -1129,9 +1234,9 @@ def main():
  if game_touch is not None:game_touch.close()
  session.finish(exit_reason,stop_note=stop_note)
  if exit_reason and exit_reason!='指定刷本次数已完成':
-  if a is not None and not unfocused and '重启' not in exit_reason:cv.imwrite('handoff.png',a)
+  if a is not None and not unfocused and '重启' not in exit_reason:cv.imwrite(str(session.folder/'handoff.png'),a)
   info('请接手 %s %s',session.reason,state['key'])
-  Path('HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
+  (session.folder/'HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
  info('已退出')
 from logic import Navigation,decide,loading_page
 if __name__=='__main__':main()

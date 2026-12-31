@@ -135,7 +135,8 @@ for key in (LAST_FIGHT,LAST_STORY,FINAL):
 
 for window,process,allowed in [(b'launcher',b'',True),(b'launcher',b'com.bilibili.fatego',False),
                                (b'unrelated',b'',False),(b'com.hypergryph.arknights/',b'',True)]:
-    with patch('recovery.Path.exists',return_value=False),patch('recovery.adb') as adb:
+    with patch('recovery.Path.exists',return_value=False),patch('recovery.adb') as adb, \
+            patch('recovery.selected',return_value=True),patch('recovery._special',return_value=True):
         adb.side_effect=[b'mCurrentFocus='+window,process,b'',b'']
         assert recovery.recover_app(threading.Event(),lambda *_:None)==allowed
         assert any('start' in call.args for call in adb.call_args_list)==allowed

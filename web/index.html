@@ -22,6 +22,9 @@
   <nav aria-label="控制台页面">
     <a href="#home" data-icon="home">运行总览</a>
     <a href="#task" data-icon="compass">任务配置</a>
+    <a href="#routine" data-icon="repeat">日常与刷本</a>
+    <a href="#events" data-icon="flag">活动攻略</a>
+    <a href="#devices" data-icon="device">模拟器</a>
     <a href="#team" data-icon="users">从者与编队</a>
     <a href="#safe" data-icon="shield">资源保护</a>
     <a href="#log" data-icon="logs">运行日志</a>
@@ -114,6 +117,97 @@
       </article>
     </div>
   </section>
+  <section id="routine" class="planner" hidden>
+    <div class="split">
+      <div class="card stack">
+        <div class="bar"><h2>周期任务</h2><a href="#devices">核对模拟器 →</a></div>
+        <p>手动运行一次，或在下方单独启用每日计划。</p>
+        <div id="cycles">
+          <label><input type="checkbox" id="r-launch">先启动模拟器和 FGO</label>
+          <label><input type="checkbox" id="r-login">确认登录奖励与累计天数</label>
+          <label><input type="checkbox" id="r-daily">每日任务 · 补足 3 次并领取</label>
+          <label><input type="checkbox" id="r-weekly">识别周常 · 规划关卡并领取</label>
+          <label><input type="checkbox" id="r-tickets">每月呼符 · 最多 5 张，最多用 100 绿方块</label>
+          <label><input type="checkbox" id="r-friend">每日免费友情十连 · 仅限明确免费</label>
+        </div>
+        <p>不使用圣晶石，不动用友情点。登录里程碑只核对提示，不会一键领空礼物盒。</p>
+      </div>
+      <div class="card stack" id="r-targets">
+        <div class="bar"><h2>本轮刷本目标</h2><a href="#events">管理活动攻略 →</a></div>
+        <label>目标类型<select id="r-kind"><option value="none">仅执行周期任务</option><option value="resource">指定资源</option><option value="servant">指定从者养成</option><option value="event">指定活动关卡</option></select></label>
+        <div data-kinds="resource" class="fields" hidden>
+          <label>资源<input id="r-resource" list="resources" value="QP" maxlength="80"></label><datalist id="resources"></datalist>
+          <label>目标库存（留空按次数）<input id="r-amount" type="number" min="1" placeholder="件数或 QP"></label>
+        </div>
+        <div data-kinds="servant" class="fields" hidden>
+          <label>从者名或别名<input id="r-servant" list="servants" placeholder="如 水伊吹" maxlength="80"></label><datalist id="servants"></datalist>
+          <label>职阶<select id="r-class_name"></select></label>
+          <label>当前等级<input id="r-level" type="number" placeholder="可从仓库推断" min="1" max="120"></label>
+          <label>目标等级<input id="r-target_level" type="number" min="1" max="120" value="80"></label>
+          <label>当前技能<input id="r-skills" placeholder="如 4/4/6"></label>
+          <label>目标技能<input id="r-target_skills" placeholder="如 6/6/10"></label>
+          <label>已再临次数<input id="r-ascension" type="number" min="0" max="4" placeholder="留空按等级推算"></label>
+        </div>
+        <div data-kinds="resource servant" class="stack" hidden>
+          <div class="fields">
+            <label data-kinds="resource" hidden>日常本难度<select id="r-difficulty"><option value="">自动</option></select></label>
+            <label>已解锁章节上限<input id="r-max_war" type="number" min="100" max="999" placeholder="如 107 巴比伦尼亚"></label>
+          </div>
+          <label>已持有材料 · 每行一项<textarea id="r-inventory" rows="3" placeholder="QP=2000000&#10;种火=20"></textarea></label>
+          <p>根据库存估算需刷次数。目标用于收集养成材料，实际强化仍在<a href="#safe">资源保护</a>中单独执行。</p>
+        </div>
+        <div data-kinds="event" class="stack" hidden>
+          <label>本机攻略<select id="r-event"></select></label>
+          <label>目标关卡<select id="r-stage"></select></label><p id="eventAdvice"></p>
+        </div>
+        <div class="fields"><label data-kinds="event resource" hidden>指定次数<input type="number" min="1" max="999" value="1" id="r-runs"></label>
+          <label>本轮战斗总上限<input id="r-limit" type="number" min="1" max="999" value="12"></label></div>
+        <p id="dataHint"></p>
+      </div>
+    </div>
+    <div class="card stack">
+      <div class="bar"><h2>执行预览</h2><div class="actions">
+        <button data-batch="routine_save">保存</button><button data-batch="preview">预览</button>
+        <button data-batch="routine_start" class="primary" data-icon="play">运行本轮</button></div></div>
+      <p id="planMeta">先预览关卡与消耗。启动时从终端或目标关卡列表开始，队伍和苹果沿用已保存的设置。</p>
+      <div id="planList" aria-live="polite"></div>
+    </div>
+    <div class="split">
+      <div class="card stack"><h2>按日自动</h2>
+        <p id="scheduleState">未开启</p>
+        <label>北京时间 · 每日整点<input id="r-hour" type="number" min="4" max="23" value="6"></label>
+        <p>控制台服务须保持运行。仅执行勾选的周期任务，最早 4 点。错过时在当天空闲后补跑一次。</p>
+        <div class="actions"><button data-batch="schedule">启用或更新</button><button data-batch="schedule_off">关闭定时</button></div>
+      </div>
+      <div class="card stack"><div class="bar"><h2>最近一轮</h2><a href="#log">查看日志 →</a></div>
+        <div id="batchReport">暂无执行记录</div></div>
+    </div>
+  </section>
+  <section id="events" class="planner" hidden>
+    <div class="card stack">
+      <div class="bar"><h2>国服活动攻略</h2><a href="#routine">选择活动关卡 →</a></div>
+      <p>将查证过的攻略 JSON 粘贴到这里，或从本机导入文件。仅保存关卡数据，不会访问来源网址或执行脚本。</p>
+      <label>本地文件<input type="file" accept=".json,application/json" id="guideFile"></label>
+      <label>攻略内容<textarea id="guideText" rows="11" spellcheck="false" placeholder="从 docs/routines.md 复制示例，或使用下方格式示例"></textarea></label>
+      <div class="actions"><button id="guideExample">格式示例</button><button data-batch="guide_preview">校验并预览</button><button data-batch="guide_update" class="primary">保存攻略</button></div>
+      <div id="guideReview" aria-live="polite"></div>
+    </div>
+    <div class="card stack"><h2>已保存版本</h2><div id="guideList">暂无攻略</div></div>
+  </section>
+  <section id="devices" class="planner" hidden>
+    <div class="card stack">
+      <div class="bar"><h2>选择运行设备</h2><button data-batch="discover" class="primary" data-icon="scan">发现设备</button></div>
+      <p>请按实例号和端口核对设备。可启动 MuMu 实例，其他模拟器需预先连接并授权 ADB。</p>
+      <details><summary>指定本机程序路径</summary><div class="stack">
+        <label>ADB 程序<input id="deviceAdb" placeholder="留空自动查找 adb.exe"></label>
+        <label>MuMu 管理器<input id="deviceManager" placeholder="可选 MuMuManager.exe"></label>
+      </div></details>
+      <p id="deviceCurrent">尚未查询</p><div id="deviceList"></div>
+      <div class="actions"><button data-batch="device_reset">恢复默认设备</button><button data-batch="launch" class="primary">启动 FGO</button></div>
+    </div>
+    <div class="card stack"><h2>明日方舟特制版</h2>
+      <p>核对实例和前台应用后，启动流程会关闭自动打开的明日方舟并启动国服 FGO。遇到其他游戏或账号验证时停下。切换设备后请核实 iOS 区服、账号及队伍。</p></div>
+  </section>
   <section id="team" hidden>
     <article class="card fields">
       <div class="bar">
@@ -140,6 +234,10 @@
     </article>
   </section>
   <section id="safe" hidden>
+    <article class="card fields">
+      <div class="bar"><h2>主线间隙</h2><label class="inline"><input type="checkbox" data-field="story_claims">领取已完成的日常和周常</label></div>
+      <p>只在识别到主线地图和任务入口时查看。不额外刷本，不碰特殊任务或圣晶片交换。确认全部领取后，等下个周期再检查。</p>
+    </article>
     <article class="card fields">
       <div class="bar"><h2>体力恢复</h2><strong class="safe" data-icon="shield">禁止使用圣晶石</strong></div>
       <p>只允许使用勾选的果实。全部取消后不使用苹果。</p>

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 info = logging.getLogger('grind').info
 mode, enemy, tries, own = 'aoe', '', 0, False
 quest_key, waves, borrowed_role = '', 0, ''
-scene_key, borrowed_name = '', ''
+scene_key, borrowed_name, borrowed_class = '', '', ''
 WAR = {
     106: ('卡美洛', '第六特异点', '神圣圆桌'), 107: ('巴比伦', '第七特异点', '绝对魔兽'),
     108: ('所罗门', '终局特异点', '冠位时间神殿'), 300: ('序／2018',),
@@ -207,10 +207,10 @@ def _lookup(title, war, section, phase, spot=''):
 
 
 def plan(rows, im, pt):
-    global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name
+    global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name, borrowed_class
     mode, enemy, tries, own = 'aoe', '', 0, False
     borrowed_role, quest_key, waves = '', '', 0
-    scene_key, borrowed_name = '', ''
+    scene_key, borrowed_name, borrowed_class = '', '', ''
     headers = ''.join(s for s, x, y in rows if y < 55 and x > 450)
     war = _map_id(headers)
     section = next((int(m[1]) for s, x, y in rows if 350 < x < 480 and abs(y-pt[1]-56) < 24
@@ -344,12 +344,12 @@ def _affinity(cls):
 
 
 def support_state():
-    return tries, own, borrowed_role, borrowed_name
+    return tries, own, borrowed_role, borrowed_name, borrowed_class
 
 
 def restore_support(snapshot):
-    global tries, own, borrowed_role, borrowed_name
-    tries, own, borrowed_role, borrowed_name = snapshot
+    global tries, own, borrowed_role, borrowed_name, borrowed_class
+    tries, own, borrowed_role, borrowed_name, borrowed_class = snapshot
 
 
 def ready_list(rows):
@@ -360,7 +360,7 @@ def ready_list(rows):
 
 
 def choose(rows, im):
-    global tries, own, borrowed_role, borrowed_name
+    global tries, own, borrowed_role, borrowed_name, borrowed_class
     selected=preferences.get('support','auto')
     automatic = selected=='auto'
     target = preferences.get('enemy') or enemy
@@ -373,7 +373,7 @@ def choose(rows, im):
     route = priority if len(priority)>=3 else ()
     last_tab = 1+4*(len(route)-1) if route else 9
     can_switch = _can_switch()
-    ibuki = (automatic and desired=='aoe' and can_switch and _ibuki_group(key)
+    ibuki = (automatic and desired=='aoe' and can_switch and (_ibuki_group(key) or preferences.get('_batch_aoe',False))
              and _ibuki_ready())
     options = []
     alternate = []
@@ -447,6 +447,7 @@ def choose(rows, im):
         options=alternate
     if options and (max(options)[2] in (desired, 'castoria', 'ibuki_castoria', 'crit') or tries >= 9 or options is alternate):
         score, y, kind, name = max(options)
+        borrowed_class = _identify(name)[1]
         own, borrowed_role = kind in ('castoria','ibuki_castoria') and can_switch, kind
         borrowed_name = name.partition('宝具')[0].removeprefix('从者').strip()
         if kind=='ibuki_castoria':
@@ -497,7 +498,7 @@ def choose(rows, im):
     if tries == last_tab+4 and selected=='auto':
         guests = [(x, y) for s, x, y in rows if '客将从者' in s and 140 < x < 450 and 112 < y < 369]
         if guests:
-            own, borrowed_role = False, 'npc'
+            own, borrowed_role, borrowed_class = False, 'npc', ''
             borrowed_name = _detail(rows, guests[0][1]).partition('宝具')[0].removeprefix('从者').strip()
             return [('剧情助战', 324, guests[0][1]+30)]
     return []

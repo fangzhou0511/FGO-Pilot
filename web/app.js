@@ -48,7 +48,7 @@ options($('editForm').elements.class_name,{'':'未识别',...cls});
 options($('editForm').elements.role,{'':'未识别',aoe:roles.aoe,single:roles.single,support:roles.support});
 
 const demo = new URLSearchParams(location.search).get('demo') === '1';
-const defaults = {mode:'story',quest:'',runs:1,party:1,auto_party:true,team:[],allow:[],deny:[],locked:true,
+const defaults = {story_claims:false,mode:'story',quest:'',runs:1,party:1,auto_party:true,team:[],allow:[],deny:[],locked:true,
   apples:[],auto_train:false,level_cap:80,skill_cap:6,np_cap:10,support:'auto',enemy:'',target:'aoe',train_ids:[]};
 const sample = () => ({
   demo:true, preview:false, status:{running:true,quest:'第 12 节  炎之村 · 2/5',activity:'战斗',status:'运行中',wave:'2/3',
@@ -82,17 +82,20 @@ function notify(message,error=false) {
 function navigation() {
   const link=all('nav a').find(el=>el.hash===location.hash)||document.querySelector('nav a');
   current=link.hash.slice(1);
+  document.querySelector('[data-command="start"]').hidden=['routine','events','devices'].includes(current);
   for (const a of all('nav a')) a===link?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
   for (const section of all('main > section')) section.hidden=section.id!==current;
   put('title',link.textContent);
   document.title=link.textContent+' · 星轨 FGO Pilot';
   window.scrollTo(0,0);
   if (current==='log') showLog(true);
+  if(online)batchState();
 }
 function controls() {
+  batchControls();
   const live=state.status.running;
   const ro=readOnly();
-  const stopOK=online && !ro && (live||pending==='start') && pending!=='stop';
+  const stopOK=online && !ro && (live||['start','launch','routine_start'].includes(pending)) && pending!=='stop';
   for (const b of all('[data-command]')) {
     const cmd=b.dataset.command;
     b.disabled=cmd==='stop'?!stopOK:!online || ro || !!pending || conflict ||
@@ -118,14 +121,14 @@ function controls() {
 }
 function dashboard() {
   const s=state.status, live=s.running;
-  const title=(state.config.mode==='farm' ? state.config.quest : s.quest)||'暂无关卡记录';
-  const farming=state.config.mode==='farm';
-  const job=farming && s.farm?.quest===state.config.quest && s.farm?.runs===state.config.runs ? s.farm:null;
+  const title=(!s.routine&&state.config.mode==='farm' ? state.config.quest : s.quest)||'暂无关卡记录';
+  const farming=s.routine||state.config.mode==='farm';
+  const job=s.routine?s.farm:farming && s.farm?.quest===state.config.quest && s.farm?.runs===state.config.runs ? s.farm:null;
   const phase=farming?null:title.match(/\s*·\s*(\d+)\s*\/\s*(\d+)\s*$/);
   put('quest',title.slice(0,phase?.index??title.length));
   put('runState',!online?'状态未知':live?(s.activity||'运行中'):s.reason?'待接手':'已停止');
   $('runState').dataset.live=online && live?'yes':'no';
-  put('runKind',(state.config.mode==='farm'?'重复刷本':'主线任务')+(live?'':' · 上次记录'));
+  put('runKind',(s.routine?'日常与刷本':state.config.mode==='farm'?'重复刷本':'主线任务')+(live?'':' · 上次记录'));
   const step=Number(job?.done??phase?.[1]), total=Number(job?.runs??phase?.[2]);
   $('progress').hidden=!(step>=(job?0:1) && step<=total && total<=999);
   if (!$('progress').hidden) {
@@ -402,7 +405,7 @@ async function execute(action, extra) {
   try {
     const resp=await fetch('/api/command',{
       method:'POST',headers:{'Content-Type':'application/json','X-Pilot-Token':state.token},
-      body:JSON.stringify({action,...extra}),cache:'no-store',signal:AbortSignal.timeout(120000)
+      body:JSON.stringify({action,...extra}),cache:'no-store',signal:AbortSignal.timeout(action==='launch'?225000:120000)
     });
     const data=await resp.json();
     if (!resp.ok||!data.ok) throw new Error(data.message||'操作未完成。');
@@ -411,7 +414,8 @@ async function execute(action, extra) {
       baseline='';
     }
     if (action==='recommend' && Array.isArray(data.team)) recommend(data.team);
-    notify(data.message||'操作已完成。');
+    if(action!=='catalog')notify(data.message||'操作已完成。');
+    return data;
   } catch(e) {
     notify(e.name==='TimeoutError'?'请求超时，实际结果未知。请核对日志，勿重复提交。':e.message,true);
   } finally {
@@ -432,6 +436,7 @@ function present(data) {
   }
   controls();
   dashboard();
+  batchState();
   showLog();
 }
 async function refresh() {
@@ -456,6 +461,231 @@ async function poll() {
   if (!pending) await refresh();
   if (!demo) setTimeout(poll,document.hidden?7000:2200);
 }
+// Batches have a separate, finite execution budget and an independent draft.
+const flagLabels={launch:'启动游戏',login:'登录奖励',daily:'每日任务',weekly:'每周任务',tickets:'每月呼符',friend:'免费友情十连'};
+const field=k=>$('r-'+k);
+let initialized=false, guideCache=[], loadedCatalog=false, guideProof='', batchProof='', reportSig='';
+const blockedLive=new Set(['device','device_reset','launch','routine_start','schedule']);
+function batchControls(){
+  for(const b of all('[data-batch]')){
+    const operation=b.dataset.batch;
+    b.disabled=!online||readOnly()||!!pending||
+      (blockedLive.has(operation)&&(dirty||conflict||state.status.running))||
+      (operation==='guide_update'&&(!guideProof||guideProof!==$('guideText').value))||
+      (operation==='routine_start'&&!batchProof);
+  }
+}
+function batchFields(){
+  const kind=field('kind').value;
+  for(const el of all('[data-kinds]'))el.hidden=!el.dataset.kinds.split(' ').includes(kind);
+  field('runs').disabled=kind==='resource'&&!!field('amount').value;
+}
+function invalidate(){
+  batchProof='';
+  $('planList').replaceChildren();
+  put('planMeta','配置已更改，请重新预览。本轮不会修改主线记录。');
+  batchControls();
+}
+function batchState(){
+  if(!initialized){
+    const r=state.routine||{};
+    options(field('class_name'),{'':'自动匹配',...cls});
+    for(const [k,v] of Object.entries(r)){
+      if(!field(k)||['difficulty','event','stage'].includes(k))continue;
+      if(k in flagLabels)field(k).checked=v;
+      else if(k==='inventory')field(k).value=Object.entries(v).map(([key,n])=>key+'='+n).join('\n');
+      else field(k).value=Array.isArray(v)?v.join('/'):v;
+    }
+    if(state.schedule?.hour)field('hour').value=state.schedule.hour;
+    initialized=true;
+    batchFields();
+  }
+  const s=state.schedule||{},report=state.report||{};
+  put('scheduleState',s.enabled?(s.paused?'已暂停 · 重新启用前请先核实执行记录':
+    '每天 '+s.hour+':00 · '+Object.keys(flagLabels).filter(k=>s.config?.[k]).map(k=>flagLabels[k]).join('、')+
+    ' · 上限 '+s.config?.limit+' 次'+(s.last?' · 上次提交 '+s.last:'')):'未开启');
+  if(report.day&&reportSig!==JSON.stringify(report)){
+    reportSig=JSON.stringify(report);
+    $('batchReport').replaceChildren(node('strong',report.day+' · 已结算 '+report.done+' / '+report.limit+' 次'),
+      ...[...(report.notes||[])].reverse().map(line=>node('p',line)),
+      ...Object.entries(report.lines||{}).flatMap(([key,lines])=>[node('strong',flagLabels[key]),...lines.map(line=>node('p',line))]));
+  }
+  if(['routine','events'].includes(current)&&!loadedCatalog&&!readOnly()&&!pending)loadCatalog();
+}
+function readBatch(){
+  const kind=field('kind').value, r={kind,limit:Number(field('limit').value)};
+  for(const k of Object.keys(flagLabels))r[k]=field(k).checked;
+  if(kind==='event'){
+    r.event=field('event').value;
+    r.stage=field('stage').value;
+    r.version=guideCache.find(g=>g.id===r.event)?.version;
+    if(!r.version||!r.stage)throw Error('请先保存活动攻略并选择关卡。');
+  }
+  if(kind==='resource'){
+    r.resource=field('resource').value.trim();
+    if(field('difficulty').value)r.difficulty=field('difficulty').value;
+    if(field('amount').value)r.amount=Number(field('amount').value);
+  }
+  if(kind==='servant'){
+    r.servant=field('servant').value.trim();
+    r.class_name=field('class_name').value;
+    for(const k of ['level','target_level','ascension'])if(field(k).value)r[k]=Number(field(k).value);
+    if(field('skills').value||field('target_skills').value){
+      for(const k of ['skills','target_skills']){
+        const v=field(k).value.trim().split(/[/，、,\s]+/).map(Number);
+        if(v.length!==3||v.some(n=>!Number.isInteger(n)||n<1||n>10))throw Error('请同时填写当前、目标技能，例如 6/6/10。');
+        r[k]=v;
+      }
+    }
+  }
+  if(kind==='event'||(kind==='resource'&&r.amount===undefined))r.runs=Number(field('runs').value);
+  if(['resource','servant'].includes(kind)){
+    if(field('max_war').value)r.max_war=Number(field('max_war').value);
+    r.inventory=Object.create(null);
+    for(const line of field('inventory').value.split(/\r?\n/)){
+      if(!line.trim())continue;
+      const m=line.trim().match(/^([^=：:]+?)\s*[=：:]\s*(\d+)$/);
+      if(!m||m[1] in r.inventory)throw Error('材料有重复或格式错误，请每行写一项，如 QP=100。');
+      r.inventory[m[1]]=Number(m[2]);
+    }
+  }
+  return r;
+}
+function renderPlan(plan,r){
+  const box=$('planList');
+  box.replaceChildren();
+  const steps=plan.steps.map(s=>flagLabels[s]);
+  let left=r.limit,ap=0,planned=0;
+  for(const t of plan.tasks){
+    const runs=t.available_today===false?0:Math.min(left,t.runs);
+    left-=runs;ap+=t.ap*runs;planned+=runs;
+    const line=node('div',null,'line');
+    line.append(node('strong',t.quest+' · '+runs+' 次 × '+t.ap+' AP'),
+      node('p',[t.entry,t.chapter!==t.entry&&t.chapter,t.spot,t.resource,roles[t.target],cls[t.enemy]].filter(Boolean).join(' → ')),
+      node('p',[t.reason,t.requires,t.available_today===false?'常规轮换未开放，跳过':''].filter(Boolean).join(' · ')));
+    box.append(line);
+  }
+  put('planMeta',[steps.join('、'),'已规划 '+planned+' 次 · '+ap+' AP','含动态任务最多 '+r.limit+' 次',
+    '可用果实 '+(state.config.apples.length?state.config.apples.map(k=>({gold:'黄金',silver:'白银',bronze:'青铜',copper:'赤铜'})[k]).join('、'):'无')].filter(Boolean).join('　'));
+  if(plan.needs.length)box.append(node('p','缺口 · '+(plan.needs.filter(n=>n.missing).map(n=>n.resource+' '+metric(n.missing)+' '+n.unit).join('、')||'库存已满足')));
+  for(const w of [...plan.warnings,plan.reason].filter(Boolean))box.append(node('p',w,'line'));
+  batchProof=plan.ok&&JSON.stringify(readBatch())===JSON.stringify(r)?JSON.stringify(r):'';
+  batchControls();
+}
+function stageDetails(){
+  const g=guideCache.find(g=>g.id===field('event').value);
+  const t=g?.stages.find(t=>t.id===field('stage').value);
+  put('eventAdvice',t?[g.name+' v'+g.version,(t.opens||g.start)+' 至 '+(t.closes||g.end),t.drops.join('、'),t.strategy,t.requires].filter(Boolean).join(' · '):'请先导入攻略。');
+}
+function stages(value){
+  const g=guideCache.find(g=>g.id===field('event').value);
+  options(field('stage'),Object.fromEntries((g?.stages||[]).map(t=>[t.id,[t.spot,t.quest,t.ap+' AP'].filter(Boolean).join(' · ')])));
+  if(g?.stages.some(t=>t.id===value))field('stage').value=value;
+  stageDetails();
+}
+function setGuides(list){
+  const selectedId=field('event').value||state.routine?.event;
+  const stage=field('stage').value||state.routine?.stage;
+  guideCache=list;
+  options(field('event'),Object.fromEntries(list.map(g=>[g.id,g.name+' · v'+g.version])));
+  if(list.some(g=>g.id===selectedId))field('event').value=selectedId;
+  stages(stage);
+  $('guideList').replaceChildren(...list.map(g=>{
+    const line=node('div',null,'line'),b=node('button','载入编辑');
+    b.onclick=()=>setGuide(g);
+    line.append(node('strong',g.name+' · v'+g.version+' · '+g.stages.length+' 关'),node('p',g.start+' 至 '+g.end),b);
+    return line;
+  }));
+  if(!list.length)put('guideList','暂无攻略');
+}
+async function loadCatalog(){
+  loadedCatalog=true;
+  const data=await execute('catalog',{});
+  if(!data?.catalog){put('dataHint','资料读取失败，请刷新页面重试。');return;}
+  const c=data.catalog;
+  const fill=(id,list)=>$(id).replaceChildren(...list.map(v=>new Option(v,v)));
+  fill('resources',c.resources);
+  fill('servants',[...new Set(c.servants.flatMap(u=>[u.name,...u.aliases]))]);
+  const level=field('difficulty').value||state.routine?.difficulty;
+  options(field('difficulty'),{'':'自动',...Object.fromEntries(c.difficulties.map(d=>[d,d]))});
+  if(level)field('difficulty').value=level;
+  put('dataHint',c.limited?'使用基础资料。运行 python routine_planner.py --build 补全数据。':c.servants.length+' 位从者 · '+c.resources.length+' 种资源');
+  setGuides(data.guides);
+}
+function setGuide(obj){
+  $('guideText').value=JSON.stringify(obj,null,2);
+  $('guideText').dispatchEvent(new Event('input'));
+}
+$('guideExample').onclick=()=>setGuide({id:'demo-cn',server:'CN',version:1,name:'示例活动',start:'2020-01-01 18:00',end:'2020-01-14 12:00',
+  sources:['https://fgo.wiki/'],stages:[{id:'stage-1',quest:'示例关卡',ap:40,target:'aoe',enemy:'caster',drops:['示例材料'],strategy:'仅演示格式，请按实际攻略替换'}]});
+$('guideText').oninput=()=>{guideProof='';$('guideReview').replaceChildren();batchControls();};
+$('guideFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{if(f.size>60000)throw Error('请选择小于 60 KB 的 JSON 文件。');setGuide(JSON.parse(await f.text()));}
+  catch(error){notify(error.message,true);}
+};
+function renderGuide(data){
+  const {guide:g,previous,windows}=data.preview;
+  $('guideReview').replaceChildren(node('strong',g.name+' · v'+previous+' → v'+g.version+' · 国服'),
+    node('p',g.sources.join('　')), ...g.stages.map(t=>node('p',[windows[t.id],t.spot,t.quest,t.ap+' AP',roles[t.target],t.strategy].filter(Boolean).join(' · '),'line')));
+}
+function devices(result){
+  const desc=d=>[d.name,d.index!=null?'实例 '+d.index:'ADB',d.serial,d.special?'明日方舟特制版':''].filter(Boolean).join(' · ');
+  put('deviceCurrent','当前 · '+desc(result.current));
+  $('deviceList').replaceChildren(...result.warnings.map(t=>node('p',t)),...result.devices.map(d=>{
+    const line=node('div',null,'line bar'),b=node('button','选用');
+    b.dataset.batch='device';
+    b.onclick=()=>batchAction('device',d);
+    line.append(node('strong',desc(d)),node('p',d.connected?'已连接':d.running?'已启动':'未启动'),b);
+    return line;
+  }));
+  batchControls();
+}
+async function batchAction(action,device){
+  if(readOnly()||pending||!online)return;
+  try{
+    const extra={};
+    const text=$('guideText').value;
+    if(['preview','routine_save','routine_start','schedule'].includes(action))extra.routine=readBatch();
+    if(action==='schedule'){
+      extra.hour=Number(field('hour').value);
+      const list=Object.keys(flagLabels).filter(k=>extra.routine[k]).map(k=>flagLabels[k]);
+      if(!await confirmAction('按日自动执行','每天 '+extra.hour+' 点起执行 '+list.join('、')+'，上限 '+extra.routine.limit+' 次。现在已过设定时间会在空闲时补跑。指定目标不会重复。'))return;
+    }
+    if(action==='routine_start'){
+      if(!batchProof||batchProof!==JSON.stringify(extra.routine))throw Error('请重新预览。');
+      if(!await confirmAction('运行本轮',$('planMeta').textContent+'。请核对设备、账号和已保存的队伍。启动新一轮会重新计数。'))return;
+    }
+    if(action==='discover'){extra.adb=$('deviceAdb').value.trim();extra.manager=$('deviceManager').value.trim();}
+    if(action==='device')extra.device=device;
+    if(action==='launch'&&!await confirmAction('启动所选设备','在明日方舟特制版上，启动流程可能关闭自动打开的明日方舟。启动后请核实 FGO 区服和账号。'))return;
+    if(action.startsWith('guide_')){
+      extra.guide=JSON.parse(text);
+      if(action==='guide_update'&&guideProof!==text)throw Error('请先校验攻略。');
+    }
+    if(blockedLive.has(action)&&(state.status.running||dirty||conflict))throw Error('请先结束当前任务并保存设置。');
+    const data=await execute(action,extra);
+    if(!data)return;
+    if(data.plan)renderPlan(data.plan,extra.routine);
+    if(data.devices)devices(data.devices);
+    if(data.device)await batchAction('discover');
+    if(action==='routine_start'){invalidate();location.hash='home';}
+    if(data.preview){
+      renderGuide(data);
+      guideProof=action==='guide_preview'?text:'';
+      if(action==='guide_update'){
+        setGuides([...guideCache.filter(g=>g.id!==extra.guide.id),extra.guide]);
+        invalidate();
+      }
+    }
+    batchControls();
+  }catch(e){notify(e.message,true);}
+}
+for(const b of all('[data-batch]'))b.onclick=()=>batchAction(b.dataset.batch);
+$('routine').oninput=()=>{batchFields();invalidate();};
+field('event').onchange=()=>stages();
+field('stage').onchange=stageDetails;
+
 window.addEventListener('hashchange',navigation);
 window.addEventListener('beforeunload',e=>{if (dirty && !readOnly()) {e.preventDefault();e.returnValue=true;}});
 navigation();

@@ -12,6 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import settings
+import routine
+from session_state import save
+from event_guides import Guides
 from farm import Farm
 from roster import Roster
 
@@ -58,22 +61,67 @@ def snapshot():
     op = read(LOCAL/'operation.json')
     if op.get('updated', 0)>status.get('updated', 0):
         status.update(op)
+    batch=read(LOCAL/'routine_run'/'status.json')
+    if batch.get('updated',0)>status.get('updated',0):
+        status=dict(batch,routine=True)
     status['running'] = busy()
     if not status['running'] and status.get('status')=='运行中':
         status.update(status='已停止', reason='进程已退出，请检查日志')
     events = []
-    for line in tail(ROOT/'events.jsonl'):
+    for line in tail((LOCAL/'routine_run' if status.get('routine') else ROOT)/'events.jsonl'):
         try:
             events.append(json.loads(line))
         except ValueError:
             continue
     cfg = settings.load()
-    if cfg['mode']=='farm':
+    if status.get('routine'):pass
+    elif cfg['mode']=='farm':
         status['farm'] = read(LOCAL/'farm.json')
     else:
         status.pop('farm', None)
-    return dict(status=status, config=cfg, roster=Roster(LOCAL).entries(), token=TOKEN,
+    schedule=read(LOCAL/'schedule.json')
+    return dict(status=status, config=cfg,
+                routine=routine.profile(LOCAL),report=read(LOCAL/'routine_report.json'),
+                schedule={**schedule,'paused':(LOCAL/'schedule-paused').exists() or (ROOT/'STOP').exists() or (ROOT/'HANDOFF').exists()}, roster=Roster(LOCAL).entries(), token=TOKEN,
                 logs=tail(ROOT/'grind.log'), events=events, preview=(ROOT/'preview.jpg').is_file())
+
+
+def _start(args):
+    global worker
+    with (ROOT/'errors.txt').open('ab') as err:
+        worker=subprocess.Popen([sys.executable,*args],cwd=ROOT,stderr=err,stdout=err,
+                                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+
+
+def scheduled_tick(now=None):
+    with LOCK:
+        path=LOCAL/'schedule.json'
+        schedule=read(path)
+        if (not routine.due(schedule,now) or busy() or (ROOT/'STOP').exists()
+                or (LOCAL/'schedule-paused').exists() or (ROOT/'HANDOFF').exists()):
+            return
+        from emulator_profiles import current
+        if schedule['device']!=current() or schedule['settings']!=settings.load():
+            raise ValueError('设备或资源配置已变更，请重新启用定时任务')
+        report=read(LOCAL/'routine_run'/'status.json')
+        if report.get('updated',0)>schedule['armed'] and report.get('status')!='已完成':
+            raise ValueError('上次任务未正常结束，请核实后重新启用')
+        # Reserve this date before creating the process, including on crashes.
+        schedule['last']=routine.day(now)
+        save(path,schedule)
+        routine.dispatch(schedule['config'],LOCAL,remember=False)
+        if not (ROOT/'STOP').exists():_start(['auto_grind.py','--routine'])
+
+
+def scheduler():
+    while True:
+        time.sleep(30)
+        try:scheduled_tick()
+        except Exception as exc:
+            LOCAL.mkdir(exist_ok=True)
+            (LOCAL/'schedule-paused').touch()
+            with (ROOT/'grind.log').open('a',encoding='utf8') as f:
+                print('定时任务暂停',str(exc) if isinstance(exc,ValueError) else type(exc).__name__,file=f)
 
 
 def command(body):
@@ -83,9 +131,34 @@ def command(body):
     action=body.get('action')
     if action=='stop':
         (ROOT/'STOP').write_text('console', encoding='ascii')
+        if (LOCAL/'schedule.json').exists():(LOCAL/'schedule-paused').touch()
         return dict(message='已发送急停，请等待进程退出')
     with LOCK:
         roster=Roster(LOCAL)
+        if action=='catalog':
+            from routine_planner import catalog
+            data=catalog()
+            data.pop('quests',None)
+            return dict(catalog=data,guides=list(Guides(LOCAL).read().values()),message='已读取资料')
+        if action=='discover':
+            import emulator_profiles
+            result=emulator_profiles.discover(body.get('adb',''),body.get('manager',''))
+            return dict(devices=result,message='设备列表已更新')
+        if action=='guide_preview':
+            return dict(preview=Guides(LOCAL).preview(body['guide']),message='已校验格式及开放时间')
+        if action=='guide_update':
+            return dict(preview=Guides(LOCAL).update(body['guide']),message='已更新本机攻略，请重新预览关卡')
+        if action in ('preview','routine_save'):
+            cfg=routine.validate(body['routine'])
+            result=routine.plan(cfg,LOCAL)
+            if action=='routine_save':
+                if not result['ok']:raise ValueError(result['reason'])
+                LOCAL.mkdir(exist_ok=True)
+                save(LOCAL/'routine.json',cfg)
+            return dict(plan=result,message='已保存本轮配置' if action=='routine_save' else '已生成计划')
+        if action=='schedule_off':
+            (LOCAL/'schedule.json').unlink(missing_ok=True)
+            return dict(message='已关闭定时任务，当前任务不变')
         if action=='save':
             cfg=settings.validate(body['config'])
             known={u['id']:u for u in roster.entries()}
@@ -100,6 +173,31 @@ def command(body):
             return dict(message=result['reason'],team=result['team'])
         if busy():
             raise ValueError('当前有任务占用模拟器，请先停止')
+        if action in ('device','device_reset','schedule'):
+            import emulator_profiles
+            if action=='schedule':
+                schedule=routine.schedule_config(body['routine'],body['hour'])
+                schedule.update(device=emulator_profiles.current(),settings=cfg,armed=time.time())
+                LOCAL.mkdir(exist_ok=True)
+                save(LOCAL/'schedule.json',schedule)
+                (LOCAL/'schedule-paused').unlink(missing_ok=True)
+                (ROOT/'STOP').unlink(missing_ok=True)
+                return dict(message='已启用按日执行，控制台服务须保持运行')
+            profile=(emulator_profiles.select(body['device']) if action=='device' else emulator_profiles.reset())
+            if (LOCAL/'schedule.json').exists():(LOCAL/'schedule-paused').touch()
+            return dict(device=profile,message='当前设备 '+profile['serial']+'，请核对区服和账号')
+        if action=='launch':
+            (ROOT/'STOP').unlink(missing_ok=True)
+            p=subprocess.run([sys.executable,'recovery.py','--launch'],cwd=ROOT,timeout=210,
+                             capture_output=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            result=json.loads(p.stdout)
+            if p.returncode or not result['ok']:raise ValueError(result['message'])
+            return dict(message=result['message'])
+        if action=='routine_start':
+            routine.dispatch(body['routine'],LOCAL)
+            (ROOT/'STOP').unlink(missing_ok=True)
+            _start(['auto_grind.py','--routine'])
+            return dict(message='本轮已启动，请查看运行总览')
         if action=='rename':
             item={k:body[k] for k in ('id','name','class_name','role')}
             if any(not isinstance(v,str) or len(v)>80 for v in item.values()):
@@ -115,9 +213,7 @@ def command(body):
         LOCAL.mkdir(exist_ok=True)
         (ROOT/'STOP').unlink(missing_ok=True)
         args=['auto_grind.py'] if action=='start' else ['operations.py',action]
-        with (ROOT/'errors.txt').open('ab') as err:
-            worker=subprocess.Popen([sys.executable,*args],cwd=ROOT,stderr=err,stdout=err,
-                                    creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        _start(args)
         return dict(message='任务已提交，请在概览查看进度和日志')
 
 
@@ -192,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('请求格式错误')
             result=command(json.loads(self.rfile.read(length)))
             self.reply(dict(ok=True,**result))
-        except (KeyError,TypeError,ValueError,OSError) as exc:
+        except (KeyError,TypeError,ValueError,OSError,RecursionError,subprocess.SubprocessError) as exc:
             self.reply(dict(ok=False,message=str(exc) if isinstance(exc,ValueError) else '操作失败，请检查输入和本地文件'),400)
 
 
@@ -201,4 +297,5 @@ if __name__=='__main__':
     port=int(os.environ.get('PILOT_PORT',18765))
     with ThreadingHTTPServer(('127.0.0.1',port),Handler) as server:
         print(f'http://127.0.0.1:{server.server_port}/',flush=True)
+        threading.Thread(target=scheduler,daemon=True).start()
         server.serve_forever()

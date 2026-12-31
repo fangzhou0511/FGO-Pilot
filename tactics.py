@@ -211,7 +211,7 @@ def orion_chain(nps,same,colors,crits,values,threat):
  if len(nps)==2:return nps,[last]
  return None
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role=''):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -226,7 +226,7 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
  roles=card_roles(im,owners,role,local=True)
  values=weighted(values,roles)
  best=select(values,owners,crits,colors,roles=roles)
- if (roles[best[0]]!='helper' and len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
+ if (not boosted and roles[best[0]]!='helper' and len({owners[x] for x in best})==1 and min(crits[x] for x in best)==100
      and not (any(p[0]=='石兵八阵' for p in result) and enemy_gauges(im)[0])):return [],best
  if any(p[0]=='月女神的纯洁之爱' for p in result):
   same=[x for x in XS if sim(im[228:323,x-48:x+46],pic('frame240')[262:292,51:100])>.8]

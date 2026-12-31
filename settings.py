@@ -1,6 +1,5 @@
 """Validated user settings. Real settings and job state are never versioned."""
 import json
-import os
 from pathlib import Path
 from session_state import save
 
@@ -8,7 +7,7 @@ ROOT=Path(__file__).resolve().parent
 LOCAL=ROOT/'local'
 CONFIG=LOCAL/'settings.json'
 APPLES={'gold':'黄金果实','silver':'白银果实','bronze':'青铜果实','copper':'赤铜果实'}
-DEFAULT=dict(mode='story',quest='',runs=1,party=1,auto_party=True,team=[],allow=[],deny=[],
+DEFAULT=dict(story_claims=False,mode='story',quest='',runs=1,party=1,auto_party=True,team=[],allow=[],deny=[],
              locked=True,apples=[],auto_train=False,level_cap=80,skill_cap=6,
              np_cap=10,support='auto',enemy='',target='aoe',train_ids=[])
 
@@ -24,7 +23,7 @@ def validate(raw):
     for name,limit in [('runs',999),('party',15),('level_cap',120),('skill_cap',6),('np_cap',10)]:
         if type(cfg[name])!=int or not 1<=cfg[name]<=limit:
             raise ValueError(f'{name} 必须是 1 到 {limit} 的整数')
-    for key in ('locked','auto_party','auto_train'):
+    for key in ('locked','auto_party','auto_train','story_claims'):
         if not isinstance(cfg[key],bool):
             raise ValueError(key+' 必须为开关')
     for key in ('quest','enemy'):
@@ -85,11 +84,13 @@ def team_guard(cfg):
 
 
 def adb_path():
-    for path in [os.getenv('PILOT_ADB'),r'C:\Program Files\YXArkNights-12.0\shell\adb.exe',
-                 r'C:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe']:
-        if path and Path(path).is_file():
-            return path
-    return 'adb'
+    from emulator_profiles import current
+    return current()['adb']
 
 
-SERIAL=os.getenv('PILOT_SERIAL','127.0.0.1:16384')
+def __getattr__(name):
+    # Keep the old public attribute while the web console changes profiles.
+    if name=='SERIAL':
+        from emulator_profiles import current
+        return current()['serial']
+    raise AttributeError(name)

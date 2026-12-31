@@ -1,0 +1,63 @@
+"""No real screenshots or private profile needed."""
+import unittest
+from unittest.mock import patch
+import borrowed_skills as b
+
+
+class NPPrep(unittest.TestCase):
+    k = ('坂田金时', 'berserker')
+
+    def test_bind_class_and_live_name(self):
+        self.assertEqual(b.identify('坂田金时', '', '狂战士等级120坂田金时'), self.k)
+        self.assertEqual(b.identify('坂田金时', 'berserker', '等额120坂田金时'), self.k)
+        self.assertIsNone(b.identify('坂田金时', '', '等级90坂田金时'))
+        self.assertIsNone(b.identify('坂田金时', 'berserker', '骑兵等级90坂田金时'))
+        self.assertIsNone(b.identify('坂田金时', 'berserker', '狂战士等级90摩根'))
+        self.assertEqual(b.identify('妖精骑士兰斯洛特','lancer','枪兵等级100梅柳齐娜'),('梅柳齐娜','lancer'))
+
+    def test_hold_then_buff_without_wasting_battery(self):
+        def next_step(wave, pct, slots, danger=False):
+            return b.plan(self.k, 'single', wave, [2] if pct>=100 else [], pct, slots, danger)
+        self.assertIsNone(next_step(1, 105, {1,2}))
+        self.assertEqual(next_step(3, 105, {1,2}), (1,'技能助战·怪力'))
+        self.assertIsNone(next_step(3, 105, {2}))
+        self.assertIsNone(next_step(3, 69, {1,2}))
+        self.assertEqual(next_step(3, 70, {1,2}), (2,'技能助战·动物会话'))
+        self.assertEqual(next_step(2, 100, {1,2}, True)[0],1)
+        self.assertIsNone(b.plan(self.k, 'single', 1, [0,2], 100, {1}, True))
+        self.assertIsNone(b.plan(self.k, 'castoria', 3, [2], 100, {1}))
+        self.assertIsNone(b.plan(None, 'single', 3, [2], 100, {1}))
+
+    def test_mixed_and_wave_choice(self):
+        m = ('摩根','berserker')
+        self.assertEqual(b.plan(m,'aoe',1,[0,2],100,{1}),(1,'技能助战·渴望的魅力'))
+        self.assertIsNone(b.plan(m,'aoe',2,[0,2],100,{1}))
+        self.assertEqual(b.plan(m,'aoe',3,[],80,{1})[0],1)
+        self.assertEqual(b.plan(('梅柳齐娜','lancer'),'single',3,[2],100,{1,3}),(1,'技能助战·龙之心'))
+        self.assertIsNone(b.plan(('梅柳齐娜','lancer'),'single',3,[2],100,{3}))
+        self.assertIsNone(b.plan(('宫本武藏','berserker'),'aoe',3,[2],100,{1,2,3}))
+
+    def test_title_and_controls(self):
+        from auto_grind import skill_dialog
+        rows=[('技能使用',375,109),('怪力A+等级10',260,151),('充能时间5',580,150),
+              ('自身的攻击力大幅提升[等级10]（1回合）',319,192),('取消',255,254),('决定',512,254)]
+        prompt=[('确认技能',510,254)]
+        label='技能助战·怪力'
+        self.assertEqual(skill_dialog(prompt,rows,label,1),prompt)
+        self.assertNotEqual(skill_dialog(prompt,rows,label,13),prompt)
+        self.assertFalse(skill_dialog(prompt,rows+[('圣晶石',211,188)],label,1))
+        self.assertFalse(skill_dialog(prompt,rows[:-1],label,1))
+        self.assertFalse(b.matches(label,rows[:2]))
+        rows[1]=('怪力（伪）A+ 等级10',260,151)
+        self.assertEqual(skill_dialog(prompt,rows,label,1),[('取消未发起技能',255,254)])
+        rows[1]=('魔力放出（逆鳞） EX 等级10',300,151)
+        self.assertFalse(b.matches('技能助战·魔力放出',rows))
+        self.assertTrue(b.matches('技能助战·魔力放出/魔力放出（逆鳞）',rows))
+
+    def test_selected_class_survives_rollback(self):
+        import party_ai as p
+        with patch.object(p,'borrowed_class','rider'):
+            snap=p.support_state()
+            p.borrowed_class='berserker'
+            p.restore_support(snap)
+            self.assertEqual(p.borrowed_class,'rider')

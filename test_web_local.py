@@ -16,7 +16,7 @@ def run():
     chrome = str(Path(chrome).resolve())
     with tempfile.TemporaryDirectory(prefix="pilot-qa-") as tmp:
         root = Path(tmp)
-        for name in ("server", "settings", "farm", "session_state", "roster"):
+        for name in ("server", "settings", "farm", "session_state", "roster", "routine", "routine_planner", "event_guides"):
             shutil.copyfile(project/(name+".py"), root/(name+".py"))
         (root/"web").mkdir()
         for filename in ("index.html", "app.js", "orbit.svg", "style.css"):
@@ -31,7 +31,7 @@ def run():
         command = server.command
         def guarded(body):
             action = body.get("action")
-            if action not in {"save", "recommend", "rename"}:
+            if action not in {"save", "recommend", "rename", "catalog", "preview", "routine_save", "guide_preview", "guide_update"}:
                 raise ValueError("no game input")
             sent.append(action)
             return command(body)
@@ -68,6 +68,23 @@ def run():
         draft.train_ids=["qa"];
         controls();
         check(document.querySelector("[data-command=train]").disabled,"train gate");
+        while(pending)await new Promise(r=>setTimeout(r,80));
+        await loadCatalog();
+        check($("resources").options.length>1,"resource catalog");
+        field("kind").value="resource";
+        field("resource").value="QP";
+        field("runs").value=2;
+        field("limit").value=3;
+        field("daily").checked=true;
+        await batchAction("preview");
+        check(batchProof&&$("planList").textContent.includes("宝物库"),"batch preview");
+        await batchAction("routine_save");
+        check(state.routine.runs===2&&state.routine.daily,"batch profile");
+        $("guideExample").click();
+        await batchAction("guide_preview");
+        check($("guideReview").textContent.includes("已结束"),"closed event");
+        await batchAction("guide_update");
+        check(field("event").value==="demo-cn"&&!batchProof,"guide update");
         check(!violations.length,"CSP");
         document.body.dataset.integration="passed";
       } catch(e){document.body.dataset.integration=String(e)}
@@ -86,9 +103,9 @@ def run():
                     "--virtual-time-budget=3000","--dump-dom",url],timeout=30,
                     stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
                 assert b'data-integration="passed"' in html,html.split(b"<body")[1][:140]
-                assert sent==["save","rename","recommend"],sent
+                assert sent==["save","rename","recommend","catalog","preview","routine_save","guide_preview","guide_update"],sent
                 assert server.settings.load()["quest"]=="fake quest"
-                print("PASS: local HTTP / CSP / save / rename / recommend")
+                print("PASS: local HTTP / CSP / profile / planner / event updates")
             finally:
                 service.shutdown()
 
