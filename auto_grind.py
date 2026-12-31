@@ -1673,7 +1673,12 @@ def np_obscured(im):
  # Skill voice subtitles are centered across the normally empty space
  # between the second percentage and third class icon. The edge of the
  # frame decoration alone has only a few bright pixels on three rows.
- strokes=im[391:407,368:400].min(axis=2)>166
+ patch=im[391:407,368:400].min(axis=2)
+ # Snow between the two dark HUD borders can look like hundreds of
+ # subtitle pixels. Reject only a uniformly bright, uninterrupted centre.
+ core=patch[:,10:22]
+ if core.min()>166 and np.ptp(core)<=24:return False
+ strokes=patch>166
  return bool(28<=strokes.sum()<310 and strokes.any(0).sum()>=9
              and strokes.any(1).sum()>=8)
 

@@ -1455,6 +1455,24 @@ class Synergy(unittest.TestCase):
         self.assertEqual(plan(3,50,{1,2})[0],2)
         self.assertIsNone(plan(0,0,{3}))
 
+    def test_bright_snow_between_gauges_is_not_a_caption(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[342:380,645:715]=141
+        # 304 bright pixels in the same strip as a skill subtitle.
+        im[391:407,375:394]=207
+        im[391:407,380:382]=196
+        self.assertFalse(g.np_obscured(im))
+        self.assertFalse(g.wait_caption('确认技能',6,im))
+        self.assertTrue(g.waiting_for_skill('确认技能',1,im))
+        self.assertFalse(g.waiting_for_skill('确认技能',6,im))
+        # Interrupted or strongly varying white may still be text.
+        im[397:402,380:382]=69
+        self.assertTrue(g.wait_caption('技能指定第1位',6,im))
+        im[397:402,380:382]=174
+        self.assertTrue(g.wait_caption('确认技能',6,im))
+
     def test_voice_caption_does_not_become_a_false_charge_request(self):
         import auto_grind as g
         import numpy as np
