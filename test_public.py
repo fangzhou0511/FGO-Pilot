@@ -19,10 +19,63 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_game_takeover_ignores_desktop_and_keeps_stop(self):
+        from unittest.mock import Mock
+        event=Mock()
+        event.is_set.return_value=False
+        event.wait.side_effect=[False,False,True]
+        with patch.multiple(g,stop=event,stop_note=''), patch.object(g,'corner_active') as corner, \
+             patch.object(g.Path,'exists',side_effect=[False,True]), patch.object(g,'info'):
+            g.watch(None)
+            corner.assert_not_called()
+            event.set.assert_called_once()
+            self.assertEqual(g.stop_note,'STOP 文件')
+
+    def test_game_touch_scope(self):
+        import manual_control as control
+        from unittest.mock import Mock
+        desc=('add device 1: /dev/input/event1\nPower button\n'
+              'add device 2: /dev/input/event4\nABS_MT_POSITION_X\n'
+              'ABS_MT_POSITION_Y\nABS_MT_TRACKING_ID\n')
+        self.assertEqual(control.touchscreen(desc),'/dev/input/event4')
+        self.assertIsNone(control.touchscreen(desc.replace('ABS_MT_POSITION_X','X')))
+        self.assertIsNone(control.touchscreen(desc+desc))
+        with self.assertRaises(ValueError):
+            control.touch_command('/dev/input/event4; exit')
+        for focused,away,expected in [(True,False,'FGO 画面手动操作'),
+                                      (False,True,'已切出 FGO'), (False,False,None)]:
+            stopped=[]
+            guard=control.GameTouch(stopped.append)
+            proc=guard.process=Mock()
+            proc.poll.return_value=None
+            proc.stdout=[b'READY\n',b'TOUCH\n']
+            def check():
+                self.assertFalse(guard.permits_input())
+                return focused
+            with patch.object(control,'focus',side_effect=check), \
+                 patch.object(control,'switched_away',return_value=away):
+                guard._listen(proc)
+            self.assertEqual(stopped,[expected] if expected else [])
+            self.assertFalse(guard.permits_input())
+            self.assertFalse(guard.arm())
+            with patch.multiple(g,game_touch=guard,focus=lambda:True),patch.object(g,'adb') as adb:
+                self.assertFalse(g.tap(('攻击',680,360)))
+                adb.assert_not_called()
+
+    def test_game_switch_distinct_from_overlay_or_crash(self):
+        import manual_control as control
+        game=b'topResumedActivity=ActivityRecord{u0 com.bilibili.fatego/.Unity}'
+        home=b'topResumedActivity=ActivityRecord{u0 launcher/.Home}'
+        for report,stop in [(game+b'\nFGO_ALIVE',False),(home,False),
+                            (b'FGO_ALIVE',False),(home+b'\nFGO_ALIVE',True)]:
+            with patch.object(control,'adb',return_value=report):
+                self.assertEqual(control.switched_away(),stop)
+
     def test_stop_sources_and_corner_hold(self):
         from unittest.mock import Mock
         def replay(hold, samples, file=False):
             event=Mock()
+            event.is_set.return_value=False
             event.wait.side_effect=[False]*len(samples)+[True]
             pending=threading.Event()
             with patch.multiple(g,stop=event,corner_pending=pending,stop_note=''), \

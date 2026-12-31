@@ -22,6 +22,7 @@
 !/fruit.py
 !/log.cmd
 !/logic.py
+!/manual_control.py
 !/operations.py
 !/party_ai.py
 !/portable_map.py
