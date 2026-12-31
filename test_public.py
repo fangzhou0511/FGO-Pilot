@@ -203,6 +203,23 @@ class PublicTests(unittest.TestCase):
             with patch.object(g.party_ai,'quest_key',key):
                 self.assertEqual(g.decide(rows,im,3),[])
 
+    def test_russia_formation_after_choice(self):
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('永久冻土帝国阿纳斯塔西娅',602,16),('关闭',66,26),
+              ('本关卡的战斗内容会随着',384,142),('对话时的剧情选择而发生变化',375,165),
+              ('此外，队伍编制会在战斗前进行。',378,188),('是否开始关卡？',379,232),
+              ('取消',264,339),('开始',504,338)]
+        with patch.object(g.party_ai,'quest_key','3000118-2'):
+            self.assertEqual(g.decide(rows,im,3),[('剧情前开始',504,338)])
+            for i in range(len(rows)):
+                self.assertEqual(g.decide(rows[:i]+rows[i+1:],im,3),[])
+            for extra in [('是否恢复',712,102),('消耗',719,70),('未知',316,272),('开始',625,399)]:
+                self.assertEqual(g.decide(rows+[extra],im,3),[])
+            self.assertEqual(g.decide(rows[:5]+[('是否开始关卡？',365,270)]+rows[6:],im,3),[])
+        for key in ('','3000110-1','3000119-2'):
+            with patch.object(g.party_ai,'quest_key',key):
+                self.assertEqual(g.decide(rows,im,3),[])
+
     def test_story_only_prompt(self):
         im=np.zeros((432,768,3),np.uint8)
         rows=[('关闭',66,26),('第七特异点',622,40),('无战斗',702,83),

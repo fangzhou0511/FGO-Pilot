@@ -245,16 +245,23 @@ def decide(rows,im,age):
    if party_ai.quest_key!=key:return []
    quest=party_ai.QUESTS[key.split('-')[0]]['title']
    return [('主线任务',503,96)]
- if has('本关卡的战斗内容|对话时的剧情选择|剧情选择而发生变化'):
+ if has('本关卡的战斗内容|对话时的剧情选择|剧情选择而发生变化|此外，队伍编制会在战斗前进行'):
   # This notice precedes support selection. It does not choose a branch.
   body=[s for s,x,y in rows if 117<x<654 and 106<y<376]
   start=find('开始',458,320,549,357)
+  short=(len(body)==4 and find('本关卡的战斗内容会随着',313,161,457,188)
+         and find('对话时的剧情选择而发生变化[。.]?',307,189,453,216) and not has('是否'))
+  extended=(party_ai.quest_key=='3000118-2' and len(body)==6
+            and find('本关卡的战斗内容会随着',313,131,457,152)
+            and find('对话时的剧情选择而发生变化[。.]?',307,154,453,175)
+            and find('此外[，,]队伍编制会在战斗前进行[。.]?',307,178,453,200)
+            and find('是否开始关卡[？?]?',309,220,454,244)
+            and sum(s.count('是否') for s,x,y in rows)==1)
   if (not any(party_ai.quest_key==r[0] for r in party_ai.RUSSIA_BRANCHES.values())
       or not find('永久冻土帝国.*',506,0,698,35) or not find('关闭',0,0,110,54)
-      or len(body)!=4 or not find('本关卡的战斗内容会随着',313,161,457,188)
-      or not find('对话时的剧情选择而发生变化[。.]?',307,189,453,216)
+      or not (short or extended)
       or not find('取消',218,320,318,357) or not start
-      or has('消耗|支付|购买|圣晶|令咒|使用|召唤|兑换|确认|确定|复活|续关|引继|领取|是否|充值')
+      or has('消耗|支付|购买|圣晶|令咒|使用|召唤|兑换|确认|确定|复活|续关|引继|领取|充值')
       or any(sum(s==word for s,x,y in rows)!=1 for word in ('取消','开始','关闭'))):return []
   return [('剧情前开始',*start[1:])]
  if has('该任务没有战斗|是否开始任务'):

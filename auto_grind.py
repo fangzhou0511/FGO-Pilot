@@ -1085,6 +1085,18 @@ def eresh_relay(im,hp,ready,names):
  info('兽艾蕾接替水伊吹 %s 目标%s',name,'全队' if target is None else '兽艾蕾')
  return [('技能'+name,x,349)]
 
+def recheck_ibuki(im):
+ # During an animation the rank prefix can obscure the name. Two cuts,
+ # including one without the prefix, must agree on a level and full name.
+ if 'ocr' not in globals():return ''
+ crops=[cv.resize(im[412:432,x:r],None,fx=4,fy=4,interpolation=cv.INTER_CUBIC)
+        for x,r in ((56,195),(80,198))]
+ rows=ocr.text_rec(crops)[0]
+ if not rows or len(rows)!=2:return ''
+ names=[party_ai.norm(s).removeprefix('等级') for s,conf in rows if conf>=.91]
+ if len(names)!=2 or names[0]!=names[1]:return ''
+ return names[0] if re.fullmatch(r'(?:[1-9]\d|1[01]\d|120)伊吹童子',names[0]) else ''
+
 def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
  global ibuki_front,pending,master_plan
  ibuki_front=False
@@ -1094,6 +1106,14 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
  dedicated=party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
  if not dedicated and (lineup(im) or not party_ai.quest_key):return None
  names=frontline_names(im)
+ if (dedicated and not party_ai.fixed_party and not (protect or guard_turn)
+     and all(hp) and not names[0] and '诸葛孔明' in names[1] and castoria_evidence(im,names[2])):
+  # A generic party ATK icon can be Castoria's 30% charge. Do not
+  # spend it while the first servant is unresolved. Wait for a new frame.
+  lead=recheck_ibuki(im) if guest_badge(im,2) else ''
+  if not lead:return []
+  names=(lead,*names[1:])
+  info('水伊吹 姓名与等级复核一致，按当前NP分配充能')
  found=[i for i,name in enumerate(names) if hp[i]>0 and '伊吹童子' in name]
  if not found and dedicated and not (guard_turn or protect):
   return eresh_relay(im,hp,ready,names)

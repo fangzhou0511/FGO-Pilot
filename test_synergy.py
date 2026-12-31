@@ -629,6 +629,42 @@ class Synergy(unittest.TestCase):
         self.assertEqual(plan(pool,20,levels,1),(341,'军师的指挥',None))
         self.assertEqual(plan({596},80,levels,1),(596,'御主充能',2))
 
+    def test_ibuki_rechecks_only_the_missing_lead_in_a_verified_arts_team(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.object(g,'ocr',create=True) as reader, \
+             patch.multiple(party,own=True,borrowed_role='ibuki_castoria',fixed_party=False,
+                            _ibuki_ready=lambda:True), \
+             patch.multiple(g,guest_badge=lambda *_:True,castoria_evidence=lambda *_:True,
+                            skill_times={},ibuki_front=False):
+            duplicates=[('90伊吹童子',.96),('90伊吹童子',.98)]
+            lead=('', '等级90诸葛孔明', '等级90阿尔托莉雅')
+            reader.text_rec.return_value=duplicates,None
+            self.assertEqual(g.recheck_ibuki(im),'90伊吹童子')
+            for readings in (duplicates[:1],duplicates+[('90伊吹童子',.96)],
+                             [duplicates[0],('80伊吹童子',.96)],
+                             [duplicates[0],('90伊吹童子',.85)],
+                             [('90阿尔托莉雅',.99)]*2,[('90伊吹童子Alter',.99)]*2,
+                             [('伊吹童子',.99)]*2):
+                reader.text_rec.return_value=readings,None
+                self.assertFalse(g.recheck_ibuki(im))
+            with patch.object(g,'frontline_names',return_value=lead), \
+                 patch.object(g,'recheck_ibuki',return_value='') as recheck:
+                self.assertEqual(g.ibuki_team(im,[1]*3,[0],False),[])
+                recheck.assert_called_once()
+                self.assertFalse(g.ibuki_front)
+                with patch.object(g,'guest_badge',return_value=False):
+                    self.assertEqual(g.ibuki_team(im,[1]*3,[0],False),[])
+                recheck.assert_called_once()
+                with patch.object(g,'frontline_names',return_value=('太空埃列什基伽勒',*lead[1:])), \
+                     patch.object(g,'eresh_relay',return_value=[('接替',426,349)]) as relay:
+                    self.assertEqual(g.ibuki_team(im,[1]*3,[0],False),[('接替',426,349)])
+                    relay.assert_called_once()
+                with patch.object(party,'fixed_party',True):
+                    self.assertIsNone(g.ibuki_team(im,[1]*3,[0],False))
+                recheck.assert_called_once()
+
     def test_golem_defense_heal_and_strip_have_separate_turn_limits(self):
         skill=tactics.golem_skill
         self.assertEqual(skill('survive',1,[1]*3,[],{},False,{}),596)
