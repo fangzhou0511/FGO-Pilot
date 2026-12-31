@@ -385,7 +385,19 @@ def normal_finish(hp,best,crits,colors,roles,effective):
  if hp<=3000:return any(crits[x]>=80 for x in hits)
  return len(hits)>=2 and max(crits[x] for x in hits)>=80
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0):
+def helper_arts(nps,owners,roles,colors,crits,values):
+ # In an all-support hand, charge both helpers. A participating servant
+ # receives the chain bonus only once, regardless of their card count.
+ if (tuple(nps) not in ((),(246,)) or len(set(owners.values()))!=2
+     or not all(roles.get(x)=='helper' for x in XS)
+     or any(colors[x]=='R' and crits[x]>=80 for x in XS)
+     or any(sum(owners[x]==owner and crits[x]==100 for x in XS)>=3
+            for owner in set(owners.values()))):return ()
+ pool=[x for x in XS if colors[x]=='B']
+ options=(seq for seq in permutations(pool,3-len(nps)) if len({owners[x] for x in seq})==2)
+ return max(options,key=lambda seq:sum((1+.2*i)*values[x] for i,x in enumerate(seq)),default=())
+
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -404,6 +416,10 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
  roles=card_roles(im,owners,role,local=True)
  values=weighted(values,roles)
  if blocked or played:return restricted_hand(result,values,owners,crits,colors,roles,blocked,played)
+ if (ibuki_team and role=='ibuki_castoria' and not any(enemy_gauges(im))
+     and not hand_meter(im,1) and not hand_meter(im,2)):
+  chain=helper_arts(tuple(p[1] for p in result),owners,roles,colors,crits,values)
+  if chain:return result,chain
  best=select(values,owners,crits,colors,roles=roles)
  if not boosted and normal_finish(finish_hp,best,crits,colors,roles,effective):return [],best
  if cleanup:

@@ -389,6 +389,7 @@ def choose(im,attack_hint=None):
  before_pair=result
  finish_hp=ibuki_hand_hp(im) if result and not (blocked or played or danger) else 0
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played,
+                           ibuki_team=ibuki_front and party_ai.own,
                            cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp)
  if finish_hp and not result:info('水伊吹收尾 再次确认单敌%d HP，优先克制暴击红卡',finish_hp)
  if drain and len(before_pair)==2 and result==[('石兵八阵',385,113)]:

@@ -10,6 +10,33 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_ibuki_all_helper_hand_builds_arts_for_both_supports(self):
+        faces=dict(zip(tactics.XS,[0,1,1,0,0]))
+        roles=dict.fromkeys(tactics.XS,'helper')
+        colors=dict(zip(tactics.XS,'BRBBB'))
+        values=dict(zip(tactics.XS,[1.3,2.25,1.6,1.2,1.3]))
+        crits=dict(zip(tactics.XS,[30,50,60,20,30]))
+        def choose(nps=(246,)):
+            return tactics.helper_arts(nps,faces,roles,colors,crits,values)
+        pair=choose()
+        self.assertEqual(len(pair),2)
+        self.assertEqual(pair[-1],384)
+        self.assertEqual({faces[x] for x in pair},{0,1})
+        self.assertTrue(all(colors[x]=='B' for x in pair))
+        self.assertEqual(len(choose(())),3)
+        self.assertFalse(choose((523,)))
+        self.assertFalse(choose((385,246)))
+        with patch.dict(colors,{384:'R'}):
+            self.assertFalse(choose())
+        with patch.dict(roles,{77:'attacker'}):
+            self.assertFalse(choose())
+        with patch.dict(roles,{231:''}):
+            self.assertFalse(choose())
+        with patch.dict(crits,{231:100}):
+            self.assertFalse(choose())
+        with patch.dict(crits,{77:100,537:100,691:100}):
+            self.assertFalse(choose())
+
     def test_elite_reinforcements_use_damage_batteries_before_self_charge(self):
         import auto_grind as g
         key='1000718-2'
