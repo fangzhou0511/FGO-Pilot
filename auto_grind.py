@@ -236,12 +236,19 @@ def future_hand(cards,played):
 def reinforcement_hint(im,key,sent_at):
  quest=party_ai.BOSSES.get(key,{})
  total=len(quest.get('end',()))
- if quest.get('waves')!=1 or total<=3:return None
+ waves=quest.get('waves')
+ if waves not in (1,2,3) or total<=3 or wave_pair(im)!=(waves,waves):return None
  count=remaining_enemies(im,.90)
  if not count or not 3<count<=total:return None
  digit=turn_digit(im)
  if digit.std()<22:return None
- return key,sent_at,digit
+ return key,sent_at,digit,waves
+
+def same_reserve_turn(im,hint):
+ if not hint:return False
+ key,sent_at,previous,waves=hint
+ return (party_ai.quest_key==key and 0<=time.monotonic()-sent_at<6
+         and wave_pair(im)==(waves,waves) and match(turn_digit(im),previous)>.87)
 
 def captain_bar(im):
  # A single purple break gauge belongs to the captain. Require a second
@@ -296,12 +303,9 @@ def tactical_wave(im,attack_hint=None):
  if count is not None and count>3:
   info('仍有后续敌人，按首批敌人分配技能与宝具')
   return 1
- if count is None and attack_hint and wave==3:
-  key,sent_at,previous=attack_hint
-  if (party_ai.quest_key==key and 0<=time.monotonic()-sent_at<6
-      and wave_pair(im)==(1,1) and match(turn_digit(im),previous)>.87):
-   info('选牌人数被遮挡，沿用本回合攻击前已核实的增援')
-   return 1
+ if count is None and wave==3 and same_reserve_turn(im,attack_hint):
+  info('选牌人数被遮挡，沿用本回合攻击前已核实的增援')
+  return 1
  return wave
 
 def gold_evade(strip,icon):
@@ -1997,7 +2001,7 @@ def main():
  next_hand=None
  skill_cache={}
  while not stop.wait(.6):
-  # One observation only. A lost focus, dialog or failed capture discards it.
+  # One hand only. A lost focus, dialog or failed capture discards it.
   attack_hint,next_hand=next_hand,None
   try:
    if farm.reason():
@@ -2050,6 +2054,8 @@ def main():
    exclusive=(batch and farm.exclusive) or collecting
    native=LOCAL_PROFILE and not resume.phase and not exclusive
    if native and not farm.enabled and last_action=='攻击' and hand_pending(im,now-last_sent,charged):
+    if (same_reserve_turn(im,attack_hint) and hand_visible(im) and not card_notice(im)):
+     next_hand=attack_hint
     continue
    waiting=native and waiting_for_skill(last_action,now-last_sent,im) and not farm.awaiting_start
    acts,modal=local_actions(im,waiting,now-last_sent,attack_hint,last_action) if native else ([],False)
@@ -2256,7 +2262,7 @@ def main():
       w,total=wave_pair(im)
       if w:state['wave']=f'{w}/{total}'
       if native and not farm.enabled and last_action=='攻击':note_evade(im,last_sent)
-      if native and not farm.enabled and last_action=='攻击' and (w,total)==(1,1):
+      if native and not farm.enabled and last_action=='攻击' and w and w==total:
        next_hand=reinforcement_hint(im,party_ai.quest_key,last_sent)
      if batch and last_action=='下一步':session.sent(last_action,party_ai)
      farm.sent(action[0],last_sent)

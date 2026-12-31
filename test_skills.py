@@ -325,6 +325,36 @@ class Skills(unittest.TestCase):
                 pair.return_value=(index,3)
                 self.assertEqual(g.tactical_wave(im,hint),index)
 
+    def test_last_wave_hints_for_multi_wave_reserves(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        im[51:60,549:551]=255
+        key='multi'
+        q=dict(waves=2,end=[None]*20)
+        with patch.multiple(g.party_ai,quest_key=key,BOSSES={key:q}), \
+             patch.object(g,'ocr',create=True) as reader, \
+             patch.object(g,'wave_pair') as pair,patch.object(g.time,'monotonic',return_value=23):
+            for n in (2,3):
+                q['waves']=n
+                reader.return_value=([('还剩11名',.996)],None)
+                pair.return_value=(1,n)
+                self.assertIsNone(g.reinforcement_hint(im,key,20))
+                pair.return_value=(n,n)
+                hint=g.reinforcement_hint(im,key,20)
+                self.assertIsNotNone(hint)
+                reader.return_value=([('还剩11名',.84)],None)
+                self.assertEqual(g.tactical_wave(im,hint),1)
+                self.assertEqual(g.tactical_wave(im),3)
+                reader.return_value=([('还剩3名',.98)],None)
+                self.assertEqual(g.tactical_wave(im,hint),3)
+                reader.return_value=([('还剩11名',.84)],None)
+                pair.return_value=(1,1)
+                self.assertEqual(g.tactical_wave(im,hint),3)
+                pair.return_value=(n,n)
+                with patch.object(g,'turn_digit',return_value=np.zeros((9,8),np.uint8)):
+                    self.assertEqual(g.tactical_wave(im,hint),3)
+
     def test_castoria_evidence_survives_skill_cooldown(self):
         import auto_grind as g
         from unittest.mock import patch
