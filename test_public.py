@@ -526,6 +526,55 @@ class PublicTests(unittest.TestCase):
                 self.assertEqual(g.read_skill(a),risky)
                 self.assertFalse(g.skill_dialog([('确认技能',510,254)],risky,'技能充能',2))
 
+    def test_repeated_skill_reads_are_bound_to_label_and_original_panel(self):
+        a=np.zeros((720,1280,3),np.uint8)
+        rows=[('技能使用',375,108),('取消',255,254),('决定',511,254),('充能时间6',579,151),
+              ('怪力A+等级10',327,150),('自身攻击力提升',300,190)]
+        label='技能助战·怪力'
+        cache={}
+        with patch.object(g,'read',return_value=rows) as read:
+            self.assertEqual(g.read_skill(a,label,cache),rows)
+            a[:]=28  # translucent background
+            a[:100]=238
+            self.assertEqual(g.read_skill(a,label,cache),rows)
+            self.assertEqual(read.call_count,1)
+            a[300,600]=48  # small relative to frame two, large relative to the original
+            self.assertEqual(g.read_skill(a,label,cache),rows)
+            self.assertEqual(read.call_count,2)
+            g.read_skill(a,'技能助战·动物会话',cache)
+            self.assertEqual(read.call_count,3)
+            self.assertEqual(list(cache),[label])
+            for x,y in ((228,260),(320,244),(965,243),(383,294),(422,410),(905,410)):
+                changed=a.copy()
+                changed[y,x,0]=200
+                self.assertFalse(g.same_skill_panel(g.skill_panel(a),g.skill_panel(changed)))
+            self.assertIsNone(g.skill_panel(a[:600]))
+
+    def test_risky_incomplete_or_fallback_prompts_are_never_reused(self):
+        a=np.zeros((720,1280,3),np.uint8)
+        rows=[('技能使用',375,108),('取消',255,254),('决定',511,254),('充能时间6',579,151),
+              ('怪力A+等级10',327,150),('自身攻击力提升',300,190)]
+        label='技能助战·怪力'
+        cache={}
+        for record in (rows+[('使用圣晶石',300,220)],rows[:-1],rows[:4]+rows[5:]):
+            with patch.object(g,'read',return_value=record):
+                self.assertEqual(g.read_skill(a,label,cache),record)
+                self.assertFalse(cache)
+        with patch.object(g,'read',side_effect=[rows[1:],rows]):
+            g.read_skill(a,label,cache)
+            self.assertFalse(cache)
+        with patch.object(g,'read',return_value=rows):
+            for i in range(28):
+                g.read_skill(a,'技能测试'+str(i),cache)
+            self.assertEqual(len(cache),24)
+            self.assertNotIn('技能测试0',cache)
+        a[216,412]=255
+        warning=rows+[('支付',330,192)]
+        with patch.object(g,'read',return_value=warning):
+            observed=g.read_skill(a,'技能测试27',cache)
+            self.assertEqual(observed,warning)
+            self.assertFalse(g.skill_dialog([('确认技能',510,254)],observed,'技能测试27',2))
+
     def test_skill_recheck_and_deadlines(self):
         before=np.zeros((432,768,3),np.uint8)
         same=before.copy()

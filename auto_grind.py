@@ -917,16 +917,43 @@ def skill_controls(rows):
 def skill_risk(rows):
  return SKILL_RISK.search(''.join(s for s,_,_ in rows)) or danger_reason(rows)
 
-def read_skill(a):
+def skill_panel(a):
+ # Inside the translucent frame, including the icon, description,
+ # cooldown, headings and both buttons. Outside it the battle moves.
+ if a.shape!=(720,1280,3) or a.dtype!=np.uint8:return None
+ return a[154:472,150:1130]
+
+def same_skill_panel(panel,other):
+ # Measured maximum channel drift behind the panel was 39. One changed
+ # text stroke is enough to require a fresh read. Never chain near matches.
+ return (panel is not None and other is not None and panel.shape==other.shape and
+         cv.norm(panel,other,cv.NORM_INF)<=40)
+
+def read_skill(a,label='',cache=None):
  # Called only on a recent skill tap plus two matching visual anchors.
  # Do not discard a warning just because another OCR pass might miss it.
  start=time.monotonic()
+ panel=skill_panel(a)
+ remember=cache is not None and panel is not None and requested_skill(label,0)
+ if remember and label in cache:
+  reference,saved=cache[label]
+  if same_skill_panel(reference,panel):
+   info('技能识别 同一弹窗复核 %.0fms',(time.monotonic()-start)*1000)
+   return list(saved)
  rows=read(a,(125,130,1160,480))
  source='局部'
  if not skill_risk(rows) and not (skill_controls(rows)
          and any('充能时间' in s and 482<x<649 and 133<y<172 for s,x,y in rows)):
   source='回退全屏'
   rows=read(a)
+ if remember and source=='局部' and skill_controls(rows) and not skill_risk(rows):
+  confirm=[('确认技能',510,254)]
+  if (any(158<x<475 and 133<y<172 for s,x,y in rows)
+      and any(165<y<230 and 185<x<640 for s,x,y in rows)
+      and skill_dialog(confirm,rows,label,0)==confirm):
+   cache.pop(label,None)
+   if len(cache)>=24:cache.pop(next(iter(cache)))
+   cache[label]=(panel.copy(),tuple(rows))
  info('技能识别 %s %.0fms',source,(time.monotonic()-start)*1000)
  return rows
 
@@ -1131,6 +1158,7 @@ def main():
   resume.phase='title'
  a=None
  next_hand=None
+ skill_cache={}
  while not stop.wait(.6):
   # One observation only. A lost focus, dialog or failed capture discards it.
   attack_hint,next_hand=next_hand,None
@@ -1140,6 +1168,7 @@ def main():
     break
    session.pulse()
    if not focus():
+    skill_cache.clear()
     if game_touch is not None:
      game_touch.close()
      if switched_away():
@@ -1191,9 +1220,11 @@ def main():
    if not acts and pending and len(pending)==3 and now-pending[2]<1:
     continue
    rows=[]
+   checked_panel=None
    if (native and acts and acts[0][0]=='确认技能' and not farm.awaiting_start
        and requested_skill(last_action,now-last_sent)):
-    rows=read_skill(a)
+    rows=read_skill(a,last_action,skill_cache)
+    checked_panel=skill_panel(a)
    elif not acts or acts[0][0].startswith(('技能御主','教程','确认技能')) or farm.awaiting_start:
     rows=read(a)
    reason=danger_reason(rows)
@@ -1279,10 +1310,12 @@ def main():
    check_bars=waiting and not modal
    if acts and (rows or check_bars):
     _,x,y=acts[0][:3]
-    after=small(capture())
+    fresh=capture()
+    after=small(fresh)
     label=acts[0][0]
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
     if (expired or stale(im,after,x,y) or (check_bars and (np_obscured(after) or np_changing(im,after))) or
+        checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or
         label=='高等级助战' and support_levels.changed(im,after,y-30) or
         label in ('开始任务','开始战斗') and party_ai.formation(after)!=acts or
         label in ('确认技能','取消未发起技能') and skill_changed(im,after)):
@@ -1370,6 +1403,7 @@ def main():
     stop.wait(2)
    errors=0
   except Exception:
+   skill_cache.clear()
    if game_touch is not None:game_touch.close()
    errors+=1
    log.exception('异常 暂停重试')
