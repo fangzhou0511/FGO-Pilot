@@ -1001,14 +1001,16 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
  slot=found[0]
  partnered=(dedicated and slot==0 and all(hp) and bool(names[1]) and castoria_evidence(im,names[2]))
  ibuki_front=partnered and '诸葛孔明' in names[1]
+ # A defensive turn has no damage or relief plan. Validate its own lineup
+ # before any lookup of substitute portraits, cleanup damage, or NP digits.
+ if guard_turn and (guard_turn not in (2,3) or not future_team() or not ibuki_front):return []
  # After a KO the new middle servant has no known skills. Permit only
  # the two verified remaining partners, never a cast in the middle lane.
  paired=(partnered and not ibuki_front and not protect and not party_ai.fixed_party
          and party_ai.preferences.get('support','auto')=='auto' and bool(party_ai._auto_encounter())
          and guest_badge(im,2))
- if slot==0 and not protect and ibuki_cleanup(im,hp):return []
+ if slot==0 and not (protect or guard_turn) and ibuki_cleanup(im,hp):return []
  now=time.monotonic()
- npct=charge_estimates(im,ready,(slot,))[slot]
  # Skill cooldowns are read from the current position, even after two KOs.
  buttons=((45,97,150),(235,288,341),(426,478,532))
  available={x for i in range(3) if ibuki_front or i==slot or (paired and i==2) for x in buttons[i]
@@ -1017,7 +1019,6 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
  if guard_turn:
   # The opening Pierce lasts one turn. On turn two Castoria can protect
   # Ibuki from normal hits and her three-turn Arts buff still covers T4.
-  if guard_turn not in (2,3) or not future_team() or not ibuki_front:return []
   for x,name,target in ((288,'军师的忠言',None),(532,'术呆蓝放',0)):
    if x not in available or x in skill_times:continue
    skill_times[x]=now
@@ -1025,6 +1026,7 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
    info('盖提亚第%d回合 %s %s',guard_turn,name,'全队防御' if target is None else '保护水伊吹')
    return [('技能'+name,x,349)]
   return []
+ npct=charge_estimates(im,ready,(slot,))[slot]
  if slot==0 and not protect and party_ai.ibuki_single_guest():
   split=split_damage(im,hp,ready,names,available,npct,now)
   if split is not None:return split

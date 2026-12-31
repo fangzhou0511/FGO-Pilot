@@ -548,10 +548,15 @@ class FutureTests(unittest.TestCase):
             self.assertFalse(cover())
             names[0]='伊吹童子'
             names[1]='其他'
-            self.assertFalse(cover())
+            with patch.object(g,'guest_badge',side_effect=AssertionError('no relay on guard turns')):
+                self.assertFalse(cover())
             names[1]='诸葛孔明'
             with patch.object(p,'quest_key','other'):
                 self.assertFalse(cover())
+            with patch.object(g,'ibuki_cleanup',side_effect=AssertionError('no cleanup on guard turns')), \
+                 patch.object(g,'charge_estimates',side_effect=AssertionError('no battery estimate')):
+                self.assertEqual(cover(3),[('技能军师的忠言',288,349)])
+                self.assertEqual(cover(3),[('技能术呆蓝放',532,349)])
 
     def test_defensive_charge_and_association_use_slot_three(self):
         import auto_grind as g
