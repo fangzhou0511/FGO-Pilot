@@ -43,6 +43,8 @@ WITH_RECOMMENDED = dict(saber=126, archer=163, lancer=199, rider=236, caster=272
 AVENGER_DUELS=frozenset(('1000709-3','1000714-5','1000715-5','1000715-6'))
 SERPENT_DUELS=frozenset(('1000711-2','1000712-4'))
 TIAMAT_DUELS=frozenset(('1000721-5','1000721-6'))
+SOLOMON_DUELS=frozenset(('1000802-1','1000802-2','1000802-3','1000818-2','1000821-1',
+                         *(f'{n}-1' for n in range(1000830,1000837))))
 BABYLONIA_DUELS=AVENGER_DUELS|SERPENT_DUELS|TIAMAT_DUELS
 # Beast II has neutral class affinity. These are mechanics, not counters:
 # anti-Divine damage for Scathach, defense down and Divine stun for Enkidu.
@@ -419,6 +421,10 @@ def choose(rows, im):
         desired = selected
     key = _auto_encounter() if automatic else ''
     priority = CAMELOT_CLASSES.get(key, ())
+    solomon=(key in SOLOMON_DUELS and desired=='single' and not fixed_party
+             and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==[target])
+    if solomon and target in COUNTER:
+        priority=(COUNTER[target],)
     # Long routes have a dedicated tab for each class, with Berserker last.
     route = priority if len(priority)>=3 else ()
     last_tab = 1+4*(len(route)-1) if route else 9
@@ -493,6 +499,8 @@ def choose(rows, im):
         fallback = automatic and not route and desired=='single' and tries>=5 and can_switch
         if (desired=='castoria' or fallback) and '卡斯特' in detail and kind=='support' and cls=='caster':
             options.append((lv+180, y, 'castoria', detail))
+            continue
+        if solomon and (kind!='single' or not cls or _affinity(cls)<0):
             continue
         if route and (kind!=desired or cls not in route or (cls=='berserker' and tries<last_tab)):
             continue

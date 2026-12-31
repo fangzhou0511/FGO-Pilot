@@ -9,6 +9,21 @@ from session_state import save
 ROOT = Path(__file__).resolve().parent
 BASE = 'https://api.atlasacademy.io/nice/CN/war/'
 WARS = (106,107,108,*range(300,309))
+PILLARS = range(1000830,1000837)
+
+
+def in_story(war, q):
+    if q['type'] == 'main':
+        return True
+    # The seven permanent, one-time pillar finales unlock a main quest
+    # each, despite being tagged as events. Never index a repeatable raid.
+    return (war == q.get('warId') == 108 and q['type'] == 'event'
+            and q['id'] in PILLARS and q.get('phases') == [1]
+            and q.get('afterClear') == 'close'
+            and {'raid','raidLastDay'} <= set(q.get('flags',[]))
+            and any(c.get('type') == 'questClear'
+                    and c.get('targetId') == 1000803 + 2*(q['id']-PILLARS.start)
+                    for c in q.get('releaseConditions',[])))
 
 
 def download(war):
@@ -27,7 +42,7 @@ def download(war):
     index = {}
     for s in data['spots']:
         for q in s.get('quests', []):
-            if q['type'] != 'main':
+            if not in_story(war,q):
                 continue
             index[str(q['id'])] = dict(
                 war=war, section=q['chapterSubId'], title=q['name'],
@@ -38,6 +53,20 @@ def download(war):
                 level=q.get('recommendLv'),
             )
     return str(war), meta, index
+
+
+def add_missing_pillars(data):
+    """Upgrade an existing index without overwriting any local records."""
+    if '108' not in data.get('wars',{}):
+        return
+    missing = {str(k) for k in PILLARS} - data['quests'].keys()
+    if not missing:
+        return
+    _, _, index = download(108)
+    if not missing <= index.keys():
+        raise ValueError('Incomplete Solomon finale index')
+    data['quests'].update({key:index[key] for key in sorted(missing)})
+    save(ROOT/'quest_spots.json', data)
 
 
 def build():

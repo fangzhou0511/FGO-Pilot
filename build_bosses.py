@@ -5,7 +5,7 @@ from pathlib import Path
 from time import sleep
 from urllib.request import urlopen
 
-from build_spots import build as build_spots
+from build_spots import add_missing_pillars, build as build_spots
 from session_state import save
 
 ROOT = Path(__file__).resolve().parent
@@ -38,6 +38,7 @@ def fetch(job):
 def build():
     path = ROOT / 'quest_spots.json'
     meta = json.loads(path.read_text('utf-8-sig')) if path.is_file() else build_spots()
+    add_missing_pillars(meta)
     out = ROOT / 'bosses.json'
     partial = ROOT / 'bosses.partial.json'
     cache = {}
