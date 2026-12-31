@@ -1239,6 +1239,14 @@ def stale(before,after,x,y):
   return cv.resize(a[max(0,y-28):y+29,max(0,x-58):x+59],(24,12))
  return cv.absdiff(patch(before),patch(after)).mean()>28 or cv.absdiff(cv.resize(before,(48,27)),cv.resize(after,(48,27))).mean()>30
 
+def ticket_changed(before,after):
+ # The amount can change without moving the confirmation button.
+ for y,b,x,r in ((60,161,188,579),(172,217,227,558),(226,256,462,564),
+                 (273,303,462,564),(341,377,413,562)):
+  diff=cv.absdiff(before[y:b,x:r],after[y:b,x:r])
+  if diff.mean()>3 or (diff.max(axis=2)>48).sum()>30:return True
+ return False
+
 def skill_snapshot(plan):
  return (master_plan,pending,target_sent_at,skill_times.copy(),third,ibuki_front,deepcopy(plan))
 
@@ -1430,7 +1438,8 @@ def main():
     checked_panel=skill_panel(a)
    elif not acts or acts[0][0].startswith(('技能御主','教程','确认技能')) or farm.awaiting_start:
     rows=read(a)
-   reason=danger_reason(rows)
+   safety_rows=farm.reward.safety_rows(rows) if batch and exclusive and farm.reward else rows
+   reason=danger_reason(safety_rows)
    if reason=='等待加载小贴士':
     plan=restore_skills(before_skills)
     if now-since>90:
@@ -1533,6 +1542,7 @@ def main():
     label=acts[0][0]
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
     if (expired or stale(im,after,x,y) or (check_bars and (np_obscured(after) or np_changing(im,after))) or
+        label=='确认魔力棱镜兑换呼符' and ticket_changed(im,after) or
         label=='关闭无法使用宝具' and not card_notice(after) or
         checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or
         label=='高等级助战' and support_levels.changed(im,after,y-30) or

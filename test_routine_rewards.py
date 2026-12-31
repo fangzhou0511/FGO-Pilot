@@ -160,6 +160,56 @@ class RewardTests(unittest.TestCase):
         self.wall=self.wall.replace(month=7)
         self.tap(self.start('tickets'),SHOP,'进入魔力棱镜兑换')
 
+    def test_standard_ticket_catalog_slider_and_receipt(self):
+        from auto_grind import danger_reason,ticket_changed
+        r=self.start('tickets')
+        description='兑换1张可进行1次圣晶石召唤的呼符'
+        base=[BACK,SHOP[1],('菜单',712,392)]
+        partial=base+[('呼符',462,366),(description,538,396),('剩余',556,175),('剩余',556,295)]
+        listing=base+[('呼符',462,161),(description,538,191),('剩余',556,211),
+                      ('30日',515,229),('5次',596,229),('20',711,229)]
+        selector=base+[('呼符',308,75),(description,384,105),('5次',443,143),('20',557,144),
+                       ('最小',167,175),('最大',602,175),('5',602,196),('+',546,198),
+                       ('需要魔力棱镜',255,242),('交换呼符',239,287),('兑换后追加至所持道具中',384,320),
+                       ('取消',281,359),('交换',488,358),('5全职阶的经验',548,310)]
+        one=selector+[('20个',534,242),('1个',541,288)]
+        five=selector+[('100个',529,242),('5个',539,289)]
+        receipt=base+[('成功获得',385,141),('『呼符x5』。',381,161),('追加至所持道具中',384,211),
+                      ('所持2个→7个',384,241),('关闭',384,337)]
+        self.assertIsNone(self.decide(r,listing).action)
+        self.assertEqual(danger_reason(r.safety_rows(listing)),'圣晶石保护')
+        self.tap(r,SHOP,'进入魔力棱镜兑换')
+        self.assertFalse(danger_reason(r.safety_rows(listing)))
+        self.assertEqual(danger_reason(r.safety_rows(listing+[('使用圣晶石',531,241)])),'圣晶石保护')
+        self.tap(r,partial,'翻阅兑换商品')
+        im=IM.copy()
+        im[208:237,620:649]=(82,229,95)
+        self.assertFalse(self.decide(r,listing).action)
+        for extra in ('圣晶石','使用圣晶石','是否交换','新年限定','支付','取消'):
+            self.assertFalse(self.page(r,listing+[(extra,514,180)],im).action,extra)
+        self.page(r,listing,im,'选择呼符')
+        im[123:152,465:494]=(82,229,95)
+        self.assertEqual(len(self.page(r,one,im,'选择最大兑换数量').action),6)
+        self.assertFalse(self.page(r,five,im).action)
+        before=im.copy()
+        im[194:198,253:513]=(230,171,42)
+        self.assertTrue(ticket_changed(before,im))
+        self.assertFalse(ticket_changed(im,im.copy()))
+        for extra in ('圣晶石','稀有魔力棱镜','120个','确认召唤','购买','新年限定','兑换其他道具'):
+            self.assertFalse(self.page(r,five+[(extra,531,241)],im).action,extra)
+        self.assertFalse(self.page(r,selector+[('99个',527,242),('5个',539,289)],im).action)
+        self.assertFalse(self.page(r,five,IM).action)
+        self.assertEqual(self.page(r,five,im).status,'wait')
+        self.page(r,five,im,TICKET)
+        self.assertFalse(self.decide(r,receipt+ [('所持2个→6个',383,240)]).all_done)
+        self.assertFalse(r.receipt.exists())
+        self.assertEqual(self.decide(r,receipt).status,'done')
+        home=self.start('home')
+        self.tap(home,receipt,'关闭呼符兑换结果')
+        self.assertFalse(danger_reason(home.safety_rows(listing)))
+        self.tap(home,listing,'返回上级页面')
+        self.assertEqual(self.decide(self.start('tickets'),listing).status,'done')
+
     def test_ticket_confirmation_requires_provenance_and_totals(self):
         r=self.start('tickets')
         for rows in (dialog(),ITEMS,SHOP+[('是否',383,204)]):

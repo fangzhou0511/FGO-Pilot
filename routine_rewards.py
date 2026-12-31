@@ -29,6 +29,7 @@ RATIO = re.compile(r'(?<!\d)(\d{1,4})/(\d{1,4})(?!\d)')
 TABS = {'daily':r'每日|每日任务|日常|日常任务','weekly':r'每周|每周任务|周常|周常任务'}
 FREE = ('免费友情十连','确认免费友情十连')
 TICKET = '确认魔力棱镜兑换呼符'
+TICKET_TEXT = '兑换1张可进行1次圣晶石召唤的呼符'
 
 
 def _norm(value):
@@ -37,6 +38,23 @@ def _norm(value):
 
 def _unique(items):
     return items[0] if len(items)==1 else None
+
+
+def _green_cube(im,x,y):
+    b,g,r=im[y-14:y+15,x-14:x+15].astype(np.int16).transpose(2,0,1)
+    return ((g>146)&(g>r+30)&(g>b+20)).mean()>.38
+
+
+def _ticket_received(p,n):
+    if not (1<=n<=5 and p.one('成功获得',345,130,420,151) and
+            p.one(fr'『呼符[×x]{n}』。?',320,152,449,175) and
+            p.one('追加至所持道具中',313,198,459,222) and
+            p.one('关闭',355,320,418,356)):
+        return False
+    stock=p.one(r'所持\d+个→\d+个',312,226,453,257)
+    if not stock or re.search('是否|取消|再次|消耗|使用|购买|确认|决定|不足',p.text):return False
+    before,after=map(int,re.findall(r'\d+',stock[0]))
+    return after-before==n
 
 
 class Screen:
@@ -260,6 +278,7 @@ class Rewards:
         self.prepared=self.proposal=self._candidate=None
         if self._permanent(name):self.owner=True
         if name=='进入魔力棱镜兑换':self.phase='shop'
+        elif name=='关闭呼符兑换结果':self.phase='post_ticket'
         elif name=='选择呼符':
             self.ticket_count=self._pending
             self.phase='selected'
@@ -291,6 +310,24 @@ class Rewards:
             return self._stop('已看到完成画面，记录异常，请核实')
         return self._done('本月已兑换呼符'+str(self.ticket_count)+'张' if self.kind=='tickets' else '已确认免费友情十连结果')
 
+    def safety_rows(self,rows):
+        """Only the item's exact description names a summon. Keep every cost and warning."""
+        returning=self.kind=='home' and self.phase=='post_ticket'
+        if not returning and (self.kind!='tickets' or self.phase not in ('shop','selected','max','ticket_sent')):
+            return rows
+        p=Screen(rows)
+        if not p.one(r'达[·・]?芬奇工房',604,5,746,38):return rows
+        item=p.one('呼符',440,55,489,382)
+        if (self.phase=='shop' or returning) and item and not p.modal():
+            desc=p.one(TICKET_TEXT,506,item[2]+22,574,item[2]+38)
+        elif (not returning and self.phase!='shop' and p.one('呼符',288,63,328,88)
+              and p.one('交换呼符',206,275,275,300) and p.one('需要魔力棱镜',205,231,313,257)
+              and p.one('交换',454,341,524,374) and p.one('取消',248,342,313,375)):
+            desc=p.one(TICKET_TEXT,356,94,406,116)
+        else:return rows
+        if not desc:return rows
+        return [('常规呼符说明' if (_norm(s),x,y)==desc else s,x,y) for s,x,y in rows]
+
     def decide(self,rows,im,now=None):
         now=time.monotonic() if now is None else now
         if self.started is None:self.started=now
@@ -299,7 +336,7 @@ class Rewards:
         if periods(self.clock())[self.kind]!=self.period:return self._stop('国服周期已刷新，重新识别')
         if self.steps>=40 or now-self.started>160:return self._stop('日常任务超时，核对当前画面')
         if getattr(im,'shape',None)!=(432,768,3) or im.dtype!=np.uint8:return self._stop('需要768×432游戏画面')
-        page=Screen(rows)
+        page=Screen(self.safety_rows(rows))
         d=self._decide(page,im,now)
         if d.status!='action':
             self._candidate=None
@@ -342,7 +379,7 @@ class Rewards:
         if self.owner:
             return self._after_spend(p,now)
         if self.kind=='tickets' and self.phase in ('selected','max'):
-            return self._ticket_dialog(p,now)
+            return self._ticket_dialog(p,now,im)
         login=self._login(p)
         if login is not None:return login
         if p.matches('领取确认|领取结果',280,0,495,125):
@@ -356,10 +393,12 @@ class Rewards:
             no=p.one(r'取消|否|结束|不继续',81,201,394,413)
             if no and not PAID.search(text) and not re.search('恢复|消耗|使用|兑换',text):
                 return self._tap('退出连战',no)
-        if self.kind in ('home','friend') and re.search('兑换完成|交换完成|兑换成功|交换成功',text):
+        if self.kind in ('home','friend') and re.search('兑换完成|交换完成|兑换成功|交换成功|成功获得',text):
             receipt=self.root/('tickets-'+periods(self.clock())['tickets']+'.done')
             close=p.one('关闭|OK',241,240,520,407)
             if (receipt.is_file() and close and '呼符' in text and not PAID.search(text)
+                    and ('成功获得' not in text or any(_ticket_received(p,n) and
+                         receipt.read_text('utf8')==str(n) for n in range(1,6)))
                     and not re.search('是否|取消|再次|使用|购买|消耗',text)):
                 return self._tap('关闭呼符兑换结果',close)
         if p.modal():return self._stop('未核实的弹窗，停止操作')
@@ -370,7 +409,7 @@ class Rewards:
         if self.kind in QUESTS and p.one(r'御主任务|御主的任务',480,0,766,58):
             return self._mission(p,im,now)
         if self.kind=='tickets' and p.one(r'达[·・]?芬奇工房|魔力棱镜[交兑]换',480,0,766,58):
-            return self._shop(p)
+            return self._shop(p,im)
         if self.kind=='friend' and p.one(r'召唤|友情点召唤|友情召唤',487,0,767,58):
             return self._friend(p)
         if self.at is not None and now-self.at<5:return self._wait('等待识别目标页面')
@@ -535,7 +574,7 @@ class Rewards:
             return self._stop('十连按钮的免费或消耗信息不明确')
         return self._tap(FREE[0],btn)
 
-    def _shop(self,p):
+    def _shop(self,p,im):
         if re.search(r'确认|是否|付费|购买|充值|消耗圣|使用圣',p.text):return self._stop('商店存在未核实交易')
         entry=p.one(r'魔力棱镜[交兑]换',437,71,722,359)
         if entry and p.one('达[·・]?芬奇工房',542,0,767,53):
@@ -557,16 +596,49 @@ class Rewards:
             return self._stop('非每月常规呼符')
         qty=p.one(r'(?:剩余|剩余次数:?)?[0-5]次',516,y+15,649,y+83)
         price=p.one(r'(?:[×x]|魔力棱镜[×x]?)?20(?:个)?',649,y+9,747,y+83)
-        if re.search('已售罄|已兑换完|售罄|已交换完',row):return self._done('本月常规呼符已售罄')
+        if re.search('已售罄|已兑换完|售[罄馨]|已交换完',row):return self._done('本月常规呼符已售罄')
         if not qty or not price:return self._stop('呼符剩余次数或单价20未确认')
+        if '常规呼符说明' in p.text and (not p.one('常规呼符说明',506,y+22,574,y+38)
+                or abs(qty[2]-price[2])>5 or not _green_cube(im,634,price[2]-6)):
+            return self._stop('未核实呼符行的普通魔力棱镜')
         count=int(re.search('[0-5]',qty[0])[0])
         if count==0:return self._done('呼符剩余0次')
         self._pending=count
         return self._tap('选择呼符',('',x,y+22))
 
-    def _ticket_dialog(self,p,now):
+    def _slider(self,p,im,now):
+        n=self.ticket_count
+        button=p.one('交换',454,341,524,374)
+        if (not button or not 1<=n<=5 or not p.one('常规呼符说明',356,94,406,116)
+                or not p.one(f'{n}次',424,132,460,153) or not p.one('20',539,132,577,153)
+                or not _green_cube(im,479,137) or not p.one('最小',143,162,195,184)
+                or not p.one('最大',574,162,626,184) or not p.one(str(n),583,186,622,210)
+                or not p.one('兑换后追加至所持道具中',338,311,432,332)
+                or re.search('限定|赠品|其他|额外|确认|决定|是否|消耗|使用|不足|稀有|付费|召唤',p.text)):
+            return self._stop('无法核实常规呼符的兑换数量和货币')
+        cost=p.one(r'\d+个',457,227,579,257)
+        amount=p.one(r'\d+个',457,273,579,302)
+        if not cost or not amount or len(p.matches(r'.+',179,227,587,302))!=4:
+            return self._stop('未核实需要魔力棱镜与交换呼符两栏')
+        count=int(amount[0][:-1])
+        if not 1<=count<=n or int(cost[0][:-1])!=20*count:
+            return self._stop('交换数量与魔力棱镜总价不匹配')
+        if count==1 and n>1 and self.phase=='selected':
+            return self._swipe('选择最大兑换数量',253,196,505,196,500)
+        if count!=n:
+            if self.phase=='max' and now-self.at<5:return self._wait('等待数量滑块')
+            return self._stop('呼符数量不是已核实的剩余次数')
+        bar=im[194:198,253:513].astype(np.int16)
+        if n>1 and (self.phase!='max' or (bar[:,:,0]-bar[:,:,2]).mean()<90):
+            return self._stop('滑块位置与兑换数量不符')
+        return self._tap(TICKET,button)
+
+    def _ticket_dialog(self,p,now,im):
         if PAID.search(p.text) or re.search('灵基变还|期间限定|福袋|友情点|付费|购买|不足|不可兑换',p.text):
             return self._stop('兑换包含其他货币、道具或余额不足')
+        if ('常规呼符说明' in p.text or p.one('交换呼符',206,275,275,300)
+                or p.one('最小',143,162,195,184)):
+            return self._slider(p,im,now)
         body=p.area(119,65,651,378)
         if not p.one('取消',129,220,366,400):
             if self.at is not None and now-self.at<5 and not p.modal():return self._wait('等待呼符交换窗口')
@@ -602,6 +674,7 @@ class Rewards:
         elapsed=now-self.at
         if PAID.search(p.text):return self._stop('交易后出现其他货币，暂停核实')
         if self.kind=='tickets':
+            if _ticket_received(p,self.ticket_count):return self._complete()
             if ('呼符' in p.text and re.search(r'交换完成|兑换成功|兑换完成|交换成功|已获得呼符',p.text)
                     and not re.search('取消|是否|再次|未完成',p.text)):
                 return self._complete()
