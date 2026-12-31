@@ -174,11 +174,36 @@ def rate(a,x):
  # A two-digit "10" must never match the first two digits of "100".
  s,n=max(((sim(g[:,0 if n==100 else 15:59],t),n) for n,t in _rates()),default=(0.,0))
  return n if s>.66 else 0
+
+# The red NP seal floats several pixels with the NP card. A single red
+# diagonal (or a solid red Buster background) must not count as a cross.
+def _seal_masks():
+ yy,xx=np.mgrid[-10:11,-10:11]
+ return tuple(mask.astype(np.float32)/np.float32(mask.sum()) for mask in (
+     abs(yy-xx)<=1,abs(yy+xx)<=1,
+     (abs(abs(yy)-abs(xx))>3)&(abs(xx)<9)&(abs(yy)<9)))
+
+_SEAL_MASKS=_seal_masks()
+
+def sealed_np(a,x):
+ if x not in (246,385,523):return False
+ b,g,r=cv.split(a[107:143,x-55:x-28].astype(np.int16))
+ red=(r>148)&(g<110)&(r-b>92)&(r-g>78)
+ if red.sum()<80:return False
+ band=a[114:138,x-23:x+58]
+ letters=(np.ptp(band,axis=2)<85)&(band.min(axis=2)>140)
+ if letters.sum()<200 or letters.any(axis=0).sum()<43:return False
+ mask=red.astype(np.float32)
+ left,right,fill=(cv.matchTemplate(mask,k,cv.TM_CCORR) for k in _SEAL_MASKS)
+ both=np.minimum(left,right)
+ return bool(((both>.6)&(both-fill>.47)).any())
+
 def unable(a,x,y,rows=()):
  # A yellow broken card beside a dark neutral text band. Check both
  # regions so a gold NP title or a bright warning alone cannot hide a card.
  if any(abs(x-u)<44 and abs(y-v)<15 and re.search('无法行动|不能行动|宝具封印',s)
         for s,u,v in rows):return True
+ if y==124 and sealed_np(a,x):return True
  b,g,r=cv.split(a[y-13:y+14,x-60:x-29].astype(np.int16))
  yellow=(r>148)&(g>133)&(b<135)&(r-b>65)&(g-b>60)&(abs(r-g)<66)
  if not 100<=yellow.sum()<=350 or ((r<92)&(g<92)&(b<92)).sum()<225:return False
@@ -202,7 +227,6 @@ def played_cards(a,rows=()):
    for s,u,v in rows:
     if abs(u-x)<32 and abs(v-y)<13 and s in ('行动一','行动二'):
      positions[x]=1 if s=='行动一' else 2
-   if y!=306:continue
    zoom=cv.resize(a[y-24:y+24,x-64:x+64],(64,24),interpolation=cv.INTER_AREA)
    for crop in (a[y-11:y+12,x-30:x+26],zoom[1:24,2:58]):
     b,g,r=cv.split(crop)

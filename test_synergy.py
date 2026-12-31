@@ -10,6 +10,59 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_np_seal_floats_but_never_locks_busters(self):
+        import numpy as np
+        for x in (246,385,523):
+            for y in (121,125,129):
+                frame=np.zeros((432,768,3),np.uint8)
+                yy,xx=np.mgrid[-10:11,-10:11]
+                badge=frame[y-10:y+11,x-52:x-31]
+                badge[abs(xx-yy)<=1]=(25,51,216)
+                frame[117:137:2,x-22:x+49]=220
+                self.assertFalse(tactics.sealed_np(frame,x))
+                badge[abs(xx+yy)<=1]=(25,51,216)
+                self.assertEqual(tactics.locked_cards(frame),{x})
+                self.assertFalse(tactics.unable(frame,x,303))
+                frame[117:137,x-22:x+49]=0
+                self.assertFalse(tactics.sealed_np(frame,x))
+                frame[117:137:2,x-22:x+49]=220
+                badge[:]=(25,51,216)
+                self.assertFalse(tactics.sealed_np(frame,x))
+
+    def test_partial_np_and_second_normal_fill_one_slot(self):
+        import numpy as np
+        frame=np.zeros((432,768,3),np.uint8)
+        for x,y,strokes in ((246,127,[10]),(691,306,[4,17])):
+            patchbox=frame[y-11:y+12,x-30:x+26]
+            patchbox[3:19:2,:34]=255
+            for i in strokes:patchbox[i,42:]=255
+        played=tactics.played_cards(frame)
+        self.assertEqual(played,{246:1,691:2})
+        nps=[('兽冠',246,113),('就绪宝具',523,113)]
+        values=dict(zip(tactics.XS,(6,1,3,2,9)))
+        self.assertEqual(tactics.restricted_hand(nps,values,{},{},{},{},{523},played),([],[77]))
+
+    def test_close_only_np_notice_and_bound_alternating_retry(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('无法使用宝具',385,203),('关闭',384,268)]
+        self.assertFalse(g.close_np_notice(im,rows))
+        im[251:285,335:435]=210
+        close=g.close_np_notice(im,rows)
+        self.assertEqual(close,[('关闭无法使用宝具',384,268)])
+        for bad in (rows[:-1],rows[1:],rows+[('消耗圣晶石',323,241)],
+                    rows+[('支付',300,258)],[rows[0],('关闭',502,268)]):
+            self.assertFalse(g.close_np_notice(im,bad))
+        attempts=[]
+        np_card=[('就绪宝具',523,113)]
+        for _ in range(2):
+            self.assertTrue(g.card_attempts(attempts,np_card))
+            self.assertTrue(g.card_attempts(attempts,close))
+        self.assertFalse(g.card_attempts(attempts,np_card))
+        self.assertTrue(g.card_attempts(attempts,[('攻击',680,360)]))
+        self.assertTrue(g.card_attempts(attempts,np_card))
+
     def test_enkidu_upgraded_charge_and_divine_combo(self):
         key=('恩奇都','lancer')
         def step(percent,level):

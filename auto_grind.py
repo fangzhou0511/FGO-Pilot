@@ -259,8 +259,35 @@ def hold_for_boss(im,wave,danger,rescue):
  if wave_pair(im) not in ((1,2),(1,3),(2,3)):return False
  return tactics.hold_burst(im,wave,party_ai.own,active_role(),read=ocr.text_rec)
 
+def card_notice(im):
+ # A message box can leave the speed button, NP titles and Return visible.
+ return ((im[251:285,335:435].min(axis=2)>180).mean()>.66 and
+         (im[188:219,161:607].max(axis=2)<87).mean()>.82)
+
+def close_np_notice(im,rows):
+ if not card_notice(im) or danger_reason(rows):return []
+ if any(re.search('支付|圣晶|确定|取消|决定|购买|重试|是否|撤退|放弃',s) for s,_,_ in rows):return []
+ if (any(t=='无法使用宝具' and abs(x-384)<25 and abs(y-203)<12 for t,x,y in rows)
+     and any(t=='关闭' and abs(x-384)<18 and abs(y-268)<10 for t,x,y in rows)):
+  return [('关闭无法使用宝具',384,268)]
+ return []
+
+def card_attempts(history,acts):
+ # Count targets across an entire hand. An alternating dialog and card
+ # pair would defeat a guard comparing only adjacent action lists.
+ if not acts:return True
+ if acts[0][0] in ('攻击','开始任务','战斗结算','开始战斗'):
+  history.clear()
+ for label,x,y,*_ in acts:
+  if ((x in (246,385,523) and y==113) or (x in tactics.XS and y==300)
+      or label=='关闭无法使用宝具'):
+   if history.count((x,y))>=2:return False
+   history.append((x,y))
+ return True
+
 def choose(im,attack_hint=None):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
+ if card_notice(im):return []
  wave=tactical_wave(im,attack_hint)
  danger=tactics.enemy_gauges(im)[0]
  rescue=wave in (1,2) and tactics.rescue_single(im,party_ai.own,active_role())
@@ -998,6 +1025,7 @@ def waiting_for_skill(label,age):
 def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  # The Attack button remains visible underneath a skill dialog even when
  # its decision button is unreadable. Suppress all other recognizers then.
+ if card_notice(im) and match(im[:80,620:],speed)>.76:return [],True
  modal=(match(im[85:129,315:455],skill_confirm)>.88 or
         match(im[92:140,310:460],target_title)>.87)
  if waiting and not modal and (age<2 or np_obscured(im)):return [],False
@@ -1159,6 +1187,7 @@ def main():
  last=None
  since=report=0
  previous=[]
+ hand_attempts=[]
  repeats=0
  navigation=[]
  nav=Navigation()
@@ -1284,6 +1313,11 @@ def main():
      party_ai.tries=party_ai.waves=0
    support_snapshot=party_ai.support_state() if any('助战选择' in s for s,_,_ in rows) else None
    if not reason and (now-since>125 or now-last_sent>165):reason='画面无进展'
+   if not exclusive and not acts and not reason and recovery_moves is None and not loading_page(rows):
+    if any(t=='无法使用宝具' for t,_,_ in rows):
+     modal=True
+     acts=close_np_notice(im,rows)
+     if not acts:reason='宝具不可用提示需要核对'
    if not exclusive and not acts and not modal and not reason and recovery_moves is None and not loading_page(rows):
     block_dialog=False
     if not LOCAL_PROFILE:
@@ -1343,6 +1377,7 @@ def main():
     label=acts[0][0]
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
     if (expired or stale(im,after,x,y) or (check_bars and (np_obscured(after) or np_changing(im,after))) or
+        label=='关闭无法使用宝具' and not card_notice(after) or
         checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or
         label=='高等级助战' and support_levels.changed(im,after,y-30) or
         label in ('开始任务','开始战斗') and party_ai.formation(after)!=acts or
@@ -1361,6 +1396,9 @@ def main():
     exit_reason='同一动作无响应 '+str(acts[0])
     break
    if acts and (repeats<3 or (acts[0][0] in ('战斗结算','翻页找输出','剧情跳过') and repeats<6)):
+    if not card_attempts(hand_attempts,acts):
+     exit_reason='同一手牌重复选择，请检查宝具封印或行动限制'
+     break
     if acts[0][0]=='开始任务' and Path('REVIEW_PARTY').exists():
      exit_reason='检查队伍'
      break
