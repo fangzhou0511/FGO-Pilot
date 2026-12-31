@@ -26,11 +26,15 @@ class ResumeIOS:
   """None delegates to normal play. [] waits, including between title screens."""
   def at(pattern,x,y,dx=44,dy=17):
    return [(u,v) for s,u,v in rows if abs(u-x)<=dx and abs(v-y)<=dy and re.fullmatch(pattern,s,re.I)]
-  # The end of Part 1 returns to the title. Use exactly the same last-server
-  # verification as a reconnect, only on a previously enabled installation.
-  title=at('清除缓存',70,348) and at('区服选择',697,348) and at('点击屏幕',384,325)
-  if (self.enabled and not self.phase and story_key=='1000822-1'
-      and activity=='剧情' and title):
+  # Part 2 places the subtitle where the original entry prompt was.
+  # An entry still requires a full round trip through the last-server list.
+  part2=at('异闻带宇宙',440,328,31,13)
+  y=366 if part2 else 325
+  title=(at('清除缓存',70,348) and at('区服选择',697,348)
+         and at('点击屏幕',384,y,42,15) and sum(s=='点击屏幕' for s,_,_ in rows)==1)
+  ending=(activity=='剧情' and story_key in ('1000822-1','3000008-1'))
+  if (self.enabled and not self.phase and ending and title
+      and bool(part2)==(story_key=='3000008-1')):
    self.phase='title'
   if self.phase or any('支援角色不存在' in s for s,_,_ in rows):
    if re.search('引继|更换账号|切换账号|验证码|账号登录|密码|充值|支付|是否|圣晶石|购买|删除|替换存档', ''.join(s for s,_,_ in rows)):
@@ -44,7 +48,7 @@ class ResumeIOS:
     return [('退出失效助战',384,339)],''
    return [],'助战失效提示不完整'
   if not self.phase:return None,''
-  profile=(story_key=='1000822-1' and activity=='剧情'
+  profile=(ending
            and at('从者资料更新[！!]',384,199) and at('关闭',264,339)
            and at('确认简介',504,339) and sum(s=='关闭' for s,_,_ in rows)==1)
   if self.phase=='entering' and (at('终端',731,20) or at('战斗场次',492,14) or profile):
@@ -59,7 +63,7 @@ class ResumeIOS:
    return [],'上次区服未确认为iOS'
   if title:
    if self.phase=='title':return [('查看上次区服',697,348)],''
-   if self.phase=='verified':return [('进入已核对区服',384,325)],''
+   if self.phase=='verified':return [('进入已核对区服',384,y)],''
   if self.phase=='title' and at('请点击游戏界面',385,404):
    return [('继续加载标题',385,404)],''
   return [],''

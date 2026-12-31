@@ -85,6 +85,28 @@ class SolomonTests(unittest.TestCase):
         self.assertEqual(move(s,[('终端',730,20)]),(None,''))
         self.assertFalse(s.phase)
 
+    def test_new_title_after_prologue(self):
+        from recovery import ResumeIOS
+        title=[('清除缓存',72,348),('区服选择',696,348),('异闻带宇宙',440,328),('点击屏幕',384,366)]
+        menu=[('区服选择',385,80),('iOS',384,176),('哔哩安卓',384,246),
+              ('享游安卓',384,315),('上次选择',437,160)]
+        def step(s,rows,key='3000008-1'):
+            return s.decide(rows,'剧情',story_key=key)
+        self.assertIsNone(step(ResumeIOS(False),title)[0])
+        self.assertIsNone(step(ResumeIOS(True),title,'3000007-1')[0])
+        for i in range(len(title)):
+            self.assertIsNone(step(ResumeIOS(True),title[:i]+title[i+1:])[0])
+        self.assertTrue(step(ResumeIOS(True),title+[('切换账号',112,92)])[1])
+        s=ResumeIOS(True)
+        self.assertEqual(step(s,title)[0],[('查看上次区服',697,348)])
+        s.sent('查看上次区服')
+        self.assertTrue(step(s,menu[:-1]+[('上次选择',437,225)])[1])
+        self.assertEqual(step(s,menu)[0],[('确认上次iOS',384,176)])
+        s.sent('确认上次iOS')
+        self.assertEqual(step(s,title)[0],[('进入已核对区服',384,366)])
+        s.sent('进入已核对区服')
+        self.assertEqual(step(s,[('终端',731,20)]),(None,''))
+
     def test_credits_require_changed_lines_and_expire(self):
         from logic import EndingCredits
         import numpy as np
