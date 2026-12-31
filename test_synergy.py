@@ -456,8 +456,9 @@ class Synergy(unittest.TestCase):
         state={150:35,478:9,341:15,288:20,532:29}
         np_card=[('伊吹御灵·八脉怒涛',246,113)]
         pair=[('普通指令卡',537,300),('普通指令卡',231,300)]
+        group=[['敌人A','lancer',98000],['敌人B','lancer',130000]]
         with patch.multiple(party,own=True,borrowed_role='ibuki_castoria',preferences={},
-                            quest_key='1000721-1',mode='aoe',fixed_party=False), \
+                            BOSSES={'test':dict(end=group,waves=3)},quest_key='test',mode='aoe',fixed_party=False), \
              patch.multiple(g,ibuki_front=True,skill_times=state,wave_pair=lambda a:(2,3),
                             match=lambda *_:.84),patch.object(g.time,'monotonic',return_value=44), \
              patch.object(g,'ocr',create=True) as ocr,patch.object(tactics,'faces',return_value={}), \
@@ -466,6 +467,8 @@ class Synergy(unittest.TestCase):
                 ocr.text_rec.return_value=([(count,.99),('93,220',.97),(hp,.98)],None)
                 return g.ibuki_prehit(im,np_card,cards)
             self.assertEqual(plan(),pair+np_card)
+            with patch.object(party,'BOSSES',{}):self.assertFalse(plan())
+            with patch.dict(party.BOSSES['test'],waves=2):self.assertFalse(plan())
             self.assertFalse(plan('还剩2名'))
             self.assertFalse(plan(hp='3,220'))
             self.assertFalse(plan(cards=pair[:1]))
