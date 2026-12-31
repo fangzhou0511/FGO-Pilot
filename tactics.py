@@ -10,11 +10,15 @@ SAMPLES=Path(__file__).resolve().parent/'samples'
 
 XS=(77,231,384,537,691)
 
-def pending_reinforcements(text):
+def enemy_count(text):
  # The NP animation sometimes covers the last character of the enemy counter.
+ # The captain encounter starts with a hundred enemies on the roster.
  label=unicodedata.normalize('NFKC',text).replace(' ','')
- m=re.fullmatch(r'还剩([1-9]\d?)(?:名|久)?',label)
- return bool(m and int(m[1])>3)
+ m=re.fullmatch(r'还剩(100|[1-9]\d?)(?:名|久)?',label)
+ return int(m[1]) if m else None
+
+def pending_reinforcements(text):
+ return (enemy_count(text) or 0)>3
 
 # These story phases can end once the enemy has fired. Draining it
 # repeatedly can prolong the fight, even when the enemy gauge is full.

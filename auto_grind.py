@@ -182,8 +182,8 @@ def remaining_enemies(im,threshold=.85):
  records=ocr(strip,use_det=False,use_cls=False)[0] or []
  counts=[]
  for label,conf in records:
-  m=re.fullmatch(r'还剩([1-9]\d?)(?:名|久)?',unicodedata.normalize('NFKC',label).replace(' ',''))
-  if m and conf>=threshold:counts.append(int(m[1]))
+  count=tactics.enemy_count(label)
+  if count and conf>=threshold:counts.append(count)
  return min(counts,default=None)
 
 def portable_battle_rows(im,rows):
@@ -1741,6 +1741,11 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  except TacticHandoff:
   if waiting:return [],False
   raise
+ # During the fade back from a skill, a missing support badge makes the
+ # full team look like a lone attacker. Do not spend S3 on that reading.
+ # The caller restores tentative cooldowns while waiting for another frame.
+ if (waiting and not modal and party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
+     and not ibuki_front and acts and acts[0][0]=='技能水伊吹自充'):return [],False
  if modal or acts:return acts,modal
  # A lingering subtitle can cover the names or charge gauges. Re-read a
  # fresh frame before giving up on an assisted NP. Only captions extend the wait.

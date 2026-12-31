@@ -221,6 +221,15 @@ class Skills(unittest.TestCase):
             self.assertEqual(g.local_actions(im,True,3),(attack,False))
             g.ibuki_front=False
             self.assertEqual(g.local_actions(im,True,3),([],False))
+            # The Attack button can light up before the support badge.
+            battery=[('技能水伊吹自充',150,349)]
+            with patch.object(g,'buffs',return_value=battery):
+                self.assertEqual(g.local_actions(im,True,2.56,last_action='技能指定第1位'),([],False))
+                self.assertEqual(g.local_actions(im,False,5.1),(battery,False))
+                with patch.object(g,'ibuki_front',True):
+                    self.assertEqual(g.local_actions(im,True,3),(battery,False))
+                with patch.object(g.party_ai,'borrowed_role','single'):
+                    self.assertEqual(g.local_actions(im,True,3),(battery,False))
             g.party_ai.borrowed_role='single'
             self.assertEqual(g.local_actions(im,True,3),(attack,False))
 
@@ -252,6 +261,23 @@ class Skills(unittest.TestCase):
         self.assertEqual(g.dim_wave(a,refs+[(ref,(1,2))]),(0,0))
         self.assertEqual(g.dim_wave(a*0,refs),(0,0))
         self.assertEqual(g.dim_wave(a,[(ref*0,(1,3))]),(0,0))
+
+    def test_reinforcement_counter_includes_exactly_one_hundred(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.object(g,'ocr',create=True) as reader,patch.object(g,'wave_pair',return_value=(1,1)):
+            for text in ('还剩100名','还剩 １００ 久','还剩100'):
+                reader.return_value=([(text,.99)],None)
+                self.assertTrue(g.tactics.pending_reinforcements(text))
+                self.assertEqual(g.remaining_enemies(im),100)
+                self.assertEqual(g.tactical_wave(im),1)
+            for text in ('还剩101名','还剩1000名','还剩10O名','还剩00名','100名'):
+                reader.return_value=([(text,.99)],None)
+                self.assertFalse(g.tactics.pending_reinforcements(text))
+                self.assertIsNone(g.remaining_enemies(im))
+            reader.return_value=([('还剩100名',.52)],None)
+            self.assertIsNone(g.remaining_enemies(im))
 
     def test_attack_hint_for_obscured_reinforcements(self):
         import auto_grind as g
