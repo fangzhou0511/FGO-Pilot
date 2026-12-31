@@ -28,11 +28,11 @@ def identify(name, cls, display):
     return matches[0] if len(matches) == 1 else None
 
 
-def plan(key, role, wave, ready, percent, available, danger=False):
+def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False):
     """Use the same wave policy as card selection. Re-read NP after each tap."""
     if not RULES.get(key) or role not in ('single', 'aoe'):
         return None
-    if wave in (1, 2) and 2 not in early_np(set(ready) | {2}, wave, False, role, [1], danger):
+    if wave in (1, 2) and 2 not in early_np(set(ready) | {2}, wave, False, role, [1], danger, rescue=rescue):
         return None
     full = 2 in ready
     if not full and (wave == 0 or not 0 <= percent < 100):

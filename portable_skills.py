@@ -7,7 +7,7 @@ import cv2 as cv
 import borrowed_skills
 import party_ai as party
 from portable_vision import normalize, screen, _rows
-from tactics import enemy_gauges, pending_reinforcements, rider_skills
+from tactics import enemy_gauges, pending_reinforcements, rescue_single, rider_skills
 
 
 PROTECTED = re.compile(
@@ -210,7 +210,8 @@ class SkillPlan:
         levels = [_percent(a,rows,i) for i in range(3)]
         ready = {i for i,v in enumerate(levels) if v==100}
         step = borrowed_skills.plan(actor, party.borrowed_role, _wave(rows), ready, levels[2],
-                                    available, danger=enemy_gauges(a)[0])
+                                    available, danger=enemy_gauges(a)[0],
+                                    rescue=rescue_single(a, party.own, party.borrowed_role))
         if step:
             skill, label = step
             return (3, (2,actor,skill), label)

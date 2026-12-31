@@ -36,6 +36,36 @@ class NPPrep(unittest.TestCase):
         self.assertIsNone(b.plan(self.k, 'castoria', 3, [2], 100, {1}))
         self.assertIsNone(b.plan(None, 'single', 3, [2], 100, {1}))
 
+    def test_borrowed_low_hp_prioritizes_single_np_and_its_buff(self):
+        import auto_grind as g
+        cards=[('兽冠',246,113),('石兵八阵',385,113),('就绪宝具',523,113)]
+        self.assertEqual(g.reserve_np(cards,2,False,'single',rescue=True),cards[-1:])
+        self.assertEqual(g.reserve_np(cards,1,False,'single',True,rescue=True),cards[1:])
+        self.assertEqual(g.reserve_np(cards[:2],2,False,'single',rescue=True),cards[:1])
+        self.assertEqual(g.reserve_np(cards,2,False,'single'),cards[:1])
+        self.assertEqual(g.reserve_np(cards,3,False,'single',rescue=True),cards)
+        self.assertEqual(b.plan(self.k,'single',2,[0,2],100,{1,2},rescue=True),(1,'技能助战·怪力'))
+        self.assertIsNone(b.plan(self.k,'single',2,[0,2],100,{2},rescue=True))
+        self.assertIsNone(b.plan(self.k,'single',2,[0],45,{1,2},rescue=True))
+
+    def test_low_hp_requires_tag_and_blue_bar_in_same_view(self):
+        import numpy as np
+        from tactics import rescue_single
+        for top,left,h,w in [(233,500,17,59),(65,534,14,51)]:
+            a=np.zeros((432,768,3),dtype=np.uint8)
+            probe=lambda:rescue_single(a,False,'single')
+            a[386:389,478:505]=(156,72,2)
+            self.assertFalse(probe())
+            a[top:top+h,left:left+w]=255
+            a[top:top+h,left:left+w:5]=[0,0,225]
+            self.assertTrue(probe())
+            self.assertFalse(rescue_single(a,False,'aoe'))
+            self.assertFalse(rescue_single(a,True,'single'))
+            a[386:389,478:539]=(156,72,2)
+            self.assertFalse(probe())
+            a[386:389]=0
+            self.assertFalse(probe())
+
     def test_mixed_and_wave_choice(self):
         m = ('摩根','berserker')
         self.assertEqual(b.plan(m,'aoe',1,[0,2],100,{1}),(1,'技能助战·渴望的魅力'))

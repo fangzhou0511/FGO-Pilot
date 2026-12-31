@@ -22,11 +22,30 @@ def pending_reinforcements(text):
 WAIT_ENEMY_NP = frozenset(('1000709-2', '1000709-3', '1000711-2'))
 
 
-def early_np(slots,wave,own,role,supports=(),danger=False,waver=()):
+def rescue_single(a,own,role):
+ # Both views show the same blue HP bar. The hand dims it, and moves
+ # the support tag from the portrait to the NP above the third slot.
+ if own or role!='single' or a.shape[:2]!=(432,768):return False
+ b,g,r=cv.split(a[386:389,478:557].astype(np.int16))
+ blue=((b>110)&(b>r+60)&(b>g+12)).sum(axis=0)>=2
+ if not blue[:3].any() or blue.sum()>33 or blue[36:].any():return False
+ if (a[387,517:554].max(axis=1)<85).mean()<.85:return False
+ for tag in (a[233:250,500:559],a[65:79,534:585]):
+  b,g,r=cv.split(tag.astype(np.int16))
+  red=(r>145)&(r>g+40)&(r>b+40)
+  if ((b>175)&(g>175)&(r>175)).mean()>.46 and .10<red.mean()<.40:
+   if all(part.sum()>10 for part in np.array_split(red,3,axis=1)):return True
+ return False
+
+
+def early_np(slots,wave,own,role,supports=(),danger=False,waver=(),*,rescue=False):
  # Zero-based frontline slots. With Vlad first, Castoria is third.
  if own and role=='ibuki_castoria':
   return ibuki_nps(slots,wave,danger)
  available=set(slots)-set(supports)
+ if rescue and not own and role=='single' and 2 in available:
+  control=[i for i in waver if danger and i in slots and i!=2][:1]
+  return control+[2]
  if danger:
   # Stop a charged enemy before saving damage for a later wave.
   # Only spend a control NP if its title is positively identified.

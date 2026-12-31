@@ -6,12 +6,25 @@ import cv2 as cv
 import numpy as np
 
 import portable_skills as p
+import portable_vision as v
+from test_portable import sample_hand
 
 
-def tag(im, x=500):
-    im[233:250,x:x+60] = 234
+def tag(im, x=500, y=233):
+    im[y:y+17,x:x+60] = 234
     for start,end in ((6,9),(18,24),(37,43)):
-        im[235:248,x+start:x+end] = (45,45,205)
+        im[y+2:y+15,x+start:x+end] = (45,45,205)
+
+
+def rescue_hand(*, crit=False, hp=26, badge=True):
+    im, rows = sample_hand()
+    rows = [('2/3' if s=='3/3' else s,x,y) for s,x,y in rows if crit or not s.startswith('100')]
+    if badge:
+        tag(im,534,65)
+    im[386:389,478:478+hp]=(234,120,28)
+    im[408,551:560]=(47,83,123)
+    im[138:153,487:559]=(80,219,249)
+    return im, rows
 
 
 def board(name='狂战士等级90坂田金时', percent=100, wave='3/3', count=1, badge=True):
@@ -22,7 +35,7 @@ def board(name='狂战士等级90坂田金时', percent=100, wave='3/3', count=1
         im[333:362,x-13:x+13] = (235,150,58)
     if badge:
         tag(im)
-    im[408,478:478+round(percent*.82),2] = 215
+    im[408,478:478+round(min(100,percent)*.82),2] = 215
     rows = [('战斗场次',491,16),(wave,546,16),('还剩%d名'%count,555,37),
             ('攻击',681,359),(name,494,423),(str(percent)+'%',540,399)]
     return im, rows
@@ -70,6 +83,47 @@ class PortableBorrowedTest(unittest.TestCase):
         self.assertFalse(p.SkillPlan().decide(rows,im,1))
         im, rows=board(percent=98)
         self.assertEqual(p.SkillPlan().decide(rows,im,1), [('技能助战·动物会话',478,349)])
+
+    def test_low_hp_early_buff_requires_verified_skill(self):
+        im, rows=board(percent=165,wave='2/3')
+        im[386:389,478:504]=(234,120,28)
+        plan=p.SkillPlan()
+        self.assertEqual(plan.decide(rows,im,1), [('技能助战·怪力',426,349)])
+        modal,prompt=dialog(im,rows)
+        self.assertEqual(plan.decide(prompt,modal,3), [('确认技能',510,254)])
+        self.assertFalse(plan.decide(rows,im,5))
+        for text in ('无法行动','技能封印','剩余'):
+            self.assertFalse(p.SkillPlan().decide(rows+[(text,426,349)],im,1))
+        im[386:389,504:544]=(234,120,28)
+        self.assertFalse(p.SkillPlan().decide(rows,im,1))
+
+    def test_rescue_only_uses_borrowed_np(self):
+        for crit in (True,False):
+            im,rows=rescue_hand(crit=crit)
+            im[138:153,210:282]=(80,219,249)
+            rows.append(('其他宝具',246,152))
+            actions=v.decide(rows,im,role='single')
+            self.assertEqual([a for a in actions if a[2]==113], [('就绪宝具',523,113)])
+            self.assertEqual(len(actions),3)
+            self.assertEqual(actions[0][2],113)
+        for params in ({'hp':65},{'hp':0},{'badge':False}):
+            im,rows=rescue_hand(**params)
+            self.assertTrue(all(y==300 for _,_,y in v.decide(rows,im,role='single')))
+        im,rows=rescue_hand(crit=True)
+        for params in ({'role':'aoe'},{'role':'single','own':True}):
+            self.assertTrue(all(y==300 for _,_,y in v.decide(rows,im,**params)))
+        im[138:153,487:559]=0
+        im[138:153,210:282]=(80,219,249)
+        self.assertTrue(all(y==300 for _,_,y in v.decide(rows+[('其他宝具',246,152)],im,role='single')))
+
+    def test_rescue_obeys_disabled_and_selected_cards(self):
+        im,rows=rescue_hand()
+        for text in ('无法行动','宝具封印','行动一'):
+            actions=v.decide(rows+[(text,523,124)],im,role='single')
+            self.assertEqual(len(actions),2 if text=='行动一' else 3)
+            self.assertTrue(all(y==300 for _,_,y in actions))
+        rows.extend([('行动一',77,306),('行动二',231,306)])
+        self.assertEqual(v.decide(rows,im,role='single'), [('就绪宝具',523,113)])
 
     def test_correct_class_badge_and_name_required(self):
         for display in ('骑兵等级90坂田金时','狂战士等级90摩根',''):

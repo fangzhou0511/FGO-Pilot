@@ -13,7 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from tactics import WAIT_ENEMY_NP, XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
-from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand
+from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand, rescue_single
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -212,7 +212,13 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
     chain = (not blocked and not played and roles[hand[0]]!='helper' and len({owners[x] for x in hand}) == 1
              and all(crits[x] == 100 for x in hand))
     threat=enemy_gauges(a)[0]
-    slots = [] if chain and not threat else np_slots(rows, a, ready, templates)
+    wave = next((int(s[0]) for s,x,y in rows if re.fullmatch('[12]/[23]0?',s)
+                 and s[0] < s[2] and 518 < x < 578 and y < 31), 0)
+    if not wave and any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47
+                        for s,x,y in rows):
+        wave=1
+    rescue = bool(wave and rescue_single(a, own, role))
+    slots = [] if chain and not (threat or rescue) else np_slots(rows, a, ready, templates)
     slots=[i for i in slots if NP_X[i] not in played]
     if slots:
         supports = [i for i in slots if any('石兵八阵' in s and abs(x-NP_X[i])<53
@@ -220,15 +226,12 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
         if quest in WAIT_ENEMY_NP:
             slots=[i for i in slots if i not in supports]
             supports=[]
-        if chain and not supports:
+        # Only a visible, usable and unplayed borrowed attack NP can break the chain.
+        rescue = rescue and 2 in slots and 2 not in supports
+        if chain and not (rescue or (threat and supports)):
             return [('普通指令卡', x, 300) for x in hand]
-        wave = next((int(s[0]) for s,x,y in rows if re.fullmatch('[12]/[23]0?',s)
-                     and s[0] < s[2] and 518 < x < 578 and y < 31), 0)
-        if not wave and any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47
-                            for s,x,y in rows):
-            wave=1
         if wave:
-            slots=early_np(slots,wave,own,role,supports,threat,supports)
+            slots=early_np(slots,wave,own,role,supports,threat,supports,rescue=rescue)
         elif len(supports)==1:
             slots=sorted(slots,key=lambda i:i!=supports[0])
     if blocked or played:

@@ -131,7 +131,7 @@ def stage(im):
  current,total=wave_pair(im)
  return 3 if total and current==total else current
 
-def reserve_np(result,wave,own,role,danger=False,*,intact=True):
+def reserve_np(result,wave,own,role,danger=False,*,intact=True,rescue=False):
  if party_ai.quest_key in tactics.WAIT_ENEMY_NP:
   result=[p for p in result if p[0]!='石兵八阵' and
           not (intact and own and role=='ibuki_castoria' and p[1]==385)]
@@ -145,7 +145,7 @@ def reserve_np(result,wave,own,role,danger=False,*,intact=True):
  supports=[i for i,p in cards.items() if p[0]=='石兵八阵' or
            (not own and i==1 and p[0]=='就绪宝具' and role in ('aoe','single'))]
  waver=[i for i,p in cards.items() if p[0]=='石兵八阵']
- return [cards[i] for i in tactics.early_np(cards,wave,own,role,supports,danger,waver)]
+ return [cards[i] for i in tactics.early_np(cards,wave,own,role,supports,danger,waver,rescue=rescue)]
 
 def remaining_enemies(im,threshold=.85):
  # One wave can contain several sets of three enemies. The index alone can't
@@ -211,6 +211,7 @@ def choose(im,attack_hint=None):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
  wave=tactical_wave(im,attack_hint)
  danger=tactics.enemy_gauges(im)[0]
+ rescue=wave in (1,2) and tactics.rescue_single(im,party_ai.own,active_role())
  held=set()
  result=[('月女神的纯洁之爱',523,113)] if match(im[105:199,458:590],orion)>.8 else []
  for name,t in [('裁定归灭之回剑',arjuna),('血染的王鬼',vlad),('五行山',monk),('贯穿死翔之枪',scathach),('群攻宝具',aoe),('单体宝具',single),('射杀百头',hercules),('摩根宝具',morgan),('誓约胜利之剑',saber)]:
@@ -219,7 +220,7 @@ def choose(im,attack_hint=None):
   for x in (246,385,523):
    if x in held or any(abs(x-p[1])<60 for p in result):continue
    if match(im[107:199,x-65:x+65],t)>.74:
-    if save:held.add(x)
+    if save and not (rescue and x==523):held.add(x)
     else:result.append((name,x,113))
     break
  for i,x in enumerate((246,385,523)):
@@ -246,7 +247,8 @@ def choose(im,attack_hint=None):
  result=[p for p in result if p[1] not in blocked and p[1] not in played]
  if ibuki_front and party_ai.own and party_ai.borrowed_role=='ibuki_castoria':
   result=[('伊吹御灵·八脉怒涛',x,y) if x==246 else (name,x,y) for name,x,y in result]
- result=reserve_np(result,wave,party_ai.own,active_role(),danger,intact=ibuki_front)
+ result=reserve_np(result,wave,party_ai.own,active_role(),danger,intact=ibuki_front,rescue=rescue)
+ if rescue and any(p[1]==523 for p in result):info('单体助战低血量 波次%s 提前使用宝具',wave)
  def weight(x):
   card=im[306:378,x-59:x+59]
   bonus=3 if match(im[195:252,x+10:min(x+72,768)],advantage)>.72 else 0
@@ -264,7 +266,7 @@ def choose(im,attack_hint=None):
  prepare_single=(wave==3 and not party_ai.own and party_ai.mode=='single'
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
- boosted=any(p[1]==523 for p in result) and time.monotonic()-skill_times.get('borrowed_np',-999)<60
+ boosted=any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60)
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played)
  normal=[('普通指令卡',x,300) for x in xs]
  if blocked or played:info('受限手牌 无法行动%s 已选%s 本次%s',sorted(blocked),sorted(played),[p[1] for p in result+normal])
@@ -579,7 +581,8 @@ def borrowed_step(im,hp,ready,danger):
  # A replacement occupying the same slot cannot inherit the support's skills.
  if match(im[231:253,493:558],tactics.pic('frame493')[235:249,497:554])<.87:return []
  wave=tactical_wave(im)
- if wave in (1,2) and role=='single' and not danger:return []
+ rescue=wave in (1,2) and tactics.rescue_single(im,party_ai.own,role)
+ if wave in (1,2) and role=='single' and not (danger or rescue):return []
  now=time.monotonic()
  buttons=(426,478,532)
  available={i for i,x in enumerate(buttons,1) if now-skill_times.get(x,-999)>35
@@ -591,7 +594,7 @@ def borrowed_step(im,hp,ready,danger):
  display=(labels[0][0] if labels[0][1]>=.84 else '')+labels[1][0]
  key=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,display)
  pct=100 if 2 in ready else min(99,round(100*(im[408,478:560,2]>120).mean()))
- step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger)
+ step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue)
  if not step:return []
  slot,label=step
  x=buttons[slot-1]
