@@ -152,7 +152,11 @@ def reserve_np(result,wave,own,role,danger=False,*,intact=True,rescue=False):
  if party_ai.quest_key in tactics.WAIT_ENEMY_NP:
   result=[p for p in result if p[0]!='石兵八阵' and
           not (intact and own and role=='ibuki_castoria' and p[1]==385)]
- if role=='ibuki_castoria' and not intact:return result
+ if role=='ibuki_castoria' and not intact:
+  if (own and wave==3 and eresh_relay_active() and any(p[:2]==('兽冠',246) for p in result)
+      and any(p[1]==523 for p in result)):
+   return sorted(result,key=lambda p:(385,523,246).index(p[1]))
+  return result
  if own and role=='ibuki_castoria':
   cards={(246,385,523).index(p[1]):p for p in result}
   return [cards[i] for i in tactics.ibuki_nps(cards,wave,danger)]
@@ -947,15 +951,52 @@ def split_damage(im,hp,ready,names,available,npct,now):
   if 0<value<=70000:skill_times['split_opener']=(party_ai.quest_key,value,now)
  return []
 
+def eresh_relay_active():
+ key,stamp=skill_times.get('eresh_relay',('',-999))
+ return bool(key and key==party_ai.quest_key and 0<=time.monotonic()-stamp<12)
+
+def eresh_relay(im,hp,ready,names):
+ # The same first lane can now contain an Arts attacker or a Buster Saber.
+ # Require the actual backfill, both supports, and the borrowed Caster badge.
+ global pending
+ if (not all(hp) or not names[0].endswith('太空埃列什基伽勒')
+     or not names[1].endswith('诸葛孔明') or party_ai.borrowed_class!='caster'
+     or not party_ai.quest_key or party_ai.fixed_party or party_ai.preferences.get('support','auto')!='auto'
+     or tactical_wave(im)!=3 or not lineup(im) or not guest_badge(im,2)
+     or not castoria_evidence(im,names[2])):return None
+ now=time.monotonic()
+ skill_times['eresh_relay']=(party_ai.quest_key,now)
+ # Keep the regular combo in charge of party buffs, Eresh's self charge
+ # and the Mystic Code. Only spend Lake's Protection for a real deficit.
+ def open_skill(x):
+  return now-skill_times.get(x,-999)>35 and bright_button(im,x)
+ if open_skill(426):
+  x,name,target=426,'术呆群充',None
+ elif 0 in ready and open_skill(532):
+  x,name,target=532,'术呆蓝放',0
+ elif 0 in ready and open_skill(235):
+  x,name,target=235,'孔明宝威',0
+ elif (0 not in ready and open_skill(478)
+       and 100-borrowed_skills.castoria_charge(party_ai.borrowed_levels)[1]<=charge_estimates(im,ready,(0,))[0]<100):
+  x,name,target=478,'术呆单充',0
+ else:return None
+ skill_times[x]=now
+ pending=(target,now) if target is not None else None
+ info('兽艾蕾接替水伊吹 %s 目标%s',name,'全队' if target is None else '兽艾蕾')
+ return [('技能'+name,x,349)]
+
 def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
  global ibuki_front,pending,master_plan
  ibuki_front=False
+ skill_times.pop('eresh_relay',None)
  if not party_ai._ibuki_ready():return None
  # With the original frontline still present there is no substitute to check.
  dedicated=party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
  if not dedicated and (lineup(im) or not party_ai.quest_key):return None
  names=frontline_names(im)
  found=[i for i,name in enumerate(names) if hp[i]>0 and '伊吹童子' in name]
+ if not found and dedicated and not (guard_turn or protect):
+  return eresh_relay(im,hp,ready,names)
  if len(found)!=1:return None
  slot=found[0]
  partnered=(dedicated and slot==0 and all(hp) and bool(names[1]) and castoria_evidence(im,names[2]))

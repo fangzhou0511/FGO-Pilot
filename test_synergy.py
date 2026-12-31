@@ -10,6 +10,65 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_eresh_inherits_arts_buff_after_ibuki_leaves(self):
+        import numpy as np
+        import auto_grind as g
+        im=np.zeros((432,768,3),np.uint8)
+        im[333:367,:555]=232
+        names=('等级90太空埃列什基伽勒','90诸葛孔明','90阿尔托莉雅')
+        with patch.multiple(g,skill_times={},pending=None,ibuki_front=True,master_plan=None,
+                            frontline_names=lambda _:names,guest_badge=lambda a,i:i==2,
+                            castoria_evidence=lambda a,n:n.endswith('阿尔托莉雅'),
+                            tactical_wave=lambda _:3,lineup=lambda _:True,
+                            charge_estimates=lambda a,r,s:{0:80}), patch.multiple(
+                party,own=True,borrowed_role='ibuki_castoria',borrowed_class='caster',
+                borrowed_levels=(10,10,10),_ibuki_ready=lambda:True,fixed_party=False,
+                quest_key='solomon/12-2',preferences={}):
+            def step(ready):
+                return g.ibuki_team(im,[1,1,1],ready,False)
+            self.assertEqual(step([1,2]),[('技能术呆群充',426,349)])
+            self.assertFalse(g.ibuki_front)
+            self.assertEqual(step([1,2]),[('技能术呆单充',478,349)])
+            self.assertEqual(g.pending[0],0)
+            self.assertEqual(step([0,1,2]),[('技能术呆蓝放',532,349)])
+            self.assertEqual(g.pending[0],0)
+            self.assertEqual(step([0,1,2]),[('技能孔明宝威',235,349)])
+            self.assertIsNone(step([0,1,2]))
+            self.assertTrue(g.eresh_relay_active())
+            g.skill_times.pop(478)
+            with patch.object(party,'borrowed_levels',()):
+                self.assertIsNone(step([1,2]))
+            g.skill_times.clear()
+            im[330:370,:555]=0
+            self.assertIsNone(step([0,1,2]))
+            im[330:370,:555]=232
+            for change in (dict(guest_badge=lambda a,i:False),dict(lineup=lambda a:False),
+                           dict(castoria_evidence=lambda a,n:False),
+                           dict(frontline_names=lambda _:('埃列什基伽勒',*names[1:])),
+                           dict(frontline_names=lambda _:(names[0],'梅林',names[2]))):
+                with patch.multiple(g,**change):
+                    g.skill_times.clear()
+                    self.assertIsNone(step([0,1,2]))
+                    self.assertFalse(g.eresh_relay_active())
+
+    def test_eresh_relay_np_order_is_local_to_the_verified_hand(self):
+        import auto_grind as g
+        from time import monotonic
+        cards=[('石兵八阵',385,113),('兽冠',246,113),('就绪宝具',523,113)]
+        with patch.multiple(g,skill_times={}), patch.multiple(party,quest_key='solomon/12-2'):
+            def order(wave=3):
+                return g.reserve_np(cards,wave,True,'ibuki_castoria',intact=False)
+            self.assertEqual(order(),cards)
+            g.skill_times['eresh_relay']=(party.quest_key,monotonic())
+            self.assertEqual(order(),[cards[0],cards[2],cards[1]])
+            self.assertEqual(order(1),cards)
+            unknown=[cards[0],('就绪宝具',246,113),cards[2]]
+            self.assertEqual(g.reserve_np(unknown,3,True,'ibuki_castoria',intact=False),unknown)
+            with patch.object(party,'quest_key','other'):
+                self.assertEqual(order(),cards)
+            g.skill_times['eresh_relay']=(party.quest_key,monotonic()-20)
+            self.assertEqual(order(),cards)
+
     def test_lancer_melusine_pairs_stars_with_waver_without_switching_np(self):
         actor=('梅柳齐娜','lancer')
         self.assertEqual(b.identify('妖精骑士兰斯洛特','lancer','枪兵等级100兰斯洛特'),actor)
