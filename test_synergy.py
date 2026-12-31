@@ -10,6 +10,25 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_voice_caption_does_not_become_a_false_charge_request(self):
+        import auto_grind as g
+        import numpy as np
+        frame=np.zeros((432,768,3),np.uint8)
+        frame[392:395,370:378]=238
+        self.assertFalse(g.np_obscured(frame))
+        frame[393:405,370:395:3]=232
+        self.assertTrue(g.np_obscured(frame))
+        request=[('技能孔明支援金时',235,349)]
+        with patch.object(g,'match',return_value=0.) as match, patch.object(g,'buffs',return_value=request) as buffs:
+            self.assertEqual(g.local_actions(frame,True,3),([],False))
+            buffs.assert_not_called()
+            self.assertEqual(g.local_actions(frame,False,6),(request,False))
+            match.return_value=1.
+            self.assertEqual(g.local_actions(frame,True,3),(request,True))
+            frame[:]=0
+            match.return_value=0.
+            self.assertEqual(g.local_actions(frame,True,3),(request,False))
+
     def test_correct_gauge_only_with_corroborated_digits(self):
         import auto_grind as g
         import numpy as np

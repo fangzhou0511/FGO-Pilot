@@ -899,6 +899,14 @@ def skill_changed(before,after):
   if (cv.absdiff(before[y:b,x:r],after[y:b,x:r])>70).mean()>.04:return True
  return False
 
+def np_obscured(im):
+ # Skill voice subtitles are centered across the normally empty space
+ # between the second percentage and third class icon. The edge of the
+ # frame decoration alone has only a few bright pixels on three rows.
+ strokes=im[391:407,368:400].min(axis=2)>166
+ return bool(28<=strokes.sum()<310 and strokes.any(0).sum()>=9
+             and strokes.any(1).sum()>=8)
+
 def np_changing(before,after):
  # On the first frame back from a skill the bars may still be filling.
  # Ignore minor shimmer, but re-evaluate readiness even near the threshold.
@@ -918,7 +926,7 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  # its decision button is unreadable. Suppress all other recognizers then.
  modal=(match(im[85:129,315:455],skill_confirm)>.88 or
         match(im[92:140,310:460],target_title)>.87)
- if waiting and age<2 and not modal:return [],False
+ if waiting and not modal and (age<2 or np_obscured(im)):return [],False
  acts=buffs(im)
  if modal or acts:return acts,modal
  # A lingering subtitle can cover the names or charge gauges. Re-read a
@@ -1234,7 +1242,7 @@ def main():
     after=small(capture())
     label=acts[0][0]
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
-    if (expired or stale(im,after,x,y) or (check_bars and np_changing(im,after)) or
+    if (expired or stale(im,after,x,y) or (check_bars and (np_obscured(after) or np_changing(im,after))) or
         label=='高等级助战' and support_levels.changed(im,after,y-30) or
         label in ('开始任务','开始战斗') and party_ai.formation(after)!=acts or
         label in ('确认技能','取消未发起技能') and skill_changed(im,after)):
