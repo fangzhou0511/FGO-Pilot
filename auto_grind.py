@@ -1447,9 +1447,15 @@ def np_changing(before,after):
   if (a[-5:].mean()>125)!=(b[-5:].mean()>125):return True
  return False
 
-def waiting_for_skill(label,age):
+def wait_caption(label,age,im):
+ # Voice lines can cover the actual bar well after the skill has resolved.
+ # Bound the extra wait and never extend a confirmation or target's authority.
+ return (im is not None and 0<=age<9 and (label=='确认技能' or label.startswith('技能指定'))
+         and attack_lit(im) and np_obscured(im))
+
+def waiting_for_skill(label,age,im=None):
  # While a transition is in flight, poll without sending speculative taps.
- if label=='确认技能' or label.startswith('技能指定'):return 0<=age<5
+ if label=='确认技能' or label.startswith('技能指定'):return 0<=age<5 or wait_caption(label,age,im)
  return requested_skill(label,age) and age<2
 
 def local_actions(im,waiting,age,attack_hint=None,last_action=''):
@@ -1467,7 +1473,7 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
   raise
  if modal or acts:return acts,modal
  # A lingering subtitle can cover the names or charge gauges. Re-read a
- # fresh frame before giving up on an assisted NP. Waiting ends after 5s.
+ # fresh frame before giving up on an assisted NP. Only captions extend the wait.
  if (waiting and party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
      and (not ibuki_front or 0 not in charged)):return [],False
  # A targeted battery can resolve after the Attack button reappears.
@@ -1712,7 +1718,7 @@ def main():
    native=LOCAL_PROFILE and not resume.phase and not exclusive
    if native and not farm.enabled and last_action=='攻击' and hand_pending(im,now-last_sent,charged):
     continue
-   waiting=native and waiting_for_skill(last_action,now-last_sent) and not farm.awaiting_start
+   waiting=native and waiting_for_skill(last_action,now-last_sent,im) and not farm.awaiting_start
    acts,modal=local_actions(im,waiting,now-last_sent,attack_hint,last_action) if native else ([],False)
    if waiting and not acts:
     plan=restore_skills(before_skills)
@@ -1776,8 +1782,10 @@ def main():
     block_dialog=False
     if not LOCAL_PROFILE:
      battle_rows=portable_battle_rows(im,rows)
-     acts=plan.decide(battle_rows,im,now)
      block_dialog=any(re.search('使用技能|技能使用|确认技能|发动技能|请选择对象|请选择目标|支付',s) for s,x,y in rows)
+     if not block_dialog and wait_caption(last_action,now-last_sent,im) and vision.screen(battle_rows,im)=='battle':
+      continue
+     acts=plan.decide(battle_rows,im,now)
      if not acts and not block_dialog:
       if len(custom)<12 and vision.capture_templates(rows,im,settings.LOCAL/'vision'):
        custom=vision.load_templates(settings.LOCAL/'vision')

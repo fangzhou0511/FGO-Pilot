@@ -1040,6 +1040,31 @@ class Synergy(unittest.TestCase):
             match.return_value=0.
             self.assertEqual(g.local_actions(frame,True,3),(request,False))
 
+    def test_long_caption_after_skill_confirmation_or_target(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[342:380,645:715]=141
+        im[393:405,370:395:3]=232
+        with patch.object(g,'match',return_value=0), patch.object(g,'buffs') as buffs:
+            for label in ('确认技能','技能指定第3位'):
+                for age in (5.0,5.13,8.9):
+                    self.assertTrue(g.wait_caption(label,age,im))
+                    waiting=g.waiting_for_skill(label,age,im)
+                    self.assertTrue(waiting)
+                    self.assertEqual(g.local_actions(im,waiting,age),([],False))
+                self.assertFalse(g.waiting_for_skill(label,9,im))
+                self.assertFalse(g.wait_caption(label,-1,im))
+            buffs.assert_not_called()
+            for label in ('攻击','技能军师的忠言','关闭','普通指令卡'):
+                self.assertFalse(g.wait_caption(label,5.1,im))
+            im[342:380,645:715]=40
+            self.assertFalse(g.wait_caption('确认技能',5.13,im))
+            im[342:380,645:715]=141
+            im[391:407,368:400]=0
+            self.assertFalse(g.waiting_for_skill('确认技能',5.13,im))
+            self.assertTrue(g.waiting_for_skill('确认技能',4.9,im))
+
     def test_star_flash_on_incoming_guest_does_not_fake_np(self):
         import auto_grind as g
         import numpy as np
