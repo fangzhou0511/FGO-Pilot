@@ -29,6 +29,7 @@ def identify(name, cls, display):
 
 
 KINTOKI = ('坂田金时', 'berserker')
+CIEL = ('谜之代行者C.I.E.L', 'moonCancer')
 
 
 def kintoki_waver(percent, self_ready):
@@ -137,13 +138,25 @@ def master_bridge(key, role, wave, ready, percent, available, *, levels=(), wave
     return 80 <= total < 100
 
 
-def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False, levels=()):
+def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False, levels=(),
+         ciel_duel=False):
     """Use the same wave policy as card selection. Re-read NP after each tap."""
     if not may_fire(key,role,wave,ready,danger,rescue):
         return None
     full = 2 in ready
     if not full and (wave == 0 or not 0 <= percent < 100):
         return None
+    if ciel_duel and key==CIEL and role=='single' and wave==3:
+        # Mana Factory grants NP at turn end. Do not include it in the
+        # current gauge. Blood Ring redraws the hand for Ciel and charges
+        # 30–50%; re-read before allocating Waver or the mystic code.
+        if 1 in available:
+            return 1, PREFIX+'人类魔力工厂'
+        if not full and 3 in available:
+            return 3, PREFIX+'原理血戒'
+        # Even short of 100, her Busters can now build the remaining NP.
+        if 2 in available:
+            return 2, PREFIX+'相位滑剑'
     if key == KINTOKI and role == 'single':
         # With an empty meter after an early NP, healing must not wait
         # for the next burst. Do not cancel a ready early-wave rescue NP

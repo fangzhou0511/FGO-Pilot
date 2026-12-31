@@ -281,7 +281,7 @@ class SkillPlan:
                     and self._available(key,_lit(a,rows,CENTERS[slot][0]),now)
                     and borrowed_skills.waver_target(*context,boost=False,**status)):
                 return (3,key,'孔明单充')
-        step = borrowed_skills.plan(*context,**status)
+        step = borrowed_skills.plan(*context,ciel_duel=party.ciel_duel(),**status)
         if step:
             skill, label = step
             return (3, (2,actor,skill), label)

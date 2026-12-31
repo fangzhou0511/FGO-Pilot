@@ -183,7 +183,8 @@ RULES = {
         (1, ('雾夜的凶杀',), 'buff', 1, 0),
     ],
     ('谜之代行者C.I.E.L', 'moonCancer'): [
-        # Do not redraw cards or exclude teammates from the command deck.
+        # Blood Ring changes the hand. Only the separate, explicit
+        # Babylonia Avenger plan can request it, never a generic charge.
         (2, ('相位滑剑',), 'buff', 3, 0),
     ],
     ('迦摩', 'assassin'): [

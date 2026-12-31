@@ -703,14 +703,16 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
   if 2 in ready:label='技能孔明宝威'
   info('联合充能 %s NP约%d%% %s 目标3，重读后决定下一步',key[0],pct,label)
   return [(label,235,349)]
- if allow_master and borrowed_skills.master_bridge(
+ ciel_duel=key==borrowed_skills.CIEL and party_ai.ciel_duel() and wave==3
+ if allow_master and not (ciel_duel and 3 in available) and borrowed_skills.master_bridge(
      key,role,wave,ready,pct,available,levels=levels,waver=waver):
   pending=None
   skill_times[596]=now
   master_plan=(596,2,now,'charge_only')
   info('联合充能 %s NP约%d%% 核验灵子转让后再计算',key[0],pct)
   return [('展开御主技能',716,185)]
- step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue,levels=levels)
+ step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue,levels=levels,
+                           ciel_duel=ciel_duel)
  if not step:return []
  slot,label=step
  x=buttons[slot-1]

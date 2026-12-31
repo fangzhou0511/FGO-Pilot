@@ -319,6 +319,17 @@ def _auto_encounter():
     return quest_key
 
 
+def ciel_duel():
+    # These three fights are damage races. Section 9 instead requires
+    # waiting for the enemy to act. A fixed team never opts into a redraw.
+    key = _auto_encounter()
+    if (fixed_party or own or preferences.get('support','auto')!='auto'
+            or key not in ('1000714-5','1000715-5','1000715-6')):
+        return False
+    group = BOSSES.get(key,{}).get('end',[])
+    return mode=='single' and enemy=='avenger' and len(group)==1 and group[0][1]=='avenger'
+
+
 def _ibuki_group(key):
     # Never infer an ordinary group from the default "aoe" of an unknown node.
     group=BOSSES.get(key,{}).get('end',[])

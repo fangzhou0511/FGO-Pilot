@@ -205,6 +205,17 @@ class PortableBorrowedTest(unittest.TestCase):
         self.assertFalse(plan.decide(low+[('剩余2',235,349)],cooling,62))
         self.assertEqual(plan.decide(rows,im,65), [('技能孔明单充',235,349)])
 
+    def test_ciel_redraw_only_after_name_and_prompt(self):
+        with patch.multiple(p.party,borrowed_name='谜之代行者C.I.E.L',borrowed_class='moonCancer',
+                            ciel_duel=lambda:True):
+            im,rows=waver_board(35,'2/2',name='月之癌等级100C.I.E.L')
+            im[332:364,405:446]=0
+            for title,decision in [('原理血戒 B 等级10','确认技能'),('相位滑剑 B+ 等级10','取消')]:
+                plan=p.SkillPlan()
+                self.assertEqual(plan.decide(rows,im,1),[('技能助战·原理血戒',532,349)])
+                modal,prompt=dialog(im,rows,title)
+                self.assertTrue(plan.decide(prompt,modal,3)[0][0].startswith(decision))
+
     def test_waver_charges_multiple_confirmed_attackers_then_uses_their_buffs(self):
         cases = [('摩根','berserker','aoe','狂战士等级100摩根','1/3','渴望的魅力'),
                  ('赫拉克勒斯','berserker','single','狂战士等级90赫拉克勒斯','3/3','勇猛'),

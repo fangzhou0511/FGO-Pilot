@@ -10,6 +10,57 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_ciel_redraw_requires_automatic_avenger_duel(self):
+        with patch.multiple(party,preferences={},fixed_party=False,own=False,
+                            quest_key='1000714-5',enemy='avenger',mode='single'):
+            for key in ('1000714-5','1000715-5','1000715-6'):
+                with patch.object(party,'quest_key',key):
+                    self.assertTrue(party.ciel_duel())
+            for change in (dict(quest_key='1000709-3'),dict(quest_key=''),dict(own=True),
+                           dict(mode='aoe'),dict(enemy='ruler'),dict(fixed_party=True),
+                           dict(preferences={'support':'single'}),dict(preferences={'mode':'repeat'}),
+                           dict(preferences={'enemy':'avenger'}),dict(BOSSES={}),
+                           dict(BOSSES={'1000714-5':{'end':[['','avenger',1]]*2}})):
+                with self.subTest(change=change),patch.multiple(party,**change):
+                    self.assertFalse(party.ciel_duel())
+
+    def test_ciel_no_early_redraw_or_predicted_regen(self):
+        def step(pct,slots,wave=3,duel=True):
+            return b.plan(b.CIEL,'single',wave,[2] if pct==100 else [],pct,slots,
+                          ciel_duel=duel,levels=(10,10,10))
+        self.assertIsNone(step(35,{1,2,3},duel=False))
+        self.assertIsNone(step(35,{1,2,3},wave=1))
+        self.assertIsNone(step(-1,{1,2,3}))
+        self.assertEqual(step(35,{1,2,3}),(1,'技能助战·人类魔力工厂'))
+        self.assertEqual(step(35,{2,3}),(3,'技能助战·原理血戒'))
+        self.assertEqual(step(65,{2}),(2,'技能助战·相位滑剑'))
+        self.assertFalse(b.waver_target(b.CIEL,'single',3,[],65,{2}))
+        self.assertTrue(b.waver_target(b.CIEL,'single',3,[],85,{2}))
+        self.assertEqual(step(100,{2,3}),(2,'技能助战·相位滑剑'))
+        self.assertIsNone(step(100,{3}))
+
+    def test_local_ciel_recheck_charge_before_waver_or_master(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),dtype=np.uint8)
+        with patch.multiple(party,borrowed_name=b.CIEL[0],borrowed_class=b.CIEL[1],
+                            borrowed_role='single',own=False,ciel_duel=lambda:True), \
+                patch.object(g,'ocr',create=True) as ocr,patch.object(g.Path,'is_file',return_value=True), \
+                patch.object(g.tactics,'pic',return_value=im), \
+                patch.multiple(g,skill_times={},pending=None,master_plan=None,tactical_wave=lambda _:3,
+                               match=lambda *args:1.,bright_button=lambda a,x:True):
+            ocr.text_rec.return_value=([('月之癌',.99),('等级100C.I.E.L',.99)],None)
+            def step(pct):
+                return g.borrowed_step(im,[1]*3,[2] if pct==100 else [],False,guest_pct=pct,
+                                       waver=235 not in g.skill_times,allow_master=True)
+            self.assertEqual(step(50),[('技能助战·人类魔力工厂',426,349)])
+            self.assertEqual(step(50),[('技能助战·原理血戒',532,349)])
+            self.assertIsNone(g.master_plan)
+            self.assertEqual(step(80),[('技能孔明支援输出',235,349)])
+            self.assertEqual(g.pending[0],2)
+            self.assertEqual(step(100),[('技能助战·相位滑剑',478,349)])
+            self.assertFalse(step(100))
+
     @staticmethod
     def last_mob():
         import numpy as np
