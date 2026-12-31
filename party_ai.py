@@ -591,6 +591,13 @@ def choose(rows, im):
                  and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==[target])
     if strict_duel and target in COUNTER:
         priority=(COUNTER[target],)
+    # On the 900k throne fight, a high first-turn burst reduces the time
+    # exposed to repeated Evade. Keep the ordinary Rider route as fallback.
+    boss=BOSSES.get(key,{})
+    throne=(strict_duel and key=='1000818-2' and boss.get('war')==108
+            and boss.get('section')==11 and boss.get('waves')==1
+            and target=='caster' and boss['end'][0][2]==900000)
+    if throne:priority=('berserker',)
     # Long routes have a dedicated tab for each class, with Berserker last.
     route = priority if len(priority)>=3 else ()
     last_tab = 1+4*(len(route)-1) if route else 9
@@ -623,6 +630,9 @@ def choose(rows, im):
                 and (kind,cls)==('support','archer') and name=='超人俄里翁'
                 and np_name.startswith('月女神的纯洁之爱')):
             kind='crit'
+        if throne and tries<5 and not (lv>=100 and (kind,cls,name)==('single','berserker','坂田金时')
+                                     and re.match(r'黄金冲击等级[3-5](?!\d)',np_name)):
+            continue
         bonus = duel_bonus(key,cls,kind,name)
         if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
             continue
@@ -749,6 +759,7 @@ def choose(rows, im):
                      '筛选狂阶' if cls=='berserker' else '筛选克制职阶')
             return [(label,tab_x(im,cls),77)]
         if tries==5:
+            if throne:return [('筛选克制职阶',tab_x(im,'rider'),77)]
             if priority[0]!='berserker':
                 return [('筛选狂阶',tab_x(im,'berserker'),77)]
             return [('筛选克制职阶',tab_x(im,None),77)]

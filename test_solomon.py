@@ -323,6 +323,34 @@ class SolomonTests(unittest.TestCase):
                 with patch.multiple(p,**changes,tries=0):
                     self.assertNotEqual(p.choose([],None)[0][1],'rider')
 
+    def test_throne_opens_with_high_np_berserker_then_checks_riders(self):
+        key='1000818-2'
+        boss=dict(war=108,section=11,waves=1,end=[['target','caster',900000]])
+        units=[('奥斯曼狄斯','光辉之大复合神殿','rider','single'),
+               ('坂田金时','黄金冲击','berserker','single'),('坂田金时','夜狼死九黄金疾走','rider','single'),
+               ('摩根','业已无法抵达的理想乡','berserker','aoe')]
+        def row(i,lv=120,grade=5,y=128):
+            n,t,_,_=units[i]
+            return [(f'{lv}/{lv}',80,y),(f'从者{n}宝具{t}等级{grade}A',245,y+47)]
+        with patch.multiple(p,BOSSES={key:boss},preferences={},mode='single',enemy='caster',own=False,
+                            quest_key=key,fixed_party=False,tries=0,units=units,borrowed_name='',
+                            borrowed_class='',borrowed_role=''), patch.object(p,'_can_switch',return_value=False), \
+             patch.object(p,'tab_x',side_effect=lambda im,cls:cls):
+            for rows in (row(0,90,1),row(1,90),row(1,120,1),row(2),row(3)):
+                p.tries=0
+                self.assertEqual(p.choose(rows,None)[0][1],'berserker')
+            p.tries=0
+            self.assertEqual(p.choose(row(0)+row(1,y=252),None)[0][0],'高等级助战')
+            self.assertEqual((p.borrowed_name,p.borrowed_class),('坂田金时','berserker'))
+            p.tries=4
+            self.assertEqual(p.choose([],None)[0][1],'rider')
+            self.assertEqual(p.choose(row(0),None)[0][0],'高等级助战')
+            self.assertEqual(p.borrowed_name,'奥斯曼狄斯')
+            for bad in (dict(waves=2),dict(end=[['x','caster',700000]]),dict(war=301),dict(section=8)):
+                with patch.object(p,'BOSSES',{key:dict(boss,**bad)}):
+                    p.tries=0
+                    self.assertEqual(p.choose([],None)[0][1],'rider')
+
     def test_finale_single_rider_precedes_berserker_and_ignores_aoe(self):
         bosses={'1000831-1':dict(waves=1,end=[['target','caster',700000]])}
         units=[('奥斯曼狄斯','光辉之大复合神殿','rider','single'),
