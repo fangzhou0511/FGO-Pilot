@@ -10,6 +10,62 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_water_arts_first_wave_keeps_two_large_batteries(self):
+        import auto_grind as g
+        import numpy as np
+        key='1000718-4'
+        group=[['敌人','lancer',127346]]*2
+        a=np.full((432,768,3),255,np.uint8)
+        names=('伊吹童子','诸葛孔明','阿尔托莉雅')
+        gauge={0:60,1:0,2:20}
+        wave=1
+        with patch.multiple(party,BOSSES={key:{'end':group,'waves':3}},quest_key=key,mode='aoe',
+                            preferences={},own=True,fixed_party=False,_ibuki_ready=lambda:True,
+                            borrowed_role='ibuki_castoria',borrowed_levels=(10,10,10)), \
+             patch.multiple(g,skill_times={},pending=None,master_plan=None,ibuki_front=False,
+                            frontline_names=lambda _:names,identify_third=lambda _:'术呆',
+                            tactical_wave=lambda _:wave,wave_pair=lambda _:(wave,3),
+                            charge_estimates=lambda *args:gauge,ibuki_cleanup=lambda *a:False):
+            def act(pct):
+                gauge[0]=pct
+                return g.ibuki_team(a,[1,1,1],[0] if pct==100 else [],False)
+            self.assertEqual(act(60)[0][1],45)
+            self.assertEqual(act(60)[0][1],478)
+            self.assertEqual(g.pending[0],0)
+            self.assertEqual(act(80)[0][1],341)
+            self.assertEqual(act(90)[0][1],288)
+            self.assertEqual(act(100)[0][1],97)
+            self.assertEqual(act(100)[0][1],532)
+            self.assertFalse(act(100))
+            first=g.skill_times.copy()
+            wave=2
+            self.assertEqual(act(55),[('展开御主技能',716,185)])
+            self.assertEqual(g.master_plan[:2],(596,0))
+            self.assertEqual(g.master_plan[-1],'charge_only')
+            self.assertEqual(act(75)[0][1],426)
+            self.assertFalse(act(100))
+            wave=3
+            self.assertEqual(act(33)[0][1],150)
+            self.assertEqual(act(73)[0][1],235)
+            self.assertEqual(g.pending[0],0)
+            wave=2
+            with patch.object(g,'skill_times',first):
+                self.assertEqual(act(60)[0][1],150)
+                self.assertNotIn(596,g.skill_times)
+                self.assertNotIn(426,g.skill_times)
+
+    def test_water_opening_rejects_uncertain_plans(self):
+        plan=tactics.arts_opening
+        pool={150,235,288,341,426,478,596}
+        for x in pool-{596}:
+            self.assertIsNone(plan(1,pool-{x},60,(30,20)))
+        for pct in (59,70,100):
+            self.assertIsNone(plan(1,pool,pct,(30,20)))
+        self.assertIsNone(plan(1,pool,60,(30,19)))
+        self.assertIsNone(plan(2,pool,55,(30,20)))
+        self.assertIsNone(plan(2,{150,235,426},55,(30,20)))
+        self.assertIsNone(plan(3,pool,60,(30,20)))
+
     def test_shield_only_spends_a_complete_plan(self):
         pool={235,288,341,426,478,596}
         plan=tactics.shield_charge

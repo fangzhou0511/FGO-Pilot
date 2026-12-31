@@ -114,6 +114,18 @@ def support_charge(choices,missing):
  if best:return max(best[1],key=lambda p:p[0])[1:]
  return None
 
+def arts_opening(wave,available,pct,caster_charge):
+ # A verified three-wave route. At 60 NP, use 20+10+10 to start
+ # the NP gain buff before hitting the first group and retain Ibuki S3.
+ if caster_charge!=(30,20) or 45 in available or not {150,235,426}<=available:return None
+ if wave==1 and 60<=pct<70 and {341,288,478}<=available:
+  return 478,'术呆单充',0
+ # A 50-59 refund can use 20+30 rather than spending 40+30.
+ # Only try the Association uniform if the two 10s have already gone.
+ if wave==2 and 50<=pct<60 and 596 in available and not {288,341,478}&available:
+  return 596,'御主充能',0
+ return None
+
 def ibuki_step(slot,available,np_percent,*,team=False,final=False,danger=False,
                caster_charge=(30,20),np_boost=False,support_np=(),reinforcements=False):
  # Only one action at a time. Re-evaluate the real gauge and cooldowns

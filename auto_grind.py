@@ -852,7 +852,21 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
  if (ibuki_front and final and 0 in ready and {288,478}&available and not {341,426}&available
      and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()):
   support_np=tuple(charge_estimates(im,ready,(1,2)).values())
- step=tactics.ibuki_step(slot,available,npct,team=ibuki_front or paired,
+ step=None
+ if (ibuki_front and not final and not danger and party_ai.preferences.get('support','auto')=='auto'
+     and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()
+     and party_ai.BOSSES[party_ai.quest_key].get('waves')==3):
+  current,total=wave_pair(im)
+  if total==3:
+   pool=available if 596 in skill_times else available|{596}
+   step=tactics.arts_opening(current,pool,npct,caster_charge)
+   if step:
+    info('三波蓝卡 第%d波 水伊吹NP约%d%% %s，保留自充',current,npct,step[1])
+    if step[0]==596:
+     skill_times[596]=now
+     master_plan=(596,0,now,'charge_only')
+     return [('展开御主技能',716,185)]
+ step=step or tactics.ibuki_step(slot,available,npct,team=ibuki_front or paired,
                          reinforcements=elite,
                          final=final,danger=danger,support_np=support_np,
                          caster_charge=caster_charge,
