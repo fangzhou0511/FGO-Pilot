@@ -132,6 +132,9 @@ def stage(im):
  return 3 if total and current==total else current
 
 def reserve_np(result,wave,own,role,danger=False):
+ if party_ai.quest_key in tactics.WAIT_ENEMY_NP:
+  result=[p for p in result if p[0]!='石兵八阵' and
+          not (ibuki_front and role=='ibuki_castoria' and p[1]==385)]
  if own and role=='ibuki_castoria':
   cards={(246,385,523).index(p[1]):p for p in result}
   return [cards[i] for i in tactics.ibuki_nps(cards,wave,danger)]
@@ -393,7 +396,7 @@ def combo(im,hp,ready,danger,finish=False):
   if (npct[i]>=68 or pair) and available(235):return cast(235,'孔明单充',i)
  # Both attackers already have their NPs. With a healthy last group, enable
  # Waver's defense down before them only if one remaining charge is enough.
- if (wave==3 and not finish and set(ready)=={0,2} and hp[1]>0
+ if (wave==3 and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and not finish and set(ready)=={0,2} and hp[1]>0
      and active_role() in ('aoe','single') and not party_ai.own):
   if 72<=npct[1]<100 and available(235):return cast(235,'孔明单充',1)
   if 82<=npct[1]<100 and 596 not in skill_times:
@@ -1081,7 +1084,7 @@ def main():
      if not acts and not block_dialog:
       if len(custom)<12 and vision.capture_templates(rows,im,settings.LOCAL/'vision'):
        custom=vision.load_templates(settings.LOCAL/'vision')
-      acts=vision.decide(rows,im,templates=custom,own=party_ai.own,
+      acts=vision.decide(rows,im,templates=custom,own=party_ai.own,quest=party_ai.quest_key,
                          role='' if party_ai.fixed_party else party_ai.borrowed_role)
     if farm.enabled and not acts and not block_dialog:
      acts=farm.choose(rows)

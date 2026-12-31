@@ -8,6 +8,21 @@ from portable_skills import SkillPlan
 
 
 class DamagePolicy(unittest.TestCase):
+    def test_enemy_np_wait_applies_only_to_three_phases(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        cards=[('石兵八阵',385,113),('兽冠',246,113),('就绪宝具',523,113)]
+        with patch.object(g.party_ai,'quest_key','1000709-2'),patch.object(g,'ibuki_front',True):
+            for key in ('1000709-2','1000709-3','1000711-2'):
+                g.party_ai.quest_key=key
+                self.assertEqual(g.reserve_np(cards,3,False,'single',True),cards[1:])
+                self.assertEqual(g.reserve_np(cards,1,False,'single',True),cards[1:2])
+                generic=[('就绪宝具',385,113)]+cards[1:]
+                self.assertEqual(g.reserve_np(generic,3,True,'ibuki_castoria',True),cards[:0:-1])
+                self.assertEqual(g.reserve_np(generic,3,False,'single',True),generic)
+            g.party_ai.quest_key='1000712-4'
+            self.assertEqual(g.reserve_np(cards,3,False,'single',True),cards)
+
     def test_assassin_wave_prefers_borrowed_damage_over_helper_chain(self):
         from tactics import XS, select, weighted, card_roles
         owners=dict(zip(XS,[1,2,1,1,3]))

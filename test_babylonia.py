@@ -1,0 +1,137 @@
+"""Offline support-row replay for Babylonia. Does not require any local account."""
+from contextlib import ExitStack
+import json
+import unittest
+from unittest.mock import patch
+
+import party_ai as p
+
+
+UNITS=[
+    ('谜之代行者C.I.E.L','第七圣典：断罪死','moonCancer','single'),
+    ('BB','C.C.C.','moonCancer','single'),('BB','C.C.C.','moonCancer','aoe'),
+    ('赫拉克勒斯','射杀百头','berserker','single'),
+    ('坂田金时','黄金冲击','berserker','single'),
+    ('摩根','业已无法抵达的理想乡','berserker','aoe'),
+    ('迦摩','持爱却枯，无恋也','assassin','single'),
+    ('迦摩','另一宝具','avenger','aoe'),
+    ('雾都弃子','解体圣母','assassin','single'),
+    ('两仪式','唯识·直死之魔眼','assassin','single'),
+    ('山中老人','死告天使','assassin','single'),
+    ('光之高扬斯卡娅','灵裳重光','assassin','aoe'),
+    ('奥伯龙','于彼方点缀的梦之童话','pretender','aoe'),
+    ('阿尔托莉雅·卡斯特','环抱着你的希望之星','caster','support'),
+    ('阿尔托莉雅·卡斯特','承继宿愿希望之剑','berserker','single'),
+    ('未知杀阶','新宝具','assassin','single'),
+    ('中立输出','单体攻击','saber','single'),
+    ('逆克制输出','单体攻击二','ruler','single'),
+]
+
+
+def row(i,lv=90,y=130):
+    name,np,_,_=UNITS[i]
+    return [(f'{lv}/{lv}',80,y),(f'从者{name}宝具{np}等级2',245,y+47)]
+
+
+class Babylonia(unittest.TestCase):
+    def setUp(self):
+        stack=ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.multiple(p,preferences={},own=False,borrowed_name='',
+                            borrowed_role='',borrowed_class='',tries=0,mode='single',
+                            quest_key='1000709-3',enemy='avenger',
+                            units=[(p.norm(n),p.norm(t),c,r) for n,t,c,r in UNITS]))
+        self.switch=stack.enter_context(patch.object(p,'_can_switch',return_value=True))
+        self.portraits=stack.enter_context(patch.object(p,'_portraits',return_value=(1,2)))
+
+    def test_extra_tab_and_bounded_route(self):
+        for recommended,x in ((False,380),(True,382)):
+            with patch.object(p,'recommended_tab',return_value=recommended):
+                self.assertEqual(p.tab_x(None,'moonCancer'),x)
+        attempts=[p.choose([('客将从者',222,160)],None) for _ in range(13)]
+        self.assertEqual(attempts[0],[('筛选克制职阶',380,77)])
+        self.assertEqual(attempts[4],[('筛选狂阶',338,77)])
+        self.assertEqual(attempts[8],[('查找术呆',257,77)])
+        self.assertEqual(attempts[10],[('筛选克制职阶',55,77)])
+        self.assertFalse(attempts[-1])
+
+    def test_avenger_direct_and_fallback(self):
+        for key in p.AVENGER_DUELS:
+            p.quest_key=key
+            self.assertEqual(p.choose(row(0)+row(3,100,250),None),[('高等级助战',335,160)])
+            self.assertEqual(p.borrowed_class,'moonCancer')
+            self.assertEqual(p.choose(row(3),None)[0][0],'高等级助战')
+            self.assertEqual(p.choose(row(3,80),None)[0][0],'筛选克制职阶')
+            p.tries=5
+            self.assertEqual(p.choose(row(3,80),None)[0][0],'高等级助战')
+            for i in (1,5,11,12,17):
+                p.tries=10
+                self.assertNotEqual(p.choose(row(i),None)[0][0],'高等级助战')
+            p.tries=11
+            self.assertEqual(p.choose(row(16),None)[0][0],'高等级助战')
+            self.assertFalse(p.own)
+
+    def test_serpent_strict_class_identity_and_alignment(self):
+        p.enemy='rider'
+        for key in p.SERPENT_DUELS:
+            p.quest_key=key
+            for i in (6,8,3,10):
+                p.tries=0
+                self.assertEqual(p.choose(row(i),None)[0][0],'高等级助战',UNITS[i])
+                self.assertEqual(p.borrowed_role,'single')
+            for i in (4,7,9,11,12,14,15,16):
+                p.tries=10
+                self.assertNotEqual(p.choose(row(i),None)[0][0],'高等级助战',UNITS[i])
+            p.tries=0
+            self.assertEqual(p.choose(row(9,120),None),[('筛选克制职阶',298,77)])
+            p.tries=10
+            wrong=[('100/100',80,130),('从者雾都弃子宝具错误技能',245,177)]
+            self.assertNotEqual(p.choose(wrong,None)[0][0],'高等级助战')
+
+    def test_castoria_needs_the_verified_vlad_preset(self):
+        for key in ('1000711-2','1000715-5'):
+            p.quest_key=key
+            for can,refs in ((False,(1,2)),(True,()),(True,(1,)),(True,(1,2))):
+                self.switch.return_value=can
+                self.portraits.return_value=refs
+                p.tries=9
+                selected=p.choose(row(13),None)[0][0]=='高等级助战'
+                self.assertEqual(selected,can and len(refs)==2)
+                if selected:self.assertTrue(p.own and p.borrowed_role=='castoria')
+
+    def test_lost_vlad_preset_blocks_start(self):
+        p.tries=9
+        self.assertEqual(p.choose(row(13),None)[0][0],'高等级助战')
+        self.switch.return_value=False
+        with patch.object(p,'saved_party') as fallback:
+            self.assertEqual(p.formation(None),[])
+        fallback.assert_not_called()
+
+    def test_manual_choice_and_ninth_section_reinforcements(self):
+        p.preferences={'support':'aoe'}
+        self.assertEqual(p.choose(row(5),None)[0][0],'高等级助战')
+        p.preferences={}
+        p.quest_key='1000709-2'
+        p.mode='aoe'
+        with patch.object(p,'_ibuki_ready',return_value=True), \
+             patch.dict(p.BOSSES,{p.quest_key:{'end':[['A','avenger',6000000],['B','lancer',37000]]}}):
+            self.assertEqual(p.choose(row(5),None),[('查找术呆',257,77)])
+            self.assertEqual(p.choose(row(13),None)[0][0],'高等级助战')
+            self.assertTrue(p.own and p.borrowed_role=='ibuki_castoria')
+
+    @unittest.skipUnless((p.ROOT/'cn_units.json').is_file(),'optional local Atlas CN export')
+    def test_serpent_whitelist_against_local_cn_export(self):
+        data=json.loads((p.ROOT/'cn_units.json').read_text('utf-8-sig'))
+        for cls,names in p.SERPENT_DPS.items():
+            for name in names:
+                records=[u for u in data if u['className']==cls and p.norm(u['name'])==name]
+                self.assertTrue(records,name)
+                for u in records:
+                    traits={t['name'] for t in u['traits']}
+                    self.assertNotIn('alignmentGood',traits,name)
+                    self.assertTrue(traits & {'alignmentEvil','alignmentBalanced','alignmentMadness'},name)
+                    self.assertTrue(any('attackEnemyOne' in np['effectFlags'] for np in u['noblePhantasms']),name)
+
+
+if __name__=='__main__':
+    unittest.main()

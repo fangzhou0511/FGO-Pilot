@@ -67,7 +67,7 @@ if ($Action -eq 'Console') {
     Invoke-PilotPython -Arguments @('server.py')
 }
 if ($Action -eq 'Check') {
-    Invoke-PilotPython -Arguments @('-m','unittest','test_public','test_map','test_portable','test_roster','test_training','test_skills','test_borrowed_catalog','test_borrowed_skills','test_borrowed_portable','test_emulator_profiles','test_routine','test_routine_planner','test_routine_rewards','test_routes','test_batch')
+    Invoke-PilotPython -Arguments @('-m','unittest','test_public','test_map','test_portable','test_roster','test_training','test_skills','test_babylonia','test_borrowed_catalog','test_borrowed_skills','test_borrowed_portable','test_emulator_profiles','test_routine','test_routine_planner','test_routine_rewards','test_routes','test_batch')
     Invoke-PilotPython -Arguments @('test_session.py')
     if ((Test-Path -LiteralPath 'samples\frame522.png') -and (Test-Path -LiteralPath 'test_grind.py')) {
         foreach ($file in @('test_ops.py','test_party.py','test_party_more.py','test_tactics_more.py','test_spots.py','test_panel.py','test_grind.py')) {

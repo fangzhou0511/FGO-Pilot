@@ -36,9 +36,23 @@ preferences={}
 fixed_party=False
 QUESTS = SPOTS['quests']
 TABS = dict(saber=95, archer=136, lancer=177, rider=217, caster=257, assassin=298,
-            berserker=338, avenger=380, alterEgo=380)
+            berserker=338, avenger=380, alterEgo=380, moonCancer=380)
 WITH_RECOMMENDED = dict(saber=126, archer=163, lancer=199, rider=236, caster=272,
-                        assassin=309, berserker=345, avenger=382, alterEgo=382)
+                        assassin=309, berserker=345, avenger=382, alterEgo=382, moonCancer=382)
+AVENGER_DUELS=frozenset(('1000709-3','1000714-5','1000715-5','1000715-6'))
+SERPENT_DUELS=frozenset(('1000711-2','1000712-4'))
+BABYLONIA_DUELS=AVENGER_DUELS|SERPENT_DUELS
+# Atlas CN nice_servant traits, keyed by class and normalized CN identity.
+# Only audited, non-Good single-target attackers may challenge the winged serpent.
+# 600500 (Jack) is 雾都弃子 in CN. 700100 has alignmentMadness.
+SERPENT_DPS={
+    'assassin':frozenset(('迦摩','雾都弃子','山中老人','卡米拉','燕青','静谧哈桑','咒腕哈桑',
+                         '百貌哈桑','佐佐木小次郎','卫宫assassin','望月千代女','李书文',
+                         '周照','冈田以藏','夏尔亨利桑松','洛库斯塔','河上彦斋')),
+    'berserker':frozenset(('赫拉克勒斯','弗拉德三世','库丘林alter','茨木童子','土方岁三',
+                          '谜之女主角xalter','森长可','鬼女红叶','伽拉忒亚','克里姆希尔德',
+                          '莎乐美','静希草十郎','虎狼','阿塔兰忒alter','莉莉丝')),
+}
 
 
 def recommended_tab(im):
@@ -57,7 +71,7 @@ def recommended_tab(im):
 def tab_x(im, cls):
     if recommended_tab(im):
         return WITH_RECOMMENDED.get(cls,91)
-    if im is None or cls not in TABS or cls in ('berserker','avenger','alterEgo') or not (ROOT/'samples/support.png').is_file():
+    if im is None or cls not in TABS or cls in ('berserker','avenger','alterEgo','moonCancer') or not (ROOT/'samples/support.png').is_file():
         return TABS.get(cls,55)
     x=TABS[cls]
     data=np.fromfile(ROOT/'samples'/'support.png',dtype=np.uint8)
@@ -102,6 +116,11 @@ def _can_switch():
 def formation(im):
     requested=preferences.get('party',1)
     ibuki = borrowed_role=='ibuki_castoria'
+    if (borrowed_role=='castoria' and own and preferences.get('support','auto')=='auto'
+            and _auto_encounter() in BABYLONIA_DUELS and not _can_switch()):
+        # The XV party was required at selection. Do not launch another team
+        # if a template disappears while the support screen is closing.
+        return []
     if ibuki and own and (not _ibuki_ready() or not _can_switch()):
         # A marker removed after support selection must not silently start XV.
         return []
@@ -373,6 +392,11 @@ def choose(rows, im):
     route = priority if len(priority)>=3 else ()
     last_tab = 1+4*(len(route)-1) if route else 9
     can_switch = _can_switch()
+    special=desired=='single' and key in BABYLONIA_DUELS
+    counter='assassin' if key in SERPENT_DUELS else 'moonCancer'
+    # The XV preset has Berserker Vlad (700700, alignmentEvil) in slot 1.
+    # formation() rechecks both portraits before it will actually start.
+    vlad_ready=special and can_switch and len(_portraits(15))==2
     ibuki = (automatic and desired=='aoe' and can_switch and (_ibuki_group(key) or preferences.get('_batch_aoe',False))
              and _ibuki_ready())
     options = []
@@ -396,6 +420,23 @@ def choose(rows, im):
         bonus = duel_bonus(key,cls,kind,name)
         if lv<80 and not (key=='1000631-2' and name=='尤瑞艾莉' and bonus):
             continue
+        if special:
+            if (tries>=9 and vlad_ready and (kind,cls)==('support','caster')
+                    and _ibuki_castoria(name,np_name,kind,cls)):
+                options.append((lv+180,y,'castoria',detail))
+                continue
+            if kind!='single' or not cls or _affinity(cls)<0:
+                continue
+            if key in SERPENT_DUELS:
+                if name not in SERPENT_DPS.get(cls,()):continue
+                if np_name and not any(n==name and c==cls and title and np_name.startswith(title)
+                                       for n,title,c,r in units if r=='single'):continue
+                if name in ('迦摩','雾都弃子','赫拉克勒斯'):bonus+=55
+            if tries<5 and cls!=counter and not (tries==0 and cls=='berserker' and lv>=90):
+                continue
+            if tries<9 and cls not in (counter,'berserker'):
+                continue
+            if cls==counter:bonus+=40
         if ibuki:
             if tries<5:
                 if _ibuki_castoria(name,np_name,kind,cls):
@@ -456,6 +497,13 @@ def choose(rows, im):
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if special:
+        if tries==1:return [('筛选克制职阶',tab_x(im,counter),77)]
+        if tries==5:return [('筛选狂阶',tab_x(im,'berserker'),77)]
+        if tries==9 and vlad_ready:return [('查找术呆',tab_x(im,'caster'),77)]
+        if tries==(11 if vlad_ready else 9):return [('筛选克制职阶',tab_x(im,None),77)]
+        if tries<=12:return [('翻页找输出',350,351)]
+        return []
     if ibuki and tries==1:
         return [('查找术呆',tab_x(im,'caster'),77)]
     if ibuki and tries==5:

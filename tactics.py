@@ -16,6 +16,12 @@ def pending_reinforcements(text):
  m=re.fullmatch(r'还剩([1-9]\d?)(?:名|久)?',label)
  return bool(m and int(m[1])>3)
 
+# These story phases can end once the enemy has fired. Draining it
+# repeatedly can prolong the fight, even when the enemy gauge is full.
+# https://fgo.wiki/w/巴比伦尼亚#第9节 and #第11节
+WAIT_ENEMY_NP = frozenset(('1000709-2', '1000709-3', '1000711-2'))
+
+
 def early_np(slots,wave,own,role,supports=(),danger=False,waver=()):
  # Zero-based frontline slots. With Vlad first, Castoria is third.
  if own and role=='ibuki_castoria':

@@ -178,6 +178,14 @@ RULES = {
         (3, ('晚钟，归途',), 'mixed', 3, 20),
         (3, ('晚钟',), 'buff', 1, 0),
     ],
+    ('雾都弃子', 'assassin'): [
+        # Both variants buff Quick. The A version grants no immediate NP.
+        (1, ('雾夜的凶杀',), 'buff', 1, 0),
+    ],
+    ('谜之代行者C.I.E.L', 'moonCancer'): [
+        # Do not redraw cards or exclude teammates from the command deck.
+        (2, ('相位滑剑',), 'buff', 3, 0),
+    ],
     ('迦摩', 'assassin'): [
         (2, ('无形者',), 'buff', 3, 0),
         (3, ('天魔波旬',), 'charge', 1, 30),
@@ -228,6 +236,8 @@ RULES = {
 
 ALIASES = {key: (key[0],) for key in RULES}
 ALIASES.update({
+    ('雾都弃子', 'assassin'): ('雾都弃子', '杰克', '开膛手杰克'),
+    ('谜之代行者C.I.E.L', 'moonCancer'): ('谜之代行者C.I.E.L', 'C.I.E.L'),
     ('坂田金时', 'berserker'): ('坂田金时', '狂金时', '金时'),
     ('坂田金时', 'rider'): ('坂田金时', '骑金时'),
     ('梅柳齐娜', 'lancer'): ('梅柳齐娜', '妖精骑士兰斯洛特', '妖精骑士·兰斯洛特',

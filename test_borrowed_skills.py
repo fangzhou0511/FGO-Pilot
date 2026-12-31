@@ -15,6 +15,14 @@ class NPPrep(unittest.TestCase):
         self.assertIsNone(b.identify('坂田金时', 'berserker', '狂战士等级90摩根'))
         self.assertEqual(b.identify('妖精骑士兰斯洛特','lancer','枪兵等级100梅柳齐娜'),('梅柳齐娜','lancer'))
 
+    def test_babylonia_support_battle_names(self):
+        jack=b.identify('雾都弃子','assassin','暗匿者等级90杰克')
+        ciel=b.identify('谜之代行者C.I.E.L','moonCancer','等级100C.I.E.L')
+        self.assertEqual(b.plan(jack,'single',3,[2],100,{1,2,3}),(1,'技能助战·雾夜的凶杀'))
+        self.assertIsNone(b.plan(jack,'single',3,[],90,{1,2,3}))
+        self.assertEqual(b.plan(ciel,'single',3,[2],100,{1,2,3}),(2,'技能助战·相位滑剑'))
+        self.assertIsNone(b.plan(ciel,'single',3,[],90,{1,2,3}))
+
     def test_hold_then_buff_without_wasting_battery(self):
         def next_step(wave, pct, slots, danger=False):
             return b.plan(self.k, 'single', wave, [2] if pct>=100 else [], pct, slots, danger)

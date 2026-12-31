@@ -15,6 +15,7 @@
 !/borrowed_catalog.py
 !/borrowed_skills.py
 !/test_borrowed_catalog.py
+!/test_babylonia.py
 !/test_borrowed_skills.py
 !/test_borrowed_portable.py
 !/bootstrap.ps1

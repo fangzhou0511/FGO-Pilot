@@ -12,7 +12,7 @@ import unicodedata
 import cv2 as cv
 import numpy as np
 
-from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
+from tactics import WAIT_ENEMY_NP, XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
 from tactics import card_roles, weighted
 
 NP_X = (246, 385, 523)
@@ -177,7 +177,7 @@ def np_slots(rows, im, ready=None, templates=None):
     return slots
 
 
-def decide(rows, im, ready=None, templates=None, *, role='', own=False):
+def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''):
     """Propose battle taps only. Caller owns freshness checks, device I/O and stops."""
     rows = _rows(rows)
     a = normalize(im)
@@ -207,6 +207,9 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False):
     if slots:
         supports = [i for i in slots if any('石兵八阵' in s and abs(x-NP_X[i])<53
                     and 124<y<187 for s,x,y in rows)]
+        if quest in WAIT_ENEMY_NP:
+            slots=[i for i in slots if i not in supports]
+            supports=[]
         if chain and not supports:
             return [('普通指令卡', x, 300) for x in hand]
         wave = next((int(s[0]) for s,x,y in rows if re.fullmatch('[12]/[23]0?',s)

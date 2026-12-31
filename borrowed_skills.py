@@ -8,7 +8,7 @@ from tactics import early_np
 PREFIX = '技能助战·'
 CLASSES = dict(剑士='saber', 弓兵='archer', 枪兵='lancer', 骑兵='rider',
                魔术师='caster', 暗匿者='assassin', 狂战士='berserker',
-               裁定者='ruler', 复仇者='avenger', 他人格='alterEgo', 兽='beastEresh')
+               裁定者='ruler', 复仇者='avenger', 月之癌='moonCancer', 月癌='moonCancer', 他人格='alterEgo', 兽='beastEresh')
 
 
 def norm(text):
