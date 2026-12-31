@@ -443,7 +443,9 @@ def after_np(title,same,xs,values,roles,owners):
  if title=='石兵八阵' or any(roles[x]=='helper' for x in same):
   pool=XS
  elif len(same)>=2:
-  if set(xs[:2])<=set(same):return xs
+  # With more than two matches, the first color sort can leave out a
+  # stronger crit. Compare every matching face before fixing the pair.
+  if len(same)==2 and set(xs[:2])<=set(same):return xs
   pool=same
  elif (any(roles.values()) or title in ('兽冠','就绪宝具','尚未知晓的无垢湖光','伊吹御灵·八脉怒涛')
        or (owners[xs[0]]!=owners[xs[1]] and title in ('群攻宝具','五行山','誓约胜利之剑','摩根宝具'))):

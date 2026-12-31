@@ -31,6 +31,23 @@ class Synergy(unittest.TestCase):
         self.assertEqual(b.targeted_slot(actor),3)
         self.assertEqual(b.targeted_slot(('摩根','berserker')),2)
 
+    def test_three_matching_cards_after_np_compare_all_candidates(self):
+        from itertools import permutations
+        same=(77,231,384)
+        roles=dict(zip(tactics.XS,['attacker']*3+['helper']*2))
+        owners=dict(zip(tactics.XS,[77,77,77,537,691]))
+        # Ibuki has two Arts (40%, 80%) and a Quick (50%). Keep her
+        # Brave Chain and spend the higher-value Arts in third position.
+        values=tactics.weighted(dict(zip(tactics.XS,[1.4,1.8,.8*1.5,1.65,1.1])),roles)
+        for xs in permutations(tactics.XS):
+            self.assertEqual(list(tactics.after_np('伊吹御灵·八脉怒涛',same,xs,values,roles,owners)[:2]),
+                             [77,231])
+        with patch.dict(values,{384:3.5,537:4.1}):
+            self.assertEqual(tactics.after_np('黄金冲击',same,tactics.XS,values,roles,owners),[231,384])
+        with patch.dict(roles,{537:'attacker'}),patch.dict(owners,{537:77}),patch.dict(values,{537:3.5}):
+            self.assertEqual(tactics.after_np('黄金冲击',same+(537,),tactics.XS,values,roles,owners),
+                             [231,537])
+
     def test_single_damage_card_after_np_retains_critical_weight(self):
         xs=[537,231,77,384,691]
         roles=dict(zip(tactics.XS,['helper']*4+['attacker']))

@@ -371,8 +371,30 @@ def card_attempts(history,acts):
    history.append((x,y))
  return True
 
+def hand_visible(im):
+ return match(im[:80,620:],speed)>=.76 and match(im[392:,673:],return_btn)>=.8
+
+def np_title(im,x):
+ b,g,r=cv.split(im[126:176,x-60:x+60])
+ gold=(r>205)&(g>173)&(b<181)&(b>45)
+ return gold.sum()>210 and (r<55).sum()>450
+
+def hand_pending(im,age,ready):
+ # Both corner controls appear before any cards. Take an earlier look
+ # only when the faces have arrived. Never infer a tap from a full gauge.
+ if not 0<=age<3.1:return False
+ if age<1.2:return True
+ if not hand_visible(im):return age<2.2
+ if age<2.2:
+  known=sum(max(match(im[301:385,x-63:x+65],t) for t in (red,blue))>.78 for x in tactics.XS)
+  if known<3:return True
+ # The glint across an NP can erase part of its title for one frame.
+ # Sealed or unrecognized NPs fall back to the usual hand checks.
+ return any((i in ready or tactics.hand_meter(im,i)) and not np_title(im,x)
+            for i,x in enumerate((246,385,523)))
+
 def choose(im,attack_hint=None):
- if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
+ if not hand_visible(im):return []
  if card_notice(im):return []
  wave=tactical_wave(im,attack_hint)
  danger=tactics.enemy_gauges(im)[0]
@@ -392,11 +414,8 @@ def choose(im,attack_hint=None):
   if x in held or any(abs(x-p[1])<60 for p in result):continue
   if match(im[103:195,x-67:x+67],melu)>.78:
    result.append(('尚未知晓的无垢湖光',x,113))
-  elif i in charged or tactics.hand_meter(im,i):
-   b,g,r=cv.split(im[126:176,x-60:x+60])
-   gold=(r>205)&(g>173)&(b<181)&(b>45)
-   if gold.sum()>210 and (r<55).sum()>450:
-    result.append(('就绪宝具',x,113))
+  elif (i in charged or tactics.hand_meter(im,i)) and np_title(im,x):
+   result.append(('就绪宝具',x,113))
  if match(im[109:197,180:315],beast_np)>.70:
   result=[('兽冠',246,113)]+[p for p in result if p[1]!=246]
  if (danger or result) and Path('samples/waver_combo.png').is_file():
@@ -1638,6 +1657,8 @@ def main():
    collecting=bool(claims and claims.active)
    exclusive=(batch and farm.exclusive) or collecting
    native=LOCAL_PROFILE and not resume.phase and not exclusive
+   if native and not farm.enabled and last_action=='攻击' and hand_pending(im,now-last_sent,charged):
+    continue
    waiting=native and waiting_for_skill(last_action,now-last_sent) and not farm.awaiting_start
    acts,modal=local_actions(im,waiting,now-last_sent,attack_hint,last_action) if native else ([],False)
    if waiting and not acts:
@@ -1840,7 +1861,9 @@ def main():
      else:nav.sent(action,last_sent,im,scene)
      if not (batch and last_action=='下一步'):session.sent(action[0],party_ai)
      if stop.wait(.48):break
-    if not (native and waiting_for_skill(acts[0][0],0)):
+    if native and not farm.enabled and acts[0][0]=='攻击':
+     stop.wait(.2)
+    elif not (native and waiting_for_skill(acts[0][0],0)):
      stop.wait(.7 if acts[0][0].startswith('技能') else 1.1)
     report=0
    else:

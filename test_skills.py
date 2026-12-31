@@ -130,6 +130,28 @@ class Skills(unittest.TestCase):
             self.assertEqual(g.verify_charge(im,[0]),[0])
             self.assertEqual(g.verify_charge(im,[]),[])
 
+    def test_hand_waits_for_cards_and_np_title_without_repeating_attack(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        a=np.zeros((432,768,3),np.uint8)
+        with patch.object(g,'match',return_value=.96),patch.object(g.tactics,'hand_meter',return_value=False):
+            self.assertTrue(g.hand_pending(a,.65,set()))
+            self.assertFalse(g.hand_pending(a,1.4,set()))
+            self.assertTrue(g.hand_pending(a,1.4,{0}))
+            a[132:142,199:218]=(112,200,240)
+            self.assertTrue(g.hand_pending(a,2.4,{0}))
+            self.assertFalse(g.hand_pending(a,3.2,{0}))
+            a[132:142,199:228]=(112,200,240)
+            self.assertFalse(g.hand_pending(a,1.5,{0}))
+            self.assertTrue(g.hand_pending(a,1.5,{0,2}))
+            with patch.object(g.tactics,'hand_meter',side_effect=lambda im,i:i==1):
+                self.assertTrue(g.hand_pending(a,1.5,set()))
+        with patch.object(g,'match',return_value=.1):
+            self.assertTrue(g.hand_pending(a,1.5,set()))
+            self.assertFalse(g.hand_pending(a,2.4,set()))
+        with patch.object(g,'match',side_effect=lambda im,ref:.95 if im.shape[0]!=84 else .1):
+            self.assertTrue(g.hand_pending(a,1.55,set()))
+
     def test_short_wait_after_battery(self):
         import auto_grind as g
         from unittest.mock import patch
