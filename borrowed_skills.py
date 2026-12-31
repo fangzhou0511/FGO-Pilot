@@ -159,7 +159,13 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
                 continue
             priority = -turns  # longer buffs first, one-turn boosts last
         else:
-            amount = charge_amount(key, slot, titles[0], amount, levels)
+            floor = amount
+            amount = charge_amount(key, slot, titles[0], floor, levels)
+            # In the last wave, use a verified self battery if it could
+            # finish the bar. The upper bound never authorizes an NP,
+            # another unit's charge, or a one-turn damage buff.
+            if wave == 3 and kind == 'charge' and level_bonus(levels,slot) is None:
+                amount = floor + 10 * _CURVES.get(titles[0],0)
             if not amount or percent + amount < 100:
                 continue
             priority = (kind != 'mixed', amount)

@@ -10,6 +10,26 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_clipped_support_levels_can_use_a_last_wave_battery(self):
+        kama=('迦摩','assassin')
+        def decide(percent,level=0,available=(2,3),wave=3):
+            return b.plan(kama,'single',wave,[2] if percent>=100 else [],percent,available,
+                          levels=(0,0,level))
+        self.assertIsNone(decide(49))
+        for percent in (50,67,68,69,70):
+            self.assertEqual(decide(percent),(3,'技能助战·天魔波旬'))
+        self.assertIsNone(decide(68,level=1))
+        self.assertEqual(decide(68,level=2)[0],3)
+        self.assertIsNone(decide(98,available=(2,)))
+        self.assertEqual(decide(100)[0],2)
+        self.assertIsNone(decide(68,wave=1))
+        self.assertIsNone(decide(68,wave=0))
+        self.assertIsNone(b.plan(('摩根','berserker'),'aoe',3,[],70,{1}))
+        self.assertIsNone(b.plan(('伊吹童子','berserker'),'aoe',1,[],55,{3}))
+        self.assertIsNone(b.plan(('迦摩','avenger'),'aoe',3,[],59,{3}))
+        self.assertFalse(b.waver_target(kama,'single',3,[],25,{3}))
+        self.assertFalse(b.master_bridge(kama,'single',3,[],35,{3},waver=True))
+
     def test_post_rescue_heal_does_not_wait_for_another_np(self):
         def plan(wave,pct,skill_set,low=True):
             return b.plan(b.KINTOKI,'single',wave,[2] if pct>=100 else [],
