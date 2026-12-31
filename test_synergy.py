@@ -10,6 +10,91 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_shield_only_spends_a_complete_plan(self):
+        pool={235,288,341,426,478,596}
+        plan=tactics.shield_charge
+        levels=(30,20)
+        self.assertIsNone(plan(pool,20,levels,0))
+        self.assertIsNone(plan(pool,100,levels,3))
+        self.assertIsNone(plan({288,478},69,levels,1))
+        self.assertIsNone(plan({478},85,(20,10),1))
+        self.assertEqual(plan({478},85,levels,1),(478,'术呆单充',2))
+        self.assertEqual(plan({235},70,levels,1),(235,'孔明单充',2))
+        self.assertEqual(plan(pool,20,levels,3),(235,'孔明单充',2))
+        self.assertEqual(plan(pool,20,levels,1),(341,'军师的指挥',None))
+        self.assertEqual(plan({596},80,levels,1),(596,'御主充能',2))
+
+    def test_ibuki_rechecks_the_threat_and_castoria_after_each_skill(self):
+        import auto_grind as g
+        import numpy as np
+        key='1000718-1'
+        group=[['甲','lancer',139399],['乙','berserker',274427],['丙','lancer',139399]]
+        a=np.full((432,768,3),255,np.uint8)
+        names=('伊吹童子','诸葛孔明','阿尔托莉雅')
+        pct={0:60,1:0,2:20}
+        with patch.multiple(party,BOSSES={key:{'end':group}},quest_key=key,mode='aoe',
+                            preferences={},own=True,fixed_party=False,_ibuki_ready=lambda:True,
+                            borrowed_role='ibuki_castoria',borrowed_levels=(10,10,10)), \
+             patch.multiple(g,skill_times={},pending=None,master_plan=None,ibuki_front=False,
+                            frontline_names=lambda _:names,identify_third=lambda _:'术呆',
+                            tactical_wave=lambda _:3,charge_estimates=lambda *args:pct), \
+             patch.object(tactics,'_enemy_bars',return_value=[(96,None,None,False)]) as bars:
+            def act(ready=()):
+                return g.ibuki_team(a,[1,1,1],ready,True)
+            self.assertEqual(act()[0][1],45)  # HP warning alone is insufficient.
+            g.skill_times.clear()
+            bars.return_value=[(96,None,None,True)]
+            for change in (dict(fixed_party=True),dict(preferences={'support':'manual'}),
+                           dict(preferences={'mode':'farm'}),dict(quest_key='')):
+                with patch.multiple(party,**change):
+                    self.assertEqual(act()[0][1],45)
+                    g.skill_times.clear()
+            self.assertEqual(act()[0][1],341)
+            pct[2]=30
+            self.assertEqual(act()[0][1],426)
+            pct[2]=60
+            self.assertEqual(act()[0][1],478)
+            self.assertEqual(g.pending[0],2)
+            pct[2]=80
+            self.assertEqual(act(),[('展开御主技能',716,185)])
+            self.assertEqual(g.master_plan[:2],(596,2))
+            self.assertEqual(g.master_plan[-1],'charge_only')
+            self.assertNotIn('shield_np',g.skill_times)
+            self.assertEqual(act((0,2))[0][1],45)
+            self.assertEqual(g.skill_times['shield_np'][0],key)
+            self.assertNotIn(235,g.skill_times)
+            self.assertNotIn(150,g.skill_times)
+            cards=[('就绪宝具',x,113) for x in (246,385,523)]
+            self.assertEqual([c[1] for c in g.reserve_np(cards,1,True,'ibuki_castoria',True)],
+                             [385,523,246])
+            bars.return_value*=2
+            self.assertEqual(act((0,2)),[('技能孔明宝威',235,349)])
+            self.assertEqual(g.pending[0],2)
+            self.assertNotEqual(act((0,2)),[('技能孔明宝威',235,349)])
+
+    def test_castoria_still_charges_water_after_a_confirmed_middle_replacement(self):
+        import auto_grind as g
+        import numpy as np
+        a=np.zeros((432,768,3),np.uint8)
+        a[335:362,220:360]=255
+        a[335:362,465:491]=255
+        names=('伊吹童子','太空埃列什基伽勒','阿尔托莉雅')
+        with patch.multiple(party,quest_key='1000718-1',mode='aoe',preferences={},own=True,
+                            fixed_party=False,_ibuki_ready=lambda:True,borrowed_role='ibuki_castoria',
+                            borrowed_levels=(10,10,10)), \
+             patch.multiple(g,skill_times={},pending=None,master_plan=None,ibuki_front=False,
+                            frontline_names=lambda _:names,identify_third=lambda _:'术呆',
+                            tactical_wave=lambda _:3,charge_estimates=lambda *args:{0:85},
+                            guest_badge=lambda im,i:i==2):
+            def act():
+                return g.ibuki_team(a,[1,1,1],[],True)
+            with patch.object(g,'guest_badge',return_value=False):
+                self.assertIsNone(act())
+            self.assertEqual(act(),[('技能术呆单充',478,349)])
+            self.assertEqual(g.pending[0],0)
+            self.assertFalse(g.ibuki_front)
+            self.assertEqual(set(g.skill_times),{478})
+
     def test_water_kintoki_party_is_for_confirmed_mixed_waves(self):
         key='1000720-2'
         q=dict(war=107,waves=2,end=[['敌人','saber',232454]])

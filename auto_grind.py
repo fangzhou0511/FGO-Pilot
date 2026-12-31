@@ -358,7 +358,11 @@ def choose(im,attack_hint=None):
  if ibuki_front and party_ai.own and party_ai.borrowed_role=='ibuki_castoria':
   result=[('伊吹御灵·八脉怒涛',x,y) if x==246 else (name,x,y) for name,x,y in result]
  intact=ibuki_front if active_role()!='castoria' else time.monotonic()-skill_times.get('arts_front',-999)<15
- result=reserve_np(result,wave,party_ai.own,active_role(),danger,intact=intact,rescue=rescue)
+ guard_key,guard_time=skill_times.get('shield_np',('',-999))
+ guarded=(ibuki_front and party_ai.own and active_role()=='ibuki_castoria' and guard_key
+          and guard_key==party_ai.quest_key and 0<=time.monotonic()-guard_time<10
+          and any(p[1]==523 for p in result))
+ result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
  must_protect=False
  if future_team():
   result,must_protect=future_hand(result,played)
@@ -380,7 +384,7 @@ def choose(im,attack_hint=None):
  prepare_single=(wave==3 and not party_ai.own and party_ai.mode=='single'
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
- boosted=must_protect or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
+ boosted=must_protect or guarded or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
  cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
           and hold_for_boss(im,wave,danger,rescue))
  drain=(danger and not (blocked or played or rescue or party_ai.own)
@@ -782,14 +786,19 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
  found=[i for i,name in enumerate(names) if hp[i]>0 and '伊吹童子' in name]
  if len(found)!=1:return None
  slot=found[0]
- ibuki_front=(dedicated and slot==0 and all(hp)
-              and '诸葛孔明' in names[1] and castoria_evidence(im,names[2]))
+ partnered=(dedicated and slot==0 and all(hp) and bool(names[1]) and castoria_evidence(im,names[2]))
+ ibuki_front=partnered and '诸葛孔明' in names[1]
+ # After a KO the new middle servant has no known skills. Permit only
+ # the two verified remaining partners, never a cast in the middle lane.
+ paired=(partnered and not ibuki_front and not protect and not party_ai.fixed_party
+         and party_ai.preferences.get('support','auto')=='auto' and bool(party_ai._auto_encounter())
+         and guest_badge(im,2))
  if slot==0 and not protect and ibuki_cleanup(im,hp):return []
  now=time.monotonic()
  npct=charge_estimates(im,ready,(slot,))[slot]
  # Skill cooldowns are read from the current position, even after two KOs.
  buttons=((45,97,150),(235,288,341),(426,478,532))
- available={x for i in range(3) if ibuki_front or i==slot for x in buttons[i]
+ available={x for i in range(3) if ibuki_front or i==slot or (paired and i==2) for x in buttons[i]
             if now-skill_times.get(x,-999)>35 and
             (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.25}
  if slot==0 and not protect and party_ai.ibuki_kintoki():
@@ -812,15 +821,41 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
    return [('展开御主技能',716,185)]
   raise TacticHandoff('盖提亚首回合未能充满术呆，保留攻击机会')
  final=tactical_wave(im)==3
+ caster_charge=borrowed_skills.castoria_charge(party_ai.borrowed_levels)
+ if (ibuki_front and danger and party_ai.quest_key not in tactics.WAIT_ENEMY_NP
+     and party_ai.preferences.get('support','auto')=='auto' and party_ai.durable_ibuki_boss()
+     and (final or wave_pair(im)==(1,1))):
+  threats=sum(charged for _,_,_,charged in tactics._enemy_bars(im))
+  if threats and 2 in ready:
+   skill_times['shield_np']=(party_ai.quest_key,now)
+   if threats>=2 and 235 in available:
+    # At 100% only the upgraded skill has a reason to target Castoria.
+    skill_times[235]=now
+    pending=(2,now)
+    info('对肃正防御 %d名敌人满充能 孔明提高术呆宝具充能阶段',threats)
+    return [('技能孔明宝威',235,349)]
+  if threats and 2 not in ready:
+   pct=charge_estimates(im,ready,(2,))[2]
+   pool=available if 596 in skill_times else available|{596}
+   step=tactics.shield_charge(pool,pct,caster_charge,threats)
+   if step:
+    x,name,target=step
+    skill_times[x]=now
+    info('对肃正防御 %d名敌人满充能 术呆NP约%d%% %s 目标%s',threats,pct,name,'全体' if target is None else '术呆')
+    if x==596:
+     master_plan=(596,2,now,'charge_only')
+     return [('展开御主技能',716,185)]
+    pending=(target,now) if target is not None else None
+    return [('技能'+name,x,349)]
  elite=(ibuki_front and not final and bool({235,341,426}&available) and ibuki_reinforcements(im))
  support_np=()
  if (ibuki_front and final and 0 in ready and {288,478}&available and not {341,426}&available
      and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()):
   support_np=tuple(charge_estimates(im,ready,(1,2)).values())
- step=tactics.ibuki_step(slot,available,npct,team=ibuki_front,
+ step=tactics.ibuki_step(slot,available,npct,team=ibuki_front or paired,
                          reinforcements=elite,
                          final=final,danger=danger,support_np=support_np,
-                         caster_charge=borrowed_skills.castoria_charge(party_ai.borrowed_levels),
+                         caster_charge=caster_charge,
                          np_boost=ibuki_front)
  if step:
   x,name,target=step
@@ -834,7 +869,7 @@ def ibuki_team(im,hp,ready,danger,*,protect=False):
   pending=(target,now) if target is not None else None
   info('水伊吹 第%d位 NP约%d%% %s 目标%s',slot+1,npct,name,'全体或自身' if target is None else target+1)
   return [('技能'+name,x,349)]
- if ibuki_front:
+ if ibuki_front or paired:
   if 80<=npct<100 and 596 not in skill_times:
    skill_times[596]=now
    master_plan=(596,slot,now,'charge_only')
@@ -1281,6 +1316,7 @@ def skill_dialog(acts,rows,last_action,elapsed):
   aliases={'技能弑神':'弑神','技能闪耀之路':'闪耀之路','技能原初之卢恩':'原初之卢恩',
            '技能换位军师的指挥':'军师的指挥','技能换位军师的忠言':'军师的忠言',
            '技能双输出军师的指挥':'军师的指挥','技能双输出军师的忠言':'军师的忠言',
+           '技能军师的指挥':'军师的指挥','技能军师的忠言':'军师的忠言',
            '技能孔明补齐辅助宝具':'军师的忠言',
            '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}
   if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]

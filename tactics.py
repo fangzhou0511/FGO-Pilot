@@ -74,6 +74,25 @@ def defense_charge(available,pct):
   if step[0] in available:return step
  return None
 
+def shield_charge(available,pct,caster_charge,threats):
+ # Compare only plans which can finish Castoria NOW. One charged enemy
+ # usually needs one hit of protection. Against several, prefer Waver's
+ # upgraded overcharge on Castoria. Re-plan after every confirmed skill.
+ if not threats or not 0<=pct<100:return None
+ options=[(30,235,'孔明单充',2),(10,341,'军师的指挥',None),
+          (caster_charge[0],426,'术呆群充',None),(10,288,'军师的忠言',None),
+          (caster_charge[1],478,'术呆单充',2),(20,596,'御主充能',2)]
+ choices=[p for p in options if p[1] in available]
+ best=None
+ for n in range(1,len(choices)+1):
+  for group in combinations(choices,n):
+   excess=pct+sum(p[0] for p in group)-100
+   if excess<0:continue
+   ids={p[1] for p in group}
+   rank=((235 in ids)!=(threats>=2),596 in ids,478 in ids,excess,n)
+   if best is None or rank<best[0]:best=(rank,group[0][1:])
+ return best and best[1]
+
 def future_nps(turn,cards,played):
  if turn==1:
   if 523 in played:return []
