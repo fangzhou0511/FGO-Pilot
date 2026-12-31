@@ -65,6 +65,10 @@ $env:PILOT_ADB = "C:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe"
 
 从旧版升级时，执行一次 `.\bootstrap.ps1 -Action Data`，再重启推关脚本。旧索引把终局特异点的 7 场魔神柱最终战当成了活动。更新会保留已有地点并补齐这 7 场的关底资料。
 
+### 可选 · 调低后台识别占用
+
+战斗进程按电脑的逻辑处理器数分配 2～8 个识别线程。若同时运行其他游戏，可在同一个 PowerShell 窗口执行 `$env:PILOT_OCR_THREADS = "2"` 再运行 `.\start.cmd`。使用控制台时，从该窗口启动 `.\console.cmd`。设置范围为 1～8，仅影响新进程。启动日志会显示实际线程数。
+
 ### 可选 · 同一节切换地点
 
 有些主线会在同一节里转移到其他地点。以巴比伦尼亚为例，运行 `.\.venv\Scripts\python.exe build_spots.py --phase-war 107` 补齐各进度的地图位置。下次启动推关脚本时自动读取。其他章节的编号见[地点索引说明](docs/calibration.md#phase-spots)。

@@ -19,6 +19,16 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_live_ocr_keeps_background_budget_and_override(self):
+        for available,workers in ((None,2),(2,2),(4,2),(8,3),(12,4),(16,6),(20,8),(64,8)):
+            with patch.object(g.os,'cpu_count',return_value=available), \
+                 patch.dict(g.os.environ,PILOT_OCR_THREADS=''):
+                self.assertEqual(g.ocr_threads(),workers)
+        with patch.object(g.os,'cpu_count',return_value=20):
+            for override,workers in (('2',2),('1',1),(' 4 ',4),('-1',8),('9',8),('foo',8)):
+                with patch.dict(g.os.environ,PILOT_OCR_THREADS=override):
+                    self.assertEqual(g.ocr_threads(),workers)
+
     def test_game_takeover_ignores_desktop_and_keeps_stop(self):
         from unittest.mock import Mock
         event=Mock()

@@ -1026,6 +1026,12 @@ def capture():
  scale=a.shape[1]/768
  return cv.resize(a,(1280,720),interpolation=cv.INTER_AREA)
 prompt_ocr=None
+def ocr_threads():
+ # Leave room for the emulator and the user's foreground applications.
+ override=os.environ.get('PILOT_OCR_THREADS','').strip()
+ if re.fullmatch('[1-8]',override):return int(override)
+ return min(8,max(2,(os.cpu_count() or 1)*2//5))
+
 def read(a,region=None):
  # OCR always receives a slice of the 1280x720 frame. All decisions use
  # 768x432 coordinates, including those triggered by a cropped read.
@@ -1277,10 +1283,12 @@ def main():
   party_ai.quest_key=state['key'] if restored else ''
   party_ai.waves=restored.get('waves',0)
  info('启动 PID=%d',os.getpid())
- ocr=RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1)
+ workers=ocr_threads()
+ info('OCR 每次推理线程数 %d',workers)
+ ocr=RapidOCR(intra_op_num_threads=workers,inter_op_num_threads=1)
  if LOCAL_PROFILE:
   # The full-screen detector otherwise enlarges the crop to 736px high.
-  prompt_ocr=RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1,
+  prompt_ocr=RapidOCR(intra_op_num_threads=workers,inter_op_num_threads=1,
                       det_limit_side_len=352,det_limit_type='min')
  last=None
  since=report=0
