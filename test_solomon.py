@@ -19,6 +19,46 @@ def pillar(i=0):
 
 
 class SolomonTests(unittest.TestCase):
+    def test_bond_tutorial_has_its_own_close_button(self):
+        import logic
+        import cv2 as cv
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('在【终局特异点冠位时间神殿所罗门】的关卡中，',548,38),
+              ('若己方从者的羁绊等级≥Lv.5时',504,62),
+              ('攻击威力提升！',397,239),('和羁绊最深的从者们一起战斗吧！',369,394)]
+        self.assertEqual(logic.decide(rows,im,6),[])
+        tile=im[10:31,737:758]
+        tile[:]=220
+        for a,b in ((3,17),(17,3)):
+            cv.line(tile,(a,3),(b,17),(20,20,20),2,cv.LINE_AA)
+        close=[('关闭所罗门羁绊说明',747,20)]
+        self.assertEqual(logic.decide(rows,im,6),close)
+        for partial in (rows[1:],rows[1:2],rows[:2],rows+[('确认',390,360)],
+                        rows+[('使用圣晶石',330,290)]):
+            self.assertEqual(logic.decide(partial,im,6),[])
+        self.assertEqual(logic.decide([('羁绊等级提升',385,125)],im,6)[0][0],'战斗结算')
+        nav=logic.Navigation()
+        nav.sent(('主线任务',502,152),1,im,'a')
+        self.assertEqual(nav.observe(rows,close,3,im,'a'),(close,''))
+        self.assertFalse(nav.label)
+
+    def test_completion_banner_does_not_consume_a_map_attempt(self):
+        import logic
+        import numpy as np
+        im=np.ones((432,768,3),np.uint8)
+        nav=logic.Navigation()
+        world=[('管理室',66,25),('菜单',711,395),('御主任务',325,349)]
+        banner=[('御主任务',224,38),('完成',504,43),('1/1',267,47)]
+        action=[('主线地图',383,205)]
+        with patch.object(logic,'route',return_value=action):
+            self.assertEqual(logic.decide(world,im,8),action)
+            for overlay in (banner,banner[:1],banner[1:]):
+                self.assertEqual(logic.decide(world+overlay,im,8),[])
+                self.assertEqual(nav.observe(world+overlay,action,7,im,''),([],''))
+        self.assertEqual(nav.observe(world,action,9,im,''),(action,''))
+        self.assertFalse(nav.label)
+
     def test_only_final_pillars_enter_the_story_index(self):
         rows=[pillar(i) for i in range(7)]
         main=dict(pillar(),type='main',id=1000804,name='情报室，终结',chapterSubId=3)

@@ -39,7 +39,8 @@ class Navigation:
          any(s=='菜单' and u>610 and v>344 for s,u,v in rows))
   # A map marker behind a sheet, or a clipped marker at the right
   # screen edge, is never an acceptable quest target, even on tap one.
-  if (label=='主线任务' and not (panel and not empty and 450<x<570 and 40<y<406)
+  if (label=='主线地图' and mission_banner(rows)
+      or label=='主线任务' and not (panel and not empty and 450<x<570 and 40<y<406)
       or label=='主线地图' and not world
       or label in ('主线任务','主线地图','主线推进','进入主线章节') and _blocked(rows)):
    acts=[]
@@ -58,7 +59,7 @@ class Navigation:
   else:
    arrived=(not empty and (
        any(s in ('助战选择','队伍确认','选择助战') and v<70 for s,u,v in rows)
-       or label in ('剧情前开始','剧情跳过','剧情分支','确认跳过','关闭攻略提示','攻击')
+       or label in ('剧情前开始','剧情跳过','剧情分支','确认跳过','关闭攻略提示','关闭所罗门羁绊说明','攻击')
        or label.startswith('补体力') or label in ('恢复行动力','恢复AP','前往恢复')
        or any(s=='战斗场次' and v<65 for s,u,v in rows)))
   if arrived:
@@ -72,6 +73,24 @@ class Navigation:
       or cv.absdiff(self.image,cv.resize(im,(48,27))).mean()>9):
    return [],''
   return acts,''
+
+def mission_banner(rows):
+ # The top-centre toast absorbs taps while the map is still moving.
+ return any(s=='御主任务' and 175<x<280 and 18<y<60 for s,x,y in rows) or (
+         any(s=='完成' and 455<x<563 and 21<y<65 for s,x,y in rows) and
+         any(re.fullmatch(r'\d+/\d+',s) and 235<x<345 and 24<y<65 for s,x,y in rows))
+
+def close_tip(im,label):
+ # Require a dark cross on a light tile, independently of the OCR.
+ tile=cv.cvtColor(im[6:35,733:762],cv.COLOR_BGR2GRAY)
+ if tile.shape!=(29,29):return []
+ cross=tile[:21,:21].copy()
+ cross[:]=220
+ for a,b in ((3,17),(17,3)):cv.line(cross,(a,3),(b,17),20,2,cv.LINE_AA)
+ _,score,_,(x,y)=cv.minMaxLoc(cv.matchTemplate(tile,cross,cv.TM_CCOEFF_NORMED))
+ if score>.73 and tile[y:y+21,x:x+21].mean()>145:
+  return [(label,743+x,16+y)]
+ return []
 
 def loading_page(rows):
  # Loading tips may mention drops, victory rewards, servants or even menus.
@@ -102,6 +121,15 @@ def decide(rows,im,age):
   return [(label or s,x,y)]
  cancel=find('取消|关闭|稍后|否|放弃续关|不续关',0,180)
  if has('请选择对象|请选择目标|选择技能对象'):return []
+ if find('管理室',0,0,115,56) and mission_banner(rows):return []
+ solomon=find('.*终局特异点.*所罗门.*关卡.*',420,12,685,54)
+ bond=find('.*羁绊等级.*(?:Lv|攻击力).*',420,50,688,189)
+ power=find('攻击威力提升[！!]',300,211,478,265)
+ together=find('.*羁绊最深.*一起战斗.*',260,368,503,415)
+ if solomon or bond or together or (power and has('羁绊等级')):
+  if (not (solomon and bond and power and together)
+      or has('购买|支付|使用|消耗|确定|前往|确认|取消|是否|召唤|兑换|领取|圣晶|令咒|续关')):return []
+  return close_tip(im,'关闭所罗门羁绊说明')
  if has('该任务没有战斗|是否开始任务'):
   # A story-only modal sits above the map. Its start button is unrelated
   # to the party confirmation and must never fall through to map routing.
@@ -118,16 +146,7 @@ def decide(rows,im,age):
      and find('.+开放[！!]',260,64,506,111)):
   if (not find('攻略特异点可获得',485,298,670,345)
       or has('购买|支付|使用|消耗|确定|前往|确认|取消|是否|召唤|兑换|领取')):return []
-  # Reward preview has no text button. Require a dark cross on a light tile.
-  tile=cv.cvtColor(im[6:35,733:762],cv.COLOR_BGR2GRAY)
-  if tile.shape!=(29,29):return []
-  cross=tile[:21,:21].copy()
-  cross[:]=220
-  for a,b in ((3,17),(17,3)):cv.line(cross,(a,3),(b,17),20,2,cv.LINE_AA)
-  _,score,_,(x,y)=cv.minMaxLoc(cv.matchTemplate(tile,cross,cv.TM_CCOEFF_NORMED))
-  if score>.73 and tile[y:y+21,x:x+21].mean()>145:
-   return [('关闭特异点开放说明',743+x,16+y)]
-  return []
+  return close_tip(im,'关闭特异点开放说明')
  if has('没有相关任务|暂无相关任务|没有可执行的任务'):
   return hit(find('关闭',0,0,110,54),'关闭空任务面板')
  if has('卡牌图鉴'):
