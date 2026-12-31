@@ -3,10 +3,27 @@ import cv2 as cv
 import numpy as np
 from functools import lru_cache
 from pathlib import Path
+import re
+import unicodedata
 
 SAMPLES=Path(__file__).resolve().parent/'samples'
 
 XS=(77,231,384,537,691)
+
+def pending_reinforcements(text):
+ # The NP animation sometimes covers the last character of the enemy counter.
+ label=unicodedata.normalize('NFKC',text).replace(' ','')
+ m=re.fullmatch(r'还剩([1-9]\d?)(?:名|久)?',label)
+ return bool(m and int(m[1])>3)
+
+def early_np(slots,wave,own,role,supports=()):
+ # Zero-based frontline slots. With Vlad first, Castoria is third.
+ available=set(slots)-set(supports)
+ if own:return [1] if 1 in available else []
+ if role=='single':available.discard(2)
+ order=(2,0,1) if wave==1 else (0,2,1)
+ return [i for i in order if i in available][:1]
+
 def sim(a,b):
  return cv.minMaxLoc(cv.matchTemplate(a,b,cv.TM_CCOEFF_NORMED))[1]
 @lru_cache(None)

@@ -12,7 +12,7 @@ import unicodedata
 import cv2 as cv
 import numpy as np
 
-from tactics import XS, faces, np_cards, select
+from tactics import XS, faces, np_cards, select, pending_reinforcements, early_np
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -176,7 +176,7 @@ def np_slots(rows, im, ready=None, templates=None):
     return slots
 
 
-def decide(rows, im, ready=None, templates=None):
+def decide(rows, im, ready=None, templates=None, *, role='', own=False):
     """Propose battle taps only. Caller owns freshness checks, device I/O and stops."""
     rows = _rows(rows)
     a = normalize(im)
@@ -199,14 +199,18 @@ def decide(rows, im, ready=None, templates=None):
     hand = select(values, owners, crits, colors)
     chain = len({owners[x] for x in hand}) == 1 and all(crits[x] == 100 for x in hand)
     slots = [] if chain else np_slots(rows, a, ready, templates)
-    if len(slots)>1:
+    if slots:
         supports = [i for i in slots if any('石兵八阵' in s and abs(x-NP_X[i])<53
                     and 124<y<187 for s,x,y in rows)]
-        if len(supports)==1:
+        wave = next((int(s[0]) for s,x,y in rows if re.fullmatch('[12]/[23]0?',s)
+                     and s[0] < s[2] and 518 < x < 578 and y < 31), 0)
+        if not wave and any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47
+                            for s,x,y in rows):
+            wave=1
+        if wave:
+            slots=early_np(slots,wave,own,role,supports)
+        elif len(supports)==1:
             slots=sorted(slots,key=lambda i:i!=supports[0])
-    if len(slots) > 1 and any(re.fullmatch('[12]/[23]0?', s) and s[0] < s[2]
-                              and 518 < x < 578 and y < 31 for s, x, y in rows):
-        slots = slots[-1:]
     if slots:
         remaining = 3 - len(slots)
         same = np_cards(a, NP_X[slots[0]], owners) if len(slots) == 1 else []

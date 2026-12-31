@@ -8,6 +8,12 @@
 | 2 · 关底与配合 | [助战选择](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Selection)、[指令卡优先级](https://github.com/Fate-Grand-Automata/FGA/wiki/Card-Priority)、[炎之村攻略](https://appmedia.jp/fategrandorder/1307106)。角色签名和同名不同职阶曾干扰识别，单体关还可能借来辅助。 | 限定助战行位置，联合核对姓名和宝具。按关底判断单体与群体，对反转崔斯坦优先筛选单体剑阶。卡牌评分加入暴击与同人连携。实机记录见下文，特殊机制仅覆盖已核实关卡。 |
 | 3 · 通用运行和资源保护 | [本地图像建档](https://github.com/Fate-Grand-Automata/FGA/wiki/Support-Image-Maker)、[ADB](https://developer.android.com/tools/adb)、[Atlas Academy](https://api.atlasacademy.io/docs)。初版离开开发机的截图目录无法运行。重启后技能选人框可能残留，刚选完的同一帧也会被再次点击。 | 通用视觉、标定与本机模板分开。技能目标发送后增加冷却。引入仓库名单、空队校验和经验卡双重核对。以 Git 暂存清单导出独立目录运行测试，拒绝读取原工作区的模板。 |
 
+## 卡美洛实战回放
+
+- 「炎之村」末段画面显示 1/1，却有 6 名敌人。用实战指令卡画面回放时，第一批只用狂阿周那的群攻，剩 3 名时再用兽艾蕾。另测单张单体宝具、孔明与输出同时就绪、三张满暴击连携。剩余人数读不清时沿用波次判断。
+- 「死之荒野」的三帧地图在旧版都会返回终端。升级后都能找到同一节点，并从展开的列表中定位「前往阿特拉斯的沙漠」。无箭头、暗色底图、弹窗和自由关卡另有反例。
+- 对照[第 13 节](https://appmedia.jp/fategrandorder/1307289)、[第 15 节](https://appmedia.jp/fategrandorder/1307454)和[第 17 节第三段](https://grandorder.gamepress.gg/c/quests/chapter-17-replica-35)的特殊相性，按关卡与进度选择助战。兰斯洛特优先复仇者或狂战士，反转崔斯坦优先剑阶。11 个战斗进度采用合成助战列表和仓库数据核对。实际可选从者受好友列表、剧情限制和文字识别影响。
+
 ## 在哪里看其他结果
 
 - [界面三轮测试与浏览器联调](frontend.md)覆盖了模拟数据、配置冲突、断线和小屏幕。

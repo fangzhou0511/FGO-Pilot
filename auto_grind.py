@@ -104,15 +104,27 @@ def stage(im):
 
 def reserve_np(result,wave,own,role):
  if wave not in (1,2):return result
- if role=='single' or own:
-  saved=246 if own else 523
-  result=[p for p in result if p[1]!=saved]
-  # Do not spend a pure support NP instead of an attack on a trash wave.
-  result=[p for p in result if p[1]!=(523 if own else 385) or p[0]!='就绪宝具']
- if len(result)>1:
-  preferred=385 if own else (523 if wave==1 and role!='single' else 246)
-  result=sorted(result,key=lambda p:p[1]!=preferred)[:1]
- return result
+ positions=(246,385,523)
+ cards={positions.index(p[1]):p for p in result}
+ supports=[i for i,p in cards.items() if p[0]=='石兵八阵' or
+           (not own and i==1 and p[0]=='就绪宝具' and role in ('aoe','single'))]
+ return [cards[i] for i in tactics.early_np(cards,wave,own,role,supports)]
+
+def reinforcements(im):
+ # One wave can contain several sets of three enemies. The index alone can't
+ # distinguish the first turn from the last, so read the visible counter.
+ if 'ocr' not in globals():return False
+ strip=cv.resize(im[27:47,525:585],None,fx=3,fy=3)
+ records=ocr(strip,use_det=False,use_cls=False)[0] or []
+ return any(conf>=.85 and tactics.pending_reinforcements(label) for label,conf in records)
+
+def tactical_wave(im):
+ wave=stage(im)
+ if wave in (0,3) and reinforcements(im):
+  info('仍有后续敌人，按首批敌人分配技能与宝具')
+  return 1
+ return wave
+
 def choose(im):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
  result=[('月女神的纯洁之爱',523,113)] if match(im[105:199,458:590],orion)>.8 else []
@@ -135,7 +147,7 @@ def choose(im):
     result.append(('就绪宝具',x,113))
  if match(im[109:197,180:315],beast_np)>.70:
   result=[('兽冠',246,113)]+[p for p in result if p[1]!=246]
- result=reserve_np(result,stage(im),party_ai.own,active_role())
+ result=reserve_np(result,tactical_wave(im),party_ai.own,active_role())
  def weight(x):
   card=im[306:378,x-59:x+59]
   bonus=3 if match(im[195:252,x+10:min(x+72,768)],advantage)>.72 else 0
@@ -204,7 +216,7 @@ def lineup(im):
 def combo(im,hp,ready,danger):
  global pending,master_plan
  now=time.monotonic()
- wave=stage(im)
+ wave=tactical_wave(im)
  current=identify_third(im)
  npct=[100 if i in ready else round(100*(im[408,x:x+82,2]>120).mean()) for i,x in enumerate((94,286,478))]
  def available(x):
@@ -516,7 +528,8 @@ def main():
      if not acts and not block_dialog:
       if len(custom)<12 and vision.capture_templates(rows,im,settings.LOCAL/'vision'):
        custom=vision.load_templates(settings.LOCAL/'vision')
-      acts=vision.decide(rows,im,templates=custom)
+      acts=vision.decide(rows,im,templates=custom,own=party_ai.own,
+                         role='' if party_ai.fixed_party else party_ai.borrowed_role)
     if farm.enabled and not acts and not block_dialog:
      acts=farm.choose(rows)
      if acts and acts[0][0]=='指定关卡':

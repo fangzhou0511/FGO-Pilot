@@ -79,6 +79,57 @@ class PublicTests(unittest.TestCase):
             p.preferences={'support':'single'}
             self.assertEqual(p.choose(rows,None)[0][0],'翻页找输出')
 
+    def test_camelot_borrow_and_roster_agree(self):
+        p=g.party_ai
+        for key,enemy,cls,x,mode in (
+                ('1000622-1','saber','avenger',380,'single'),
+                ('1000623-4','rider','assassin',298,'single'),
+                ('1000624-1','saber','avenger',380,'single'),
+                ('1000626-2','demonGodPillar','rider',217,'single'),
+                ('1000626-3','demonGodPillar','rider',217,'single'),
+                ('1000627-1','assassin','caster',257,'aoe'),
+                ('1000630-1','saber','archer',136,'single'),
+                ('1000630-2','archer','saber',95,'single'),
+                ('1000631-2','saber','archer',136,'single'),
+                ('1000631-3','lancer','saber',95,'single'),
+                ('1000632-1','lancer','saber',95,'single')):
+            with self.subTest(key=key),patch.multiple(
+                    p,quest_key=key,enemy=enemy,mode=mode,preferences={},tries=0,
+                    own=False,borrowed_name='',borrowed_role='',fixed_party=True),patch.object(
+                        p,'_identify',side_effect=lambda d:(mode,'lancer' if '甲' in d else cls)):
+                r=server.Roster()
+                r.add('a','甲',mode,'lancer',100,100,16)
+                r.add('b','乙',mode,cls,90,90,16)
+                status=dict(activity='编队',enemy=enemy,key=key,mode=mode)
+                self.assertEqual(r.suggest(settings.validate({}),status)['team'][0]['id'],'b')
+                rows=[('100/100',80,130),('从者甲',240,177),('90/90',80,250),('从者乙',240,297)]
+                self.assertEqual(p.choose(rows[:2],None)[0][1:],(x,77))
+                p.tries=0
+                self.assertEqual(p.choose(rows,None),[('高等级助战',335,280)])
+                self.assertEqual((p.own,p.borrowed_name,p.borrowed_role),(False,'乙',mode))
+
+    def test_camelot_fallback_and_overrides(self):
+        p=g.party_ai
+        rows=[('100/100',80,130),('从者甲',240,177),('90/90',80,250),('从者乙',240,297)]
+        with patch.multiple(p,quest_key='1000630-2',mode='single',enemy='archer',tries=4,
+                            fixed_party=True,preferences={},own=False,borrowed_name='',borrowed_role=''),patch.object(
+                                p,'_identify',side_effect=lambda d:('single','lancer' if '甲' in d else 'saber')):
+            self.assertEqual(p.choose([],None),[('筛选狂阶',338,77)])
+            p.tries=8
+            self.assertEqual(p.choose([],None),[('筛选克制职阶',55,77)])
+            p.tries=12
+            self.assertEqual(p.choose([('客将从者',190,255)],None),[('剧情助战',324,285)])
+            p.tries=0
+            p.preferences={'enemy':'archer','target':'single'}
+            self.assertEqual(p.choose(rows,None),[('高等级助战',335,160)])
+            p.preferences={'support':'aoe'}
+            self.assertEqual(p.choose(rows,None),[('筛选狂阶',338,77)])
+            p.preferences={'support':'castoria'}
+            with patch.object(p,'_identify',return_value=('support','caster')):
+                self.assertEqual(p.choose([('90/90',80,130),('从者卡斯特',240,177)],None),
+                                 [('高等级助战',335,160)])
+                self.assertFalse(p.own)
+
     def test_profile(self):
         self.assertEqual(settings.validate({})['apples'],[])
         for cfg in (dict(runs=0),dict(party=16),dict(runs=True),dict(skill_cap=7),dict(np_cap=11),

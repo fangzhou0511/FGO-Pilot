@@ -9,6 +9,7 @@ from pathlib import Path
 
 import cv2 as cv
 import numpy as np
+from roster import CAMELOT_CLASSES, COUNTERS as COUNTER, REVERSED, RULER_GIFT, camelot_score
 
 ROOT = Path(__file__).resolve().parent
 info = logging.getLogger('grind').info
@@ -33,21 +34,19 @@ SPOTS = read_index('quest_spots.json',{'quests':{}})
 preferences={}
 fixed_party=False
 QUESTS = SPOTS['quests']
-COUNTER = dict(saber='archer', archer='lancer', lancer='saber',
-               rider='assassin', caster='rider', assassin='caster',
-               avenger='moonCancer', ruler='avenger', moonCancer='ruler')
-TABS = dict(saber=95, archer=136, lancer=177, rider=217, caster=257, assassin=298)
-# Camelot gifts override the class printed on the enemy card.
-# https://appmedia.jp/fategrandorder/1307106 and /949998
-REVERSED={'1000619-3','1000619-4'}
-RULER_GIFT={'1000622-1','1000624-1'}
+TABS = dict(saber=95, archer=136, lancer=177, rider=217, caster=257, assassin=298,
+            berserker=338, avenger=380)
 
 
 def tab_x(im, cls):
-    if im is None or cls not in TABS or not (ROOT/'samples/support.png').is_file():
+    if im is None or cls not in TABS or cls in ('berserker','avenger') or not (ROOT/'samples/support.png').is_file():
         return TABS.get(cls,55)
-    ref=cv.resize(cv.imread(str(ROOT/'samples'/'support.png')),(768,432),interpolation=cv.INTER_AREA)
     x=TABS[cls]
+    data=np.fromfile(ROOT/'samples'/'support.png',dtype=np.uint8)
+    ref=cv.imdecode(data,cv.IMREAD_COLOR) if data.size else None
+    if ref is None:
+        return x
+    ref=cv.resize(ref,(768,432),interpolation=cv.INTER_AREA)
     _,value,_,(u,_)=cv.minMaxLoc(cv.matchTemplate(im[58:96,x-23:x+51],ref[68:86,x-8:x+8],cv.TM_CCOEFF_NORMED))
     return x-23+u+8 if value>.77 else x
 
@@ -59,9 +58,14 @@ def _portraits(index):
     return [image[135:189, x-29:x+29] for x in (80, 200)]
 
 
+def _can_switch():
+    return (preferences.get('auto_party',True) and not fixed_party and preferences.get('party',1)==1
+            and all((ROOT/'samples'/f'frame{i}.png').is_file() for i in (521,522)))
+
+
 def formation(im):
     requested=preferences.get('party',1)
-    if fixed_party or requested!=1 or not preferences.get('auto_party',True) or not (ROOT/'samples/frame522.png').exists():
+    if not _can_switch():
         return saved_party(im,requested)
     for x, ref in zip((80, 200), _portraits(own)):
         region = im[121:206, x-47:x+47]
@@ -229,25 +233,32 @@ def _detail(rows, y):
     return ''.join(v for dy, u, v in sorted(fields, key=lambda f: (f[0] >= 61, f[1])))
 
 
+def _auto_encounter():
+    if preferences.get('mode','story') != 'story' or preferences.get('enemy'):
+        return ''
+    return quest_key
+
+
 def _affinity(cls):
-    if not enemy or not cls:
+    target = preferences.get('enemy') or enemy
+    if not target or not cls:
         return 0
-    if quest_key in REVERSED:
-        return {'saber':80,'lancer':-100}.get(cls,0)
-    if quest_key in RULER_GIFT:
-        return {'avenger':85,'berserker':45}.get(cls,-90 if cls in TABS else 0)
-    group = BOSSES.get(quest_key,{}).get('end',[])
+    key = _auto_encounter()
+    special = camelot_score(key,cls)
+    if special is not None:
+        return special
+    group = BOSSES.get(key,{}).get('end',[])
     if len(group)>1 and mode=='aoe' and enemy==max(group,key=lambda e:e[2])[1]:
         if cls=='berserker':
             return 22 if not any(e[1]=='foreigner' for e in group) else -90
         hp=sum(max(e[2],1) for e in group)
         return round(sum(max(h,1)*(40 if COUNTER.get(c)==cls else -45 if COUNTER.get(cls)==c else 0)
                          for _,c,h in group)/hp)
-    if COUNTER.get(enemy) == cls:
+    if COUNTER.get(target) == cls:
         return 40
-    if COUNTER.get(cls) == enemy:
+    if COUNTER.get(cls) == target:
         return -90
-    return 12 if cls == 'berserker' and enemy != 'berserker' else 0
+    return 12 if cls == 'berserker' and target != 'berserker' else 0
 
 
 def support_state():
@@ -269,7 +280,14 @@ def ready_list(rows):
 def choose(rows, im):
     global tries, own, borrowed_role, borrowed_name
     selected=preferences.get('support','auto')
-    desired=mode if selected=='auto' else selected
+    automatic = selected=='auto'
+    target = preferences.get('enemy') or enemy
+    desired = preferences.get('target',mode) if preferences.get('enemy') else mode
+    if not automatic:
+        desired = selected
+    key = _auto_encounter() if automatic else ''
+    priority = CAMELOT_CLASSES.get(key, ())
+    can_switch = _can_switch()
     options = []
     alternate = []
     for s, x, y in rows:
@@ -281,12 +299,13 @@ def choose(rows, im):
             continue
         detail = _detail(rows, y)
         kind, cls = _identify(detail)
-        if selected=='auto' and quest_key in REVERSED and tries<5 and cls!='saber':
-            continue
-        fallback=(mode=='single' and tries>=5 and preferences.get('auto_party',True) and not fixed_party and preferences.get('party',1)==1
-                  and (ROOT/'samples/frame521.png').exists())
-        if (desired=='castoria' or (selected=='auto' and fallback)) and '卡斯特' in detail and kind=='support' and cls=='caster':
+        # Search only a bounded number of pages for the preferred class.
+        # A matching DPS already on screen needs no tab change or refresh.
+        fallback = automatic and desired=='single' and tries>=5 and can_switch
+        if (desired=='castoria' or fallback) and '卡斯特' in detail and kind=='support' and cls=='caster':
             options.append((lv+180, y, 'castoria', detail))
+            continue
+        if priority and tries<5 and cls not in priority:
             continue
         if selected!='auto' and kind!=desired:
             continue
@@ -297,7 +316,7 @@ def choose(rows, im):
         score += 26*('摩根' in detail) + 18*bool(re.search('金时|阿周那|伊吹童子|弗拉德|赫拉克勒斯', detail))
         if kind == desired:
             score += 200
-        elif (selected=='auto' and quest_key in REVERSED and tries>=1
+        elif (key in REVERSED and tries>=1
               and cls=='saber' and kind=='aoe' and lv>=100 and power and int(power[1])>=3
               and '誓约胜利之剑' in detail):
             # A highly developed Saber can beat neutral Berserkers on Reversal.
@@ -307,17 +326,17 @@ def choose(rows, im):
         # These have damaging NPs but are primarily buffers. Reserve them
         # for a last resort when a dedicated damage dealer is unavailable.
         if re.search('光之高扬斯卡娅|奥伯龙|灵裳重光|于彼方点缀的梦之童话', detail):
-            if tries < 9:
+            if automatic and tries < 9:
                 continue
             score -= 80
-        if tries < 9 and (score < 240 or _affinity(cls) < 0):
+        if automatic and tries < 9 and (score < 240 or _affinity(cls) < 0):
             continue
         options.append((score, y, kind, detail))
     if alternate and not any(row[2]==desired for row in options):
         options=alternate
     if options and (max(options)[2] in (desired, 'castoria') or tries >= 9 or options is alternate):
         score, y, kind, name = max(options)
-        own, borrowed_role = kind == 'castoria', kind
+        own, borrowed_role = kind == 'castoria' and can_switch, kind
         borrowed_name = name.partition('宝具')[0].removeprefix('从者').strip()
         info('助战策略%s 选择%s %s 分数%d', mode, kind, name, score)
         tries = 0
@@ -327,21 +346,30 @@ def choose(rows, im):
         if tries==1:return [('查找术呆',tab_x(im,'caster'),77)]
         if tries<10:return [('翻页找输出',350,351)]
         return []
-    if selected=='auto' and quest_key in REVERSED:
+    if priority:
         if tries==1:
-            return [('反转筛选剑阶',tab_x(im,'saber'),77)]
+            cls = priority[0]
+            label = ('反转筛选剑阶' if key in REVERSED else
+                     '筛选狂阶' if cls=='berserker' else '筛选克制职阶')
+            return [(label,tab_x(im,cls),77)]
         if tries==5:
-            return [('筛选狂阶',338,77)]
+            if priority[0]!='berserker':
+                return [('筛选狂阶',338,77)]
+            return [('筛选克制职阶',55,77)]
         if tries==9:
-            return [('查找术呆',tab_x(im,'caster'),77)]
+            if desired=='single' and can_switch and priority[0]!='caster':
+                return [('查找术呆',tab_x(im,'caster'),77)]
+            if priority[0]=='berserker':
+                return [('筛选狂阶',338,77)]
+            return [('筛选克制职阶',55,77)]
     if tries == 1:
         return [('筛选狂阶', 338, 77)]
     if tries in (2, 3, 4, 6, 7, 8, 10, 11, 12):
         return [('翻页找输出', 350, 351)]
-    if tries == 5 and mode == 'single':
+    if tries == 5 and desired == 'single' and can_switch:
         return [('查找术呆', tab_x(im,'caster'), 77)]
     if tries in (5, 9):
-        return [('筛选克制职阶', tab_x(im,COUNTER.get(enemy)) if tries == 5 or mode == 'single' else 55, 77)]
+        return [('筛选克制职阶', tab_x(im,COUNTER.get(target)) if tries == 5 or (desired == 'single' and can_switch) else 55, 77)]
     if tries == 13 and selected=='auto':
         guests = [(x, y) for s, x, y in rows if '客将从者' in s and 140 < x < 450 and 112 < y < 369]
         if guests:

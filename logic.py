@@ -69,7 +69,7 @@ def decide(rows,im,age):
   return []
  if has('确认购买|支付|消耗道具确认|确定要|是否执行|是否消耗|是否使用|是否继续') and not has('是否.*跳过'):
   return hit(find('取消|否',90,180,385,400),'取消未知操作') if age>=60 else []
- found=route(rows,im) if im.any() else []
+ found=route(rows,im,age) if im.any() else []
  if found or has('助战选择|队伍确认'):return found
  if has('区服选择') and has('清除缓存') and has('iOS') and not has('确认|是否|安卓'):
   return [('标题进入',375,330)]
@@ -99,7 +99,7 @@ def decide(rows,im,age):
  if has('是否|确认购买|使用道具|确定要|注意事项|支付|消耗道具'):
   return hit(cancel,'关闭未知提示') if age>=60 else []
  node=find('NEXT|主线任务|主线关卡|主线物语|继续主线',0,30,760,400)
- if node:
+ if node and not find('关闭|管理室',0,0,110,55):
   quest=next((s for s,x,y in rows if '第' in s and '节' in s and abs(y-node[2])<70),quest)
   return hit(node,'主线推进')
  if has('关闭') and has('特异点|异闻带|Lostbelt|曼荼罗') and find('关闭',0,0,110,55):
@@ -112,7 +112,7 @@ def decide(rows,im,age):
    return [('超时点击空白',385,405)]
  return []
 
-def route(rows,im):
+def route(rows,im,age=0):
  global quest
  text='|'.join(s for s,x,y in rows)
  def locate(name):
@@ -131,7 +131,7 @@ def route(rows,im):
  chapter=party_ai._map_id(headers) or re.search('特异点|异闻带|异闻域|Lostbelt',headers,re.I)
  if chapter and '关闭' in text:
   pt=locate('next')
-  if not pt and not Path('templates/next.png').exists():
+  if not pt:
    from portable_map import locate as locate_map
    pt=locate_map(rows,im,'quest')
   if pt and 365<pt[0]<475 and pt[1]<380 and any(451<x<710 and abs(y-pt[1])<70 and re.search('AP|进行度|推荐|消耗|主线|MainQuest',s,re.I) for s,x,y in rows):
@@ -141,14 +141,17 @@ def route(rows,im):
    return [('主线任务',pt[0]+85,pt[1]+22)]
   if '自由关卡' in text and not re.search('第.+节|主线关卡',text):
    return [('退出自由关卡',65,25) for s,x,y in rows if s=='关闭' and x<110 and y<50][:1]
- if '管理室' in text and '菜单' in text:
+ if ('关闭' not in text and any(s=='管理室' and x<110 and y<52 for s,x,y in rows)
+     and any(s=='菜单' and x>610 and y>344 for s,x,y in rows)):
+  from portable_map import locate as locate_map
+  from portable_vision import _blocked
+  if _blocked(rows):return []
   pt=locate('next') or locate('mark')
   if pt:return [('主线地图',pt[0],min(380,pt[1]+64))]
-  if not Path('templates/next.png').exists():
-   from portable_map import locate as locate_map
-   pt=locate_map(rows,im,'map')
-   if pt:return [('主线地图',*pt)]
-  if chapter:
+  # A moving arrow may miss a local template while still having a clear tip.
+  pt=locate_map(rows,im,'map')
+  if pt:return [('主线地图',*pt)]
+  if chapter and age>=5:
    return [('返回终端重新定位主线',x,y) for s,x,y in rows if s=='管理室' and x<110 and y<52][:1]
  return []
 

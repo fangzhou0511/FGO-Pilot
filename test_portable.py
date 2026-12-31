@@ -62,6 +62,18 @@ def test_card_order():
     assert [x for _, x, y in pv.decide(other+[('石兵八阵', 523, 420)], im) if y == 113] == [246, 523]
     early = [(s.replace('3/3', '1/3'), x, y) for s, x, y in other]
     assert [y for _, _, y in pv.decide(early, im)] == [113, 300, 300]
+    for text in ('还剩6久','还剩８名','还剩 9 名','还剩4'):
+        crowd = other+[(text,554,37)]
+        assert [x for _,x,y in pv.decide(crowd,im,role='aoe') if y==113] == [523]
+        assert [x for _,x,y in pv.decide(crowd,im,role='single') if y==113] == [246]
+        assert [x for _,x,y in pv.decide(crowd,im,own=True) if y==113] == []
+        solo = im.copy()
+        solo[138:153,210:282] = 0
+        assert pv.np_slots(crowd,solo) == [2]
+        assert all(y==300 for _,_,y in pv.decide(crowd,solo,role='single'))
+    assert pv.early_np([1,2],2,False,'aoe',[1]) == [2]
+    for row in [('还剩3名',554,37),('还剩1名',554,37),('还剩6名',55,310),('第6回合',554,37)]:
+        assert [y for _, _, y in pv.decide(other+[row],im)] == [113,113,300]
     assert pv.screen(early + [('充能时间', 500, 154)], im) == 'blocked'
 
 

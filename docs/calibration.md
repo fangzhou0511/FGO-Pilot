@@ -54,7 +54,7 @@ $python = ".\.venv\Scripts\python.exe"
 
 1. 按 [OpenCV 颜色转换文档](https://docs.opencv.org/4.x/df/d9d/tutorial_py_colorspaces.html) 对照实机截图，分离卡色、敌方克制标记、攻击按钮和宝具标题。遮挡时增加前景文字检查，避免在技能窗口后点击攻击。
 2. 对照 [FGA 指令卡优先级](https://github.com/Fate-Grand-Automata/FGA/wiki/Card-Priority) 和 [OpenCV 模板匹配](https://docs.opencv.org/4.x/d4/dc6/tutorial_py_template_matching.html)，在本机回放 40 个不同界面，修正末波前多宝具选择及技能窗口误判。另用 12 个地图和面板样本核对地图标记。观察到 OCR 曾把一张 10% 的卡读成 0%，因此评分只能作为估计。
-3. 在仅复制代码的临时目录中导入 `auto_grind`，确认没有私有模板时进入通用路径。执行以下七个合成场景测试，覆盖遮罩、布局、暴击连携、宝具、模板读写和地图导航。上述回放未覆盖所有关卡，也不能替代首次实机监看。
+3. 在仅复制代码的临时目录中导入 `auto_grind`，确认没有私有模板时进入通用路径。执行以下合成场景测试，覆盖遮罩、布局、暴击连携、宝具、模板读写和地图导航。上述回放未覆盖所有关卡，也不能替代首次实机监看。
 
 ```powershell
 & $python -B -m unittest test_portable test_map

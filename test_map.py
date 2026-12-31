@@ -2,6 +2,7 @@
 import cv2 as cv
 import numpy as np
 import unittest
+from unittest.mock import patch
 
 from portable_map import locate
 
@@ -23,6 +24,20 @@ def test_map():
     assert locate(rows+[('关闭', 66, 24)], im, 'map') is None
     marker(im, 636, 148)
     assert locate(rows, im, 'map') is None
+
+
+def test_map_template_miss():
+    from logic import decide
+    rows = [('管理室', 65, 25), ('菜单', 710, 391), ('第六特异点', 632, 42)]
+    im = np.full((432, 768, 3), 15, np.uint8)
+    old = np.random.default_rng(12).integers(0, 255, (28, 36, 3), dtype=np.uint8)
+    with patch('logic.Path.is_file', return_value=True), patch('logic.cv.imread', return_value=old):
+        assert not decide(rows, im, 0)
+        assert decide(rows, im, 6) == [('返回终端重新定位主线', 65, 25)]
+        marker(im, 384, 132)
+        assert decide(rows, im, 0) == [('主线地图', 384, 192)]
+        assert not decide(rows+[('确认', 380, 250)], im, 6)
+        assert not decide(rows+[('关闭', 66, 24), ('NEXT', 384, 130)], im, 6)
 
 
 def test_quest():
@@ -54,11 +69,12 @@ def test_terminal():
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(f) for f in
-                              (test_map, test_quest, test_terminal))
+                              (test_map, test_map_template_miss, test_quest, test_terminal))
 
 
 if __name__ == '__main__':
     test_map()
+    test_map_template_miss()
     test_quest()
     test_terminal()
     print('Portable map tests passed')

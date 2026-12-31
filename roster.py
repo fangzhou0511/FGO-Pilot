@@ -26,6 +26,51 @@ COUNTERS = dict(saber='archer', archer='lancer', lancer='saber',
                 rider='assassin', caster='rider', assassin='caster',
                 avenger='moonCancer', ruler='avenger', moonCancer='ruler')
 
+# Shared by the offline planner and the live support list. These are per
+# quest phase, not per section. For example, 17 (3/5) changes class rules
+# between its two battles. Other quests retain ordinary class matching.
+# https://appmedia.jp/fategrandorder/1307289, /1307454, /1307493, /1307532
+REVERSED = frozenset(('1000619-3','1000619-4','1000630-2'))
+RULER_GIFT = frozenset(('1000622-1','1000624-1'))
+AMON_RA = frozenset(('1000626-2','1000626-3'))
+CAMELOT_CLASSES = {
+    **dict.fromkeys(REVERSED, ('saber',)),
+    **dict.fromkeys(RULER_GIFT, ('avenger','berserker')),
+    **dict.fromkeys(AMON_RA, ('rider','assassin','caster','berserker')),
+    '1000620-1': ('caster',),                # Soul Eater
+    '1000621-1': ('rider','berserker'),     # Ifrita and two Berserkers
+    '1000622-2': ('rider',),
+    '1000623-1': ('lancer',),
+    '1000623-2': ('lancer','berserker'),
+    '1000623-3': ('lancer','berserker'),
+    '1000623-4': ('assassin',),
+    '1000625-1': ('rider','berserker'),
+    '1000625-2': ('lancer','berserker'),
+    '1000626-1': ('rider',),
+    '1000626-4': ('berserker','alterEgo'),  # Rider and Caster
+    '1000627-1': ('caster','berserker'),
+    '1000629-2': ('archer',),
+    '1000630-1': ('archer',),               # Mordred
+    '1000631-1': ('berserker','pretender'),
+    '1000631-2': ('archer',),               # Gawain
+    '1000631-3': ('saber',),
+    '1000632-1': ('saber',),
+}
+
+
+def camelot_score(key, cls):
+    """Override only special encounters and preferred classes, else return None."""
+    order = CAMELOT_CLASSES.get(key, ())
+    if cls in order:
+        return (80,55,50,40)[order.index(cls)]
+    if key in REVERSED:
+        return -100 if cls == 'lancer' else 0
+    if key in RULER_GIFT:
+        return -90 if cls in ('saber','archer','lancer','caster','rider','assassin') else 0
+    if key in AMON_RA:
+        return -90 if cls in ('saber','archer','lancer') else 0
+    return None
+
 
 def _atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -358,10 +403,8 @@ class Roster:
         mode=status['mode'] if auto else cfg['target']
         enemy=status['enemy'] if auto else cfg['enemy']
         policy=dict(cfg)
-        if auto and status['key'] in ('1000619-3','1000619-4'):
-            policy['advantage']='saber'
-        if auto and status['key'] in ('1000622-1','1000624-1'):
-            policy['advantage']='avenger'
+        if auto and status['key'] in CAMELOT_CLASSES:
+            policy['encounter']=status['key']
         result=self.recommend(enemy,mode,policy=policy)
         if auto:
             result['reason']='按当前主线关底推荐。'+result['reason']
@@ -374,6 +417,7 @@ class Roster:
         if type(budget) is not int or budget < 0:
             raise ValueError('budget must be a nonnegative integer')
         policy = policy or {}
+        encounter = policy.get('encounter','') if not policy.get('advantage') else ''
         advantage=policy.get('advantage',COUNTERS.get(enemy))
         preferred = set(policy.get('preferred', []))
         candidates = [entry for entry in self._eligible(policy) if entry['cost'] is not None]
@@ -394,7 +438,10 @@ class Roster:
                     value = entry['level'] + 35 * (entry['id'] in preferred)
                     if not support:
                         value += 20*(entry['role']==mode)
-                        if advantage==cls:
+                        special = camelot_score(encounter, cls)
+                        if special is not None:
+                            value += special
+                        elif advantage==cls:
                             value += 35
                         elif not policy.get('advantage') and COUNTERS.get(cls)==enemy:
                             value -= 65
@@ -427,7 +474,9 @@ class Roster:
         team = [deepcopy(self._items[uid]) for _,uid in order]
         lead = team[0]
         notes = ['单体' if lead['role']=='single' else '群体']
-        if advantage==lead['class_name']:
+        if encounter in CAMELOT_CLASSES and lead['class_name'] in CAMELOT_CLASSES[encounter]:
+            notes.append('适合当前关底')
+        elif encounter not in REVERSED | RULER_GIFT | AMON_RA and advantage==lead['class_name']:
             notes.append('职阶克制')
         if len(team)>1 and team[1]['role']=='support':
             notes.append(f"辅助 {team[1]['name']}")
