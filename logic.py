@@ -1,4 +1,5 @@
 import party_ai
+import babylonia_choices
 import re
 from pathlib import Path
 import cv2 as cv
@@ -12,9 +13,12 @@ class Navigation:
  def __init__(self):
   self.label=''
   self.count=0
+  self.choice_key=None
 
  def sent(self,action,now,im,key):
   label,x,y=action
+  if label=='剧情分支':self.choice_key=key
+  if label=='主线任务':self.choice_key=None
   if label not in self.TRACK:return
   if not self.label:
    self.label,self.count,self.key=label,0,key
@@ -26,6 +30,7 @@ class Navigation:
  def observe(self,rows,acts,now,im,key):
   from portable_vision import _blocked
   label,x,y=acts[0] if acts else ('',0,0)
+  if label=='剧情分支' and key==self.choice_key:return [],'剧情分支未切换，请核实画面'
   text=''.join(s for s,_,_ in rows)
   top={s for s,u,v in rows if u<115 and v<56}
   panel='关闭' in top and '管理室' not in top
@@ -53,7 +58,7 @@ class Navigation:
   else:
    arrived=(not empty and (
        any(s in ('助战选择','队伍确认','选择助战') and v<70 for s,u,v in rows)
-       or label in ('剧情前开始','剧情跳过','确认跳过','关闭攻略提示','攻击')
+       or label in ('剧情前开始','剧情跳过','剧情分支','确认跳过','关闭攻略提示','攻击')
        or label.startswith('补体力') or label in ('恢复行动力','恢复AP','前往恢复')
        or any(s=='战斗场次' and v<65 for s,u,v in rows)))
   if arrived:
@@ -207,6 +212,10 @@ def decide(rows,im,age):
   return hit(find('不申请|不关注|取消|关闭|否',0,180))
  if has('活动公告|登录奖励|连续登录|累计登录|游戏公告|公告一览'):
   return hit(find('关闭|确定|下一步',0,220))
+ # A branch can still have a SKIP button in the top corner.
+ keys={party_ai.scene_key,party_ai.quest_key}-{''}
+ if any(babylonia_choices.is_branch(rows,k) for k in keys):
+  return babylonia_choices.choose(rows,next(iter(keys))) if len(keys)==1 else []
  if find('SKIP|跳过',580,0,768,95):
   return hit(find('SKIP|跳过',580,0,768,95),'剧情跳过')
  if find('自动',710,368,760,390) and find('.{4,}',25,345,660,411) and find('.+',25,300,220,330):
