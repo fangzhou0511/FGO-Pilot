@@ -428,6 +428,22 @@ def helper_arts(nps,owners,roles,colors,crits,values):
  options=(seq for seq in permutations(pool,3-len(nps)) if len({owners[x] for x in seq})==2)
  return max(options,key=lambda seq:sum((1+.2*i)*values[x] for i,x in enumerate(seq)),default=())
 
+def after_np(title,same,xs,values,roles,owners):
+ # A single matching card cannot make a Brave Chain. Keep comparing
+ # the actual damage estimates for both remaining hits, including
+ # non-Buster crits, instead of going back to the initial color sort.
+ if title=='石兵八阵' or any(roles[x]=='helper' for x in same):
+  pool=XS
+ elif len(same)>=2:
+  if set(xs[:2])<=set(same):return xs
+  pool=same
+ elif (any(roles.values()) or title in ('兽冠','就绪宝具','尚未知晓的无垢湖光','伊吹御灵·八脉怒涛')
+       or (owners[xs[0]]!=owners[xs[1]] and title in ('群攻宝具','五行山','誓约胜利之剑','摩根宝具'))):
+  pool=XS
+ else:
+  return xs
+ return sorted(sorted(pool,key=values.get,reverse=True)[:2],key=values.get)
+
 def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
@@ -445,6 +461,10 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   elif weak:effective.add(x)
   values[x]=dict(R=1.5,B=1,G=.8)[colors[x]]*(1+crits[x]/100)*(1.9 if weak else .5 if resist else 1)
  roles=card_roles(im,owners,role,local=True)
+ if (ibuki_team and role=='ibuki_castoria' and len(set(owners.values()))==3
+     and len({owners[x] for x in XS if roles[x]=='helper'})==2):
+  # Both helpers and all three portraits were identified on this hand.
+  roles={x:roles[x] or 'attacker' for x in XS}
  values=weighted(values,roles)
  if blocked or played:return restricted_hand(result,values,owners,crits,colors,roles,blocked,played)
  if (ibuki_team and role=='ibuki_castoria' and not any(enemy_gauges(im))
@@ -478,18 +498,7 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   return [],chosen
  if len(result)==1:
   same=np_cards(im,result[0][1],owners)
-  if result[0][0]=='石兵八阵' or any(roles[x]=='helper' for x in same):
-   return result,sorted(sorted(XS,key=values.get,reverse=True)[:2],key=values.get)
-  if len(same)>=2:
-   # Keep specialized orderings, but never break an available NP brave chain.
-   if set(xs[:2])<=set(same):return result,xs
-   return result,sorted(sorted(same,key=values.get,reverse=True)[:2],key=values.get)
-  if result[0][0] in ('兽冠','就绪宝具','尚未知晓的无垢湖光'):
-   return result,sorted(sorted(XS,key=values.get,reverse=True)[:2],key=values.get)
- if len(result)==1 and owners[xs[0]]!=owners[xs[1]]:
-  # Preserve known NP owner matches, use expected damage to fill other slots.
-  if result[0][0] in ('群攻宝具','五行山','誓约胜利之剑','摩根宝具'):
-   return result,sorted(sorted(XS,key=values.get,reverse=True)[:2],key=values.get)
+  return result,after_np(result[0][0],same,xs,values,roles,owners)
  if len(result)==2 and any(roles.values()):
   return result,[max(XS,key=values.get)]
  return result,xs

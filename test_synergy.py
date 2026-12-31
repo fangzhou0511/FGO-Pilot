@@ -10,6 +10,26 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_single_damage_card_after_np_retains_critical_weight(self):
+        xs=[537,231,77,384,691]
+        roles=dict(zip(tactics.XS,['helper']*4+['attacker']))
+        owners=dict(zip(tactics.XS,[1,1,1,2,3]))
+        values=tactics.weighted(dict(zip(tactics.XS,[.8*1.2,1,1,1.5*1.1,.8*1.6])),roles)
+        def choose(title='伊吹御灵·八脉怒涛',same=(691,)):
+            return tactics.after_np(title,same,xs,values,roles,owners)
+        self.assertEqual(choose(),[537,691])
+        self.assertEqual(choose('黄金冲击'),[537,691])
+        self.assertEqual(choose('石兵八阵',(77,231,384)),[537,691])
+        with patch.dict(roles,{384:'attacker'}),patch.dict(owners,{384:3}):
+            self.assertEqual(choose('单体宝具',(384,691)),[384,691])
+        # If the Quick hit is resisted and a helper has a 40% Arts crit,
+        # two helpers now have better expected damage.
+        with patch.dict(values,{691:values[691]*.5,231:values[231]*1.4}):
+            self.assertNotIn(691,choose())
+        # Preserve an existing matched NP Brave Chain, including its order.
+        with patch.dict(roles,{537:'attacker',231:'attacker'}),patch.dict(owners,{537:3,231:3}):
+            self.assertEqual(choose('单体宝具',(537,231))[:2],xs[:2])
+
     def test_water_arts_first_wave_keeps_two_large_batteries(self):
         import auto_grind as g
         import numpy as np
