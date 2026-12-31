@@ -434,6 +434,17 @@ def frontline_names(im):
  if len(labels)!=3:return ('','','')
  return tuple(party_ai.norm(name) if confidence>=.78 else '' for name,confidence in labels)
 
+def castoria_evidence(im,display):
+ # The bottom label is truncated to 阿尔托莉雅. After Select Sword goes
+ # on cooldown its icon darkens, but the Caster emblem and support tag stay.
+ if '阿尔托莉雅' not in display:return False
+ if identify_third(im)=='术呆' or '卡斯特' in display:return True
+ ref=tactics.pic('frame493')
+ if match(im[328:369,509:556],ref[334:363,518:547])>.93:return True
+ return (party_ai.norm(party_ai.borrowed_name)=='阿尔托莉雅卡斯特'
+         and match(im[374:402,408:441],ref[378:398,412:437])>.89
+         and match(im[231:253,493:558],ref[235:249,497:554])>.93)
+
 def ibuki_team(im,hp,ready,danger):
  global ibuki_front,pending,master_plan
  ibuki_front=False
@@ -446,9 +457,7 @@ def ibuki_team(im,hp,ready,danger):
  if len(found)!=1:return None
  slot=found[0]
  ibuki_front=(dedicated and slot==0 and all(hp)
-              and '诸葛孔明' in names[1] and '阿尔托莉雅' in names[2]
-              and (identify_third(im)=='术呆' or '卡斯特' in names[2]
-                   or match(im[328:369,509:556],tactics.pic('frame493')[334:363,518:547])>.93))
+              and '诸葛孔明' in names[1] and castoria_evidence(im,names[2]))
  now=time.monotonic()
  x0=(94,286,478)[slot]
  npct=100 if slot in ready else min(99,round(100*(im[408,x0:x0+82,2]>120).mean()))

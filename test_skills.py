@@ -32,6 +32,25 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_castoria_evidence_survives_skill_cooldown(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        ref=np.random.default_rng(194).integers(0,256,(432,768,3),dtype=np.uint8)
+        im=ref.copy()
+        im[328:369,509:556]=0
+        label='90阿尔托莉雅'
+        with patch.object(g,'identify_third',return_value=''), \
+                patch.object(g.tactics,'pic',return_value=ref), \
+                patch.object(g.party_ai,'borrowed_name','阿尔托莉雅·卡斯特'):
+            self.assertTrue(g.castoria_evidence(im,label))
+            self.assertFalse(g.castoria_evidence(im,'诸葛孔明'))
+            for y,x in ((378,412),(235,497)):
+                damaged=im.copy()
+                damaged[y:y+20,x:x+60]=0
+                self.assertFalse(g.castoria_evidence(damaged,label))
+            g.party_ai.borrowed_name='阿尔托莉雅·潘德拉贡'
+            self.assertFalse(g.castoria_evidence(im,label))
+
     def test_bride_targets_and_charge(self):
         from tactics import bride_skills
         import auto_grind as g
