@@ -1,10 +1,11 @@
-"""Recognize only the six battle-affecting choices in Babylonia (CN).
+"""Recognize verified battle-affecting choices in Babylonia and Lostbelt 1 (CN).
 
 The pair of button labels comes from the CN scripts' selectBranch markers.
 For example https://static.atlasacademy.io/CN/Script/01/0100071240.txt and
 https://static.atlasacademy.io/CN/Script/01/0100071450.txt (replace 1450
 with 1410, 1420, 1440 or 1460 for the other four).
 Fight variants: https://fgo.wiki/w/巴比伦尼亚#第14节
+Russia choices and variants: https://fgo.wiki/w/第一异闻带 (sections 8 and 16).
 
 Rows are (text, center_x, center_y) on a 768x432 game image. Coordinates
 are a guard, never the source of an answer. No tap on a partial match.
@@ -20,7 +21,10 @@ import unicodedata
 _QUETZ = '赞同魁札尔科亚特尔'
 _ISHTAR = '伊什塔尔'
 _ERESH = '埃列什基伽勒'
+_VILLAGE = '说不定它会去袭击村庄战斗吧'
 _PAIRS = {
+    '3000110-1': ('趁它还没发现我们赶紧回避吧', _VILLAGE, 2),
+    '3000118-2': ('我想帮忙采伐林木', '我想帮忙挖掘隧道', 1),
     '1000712-4': (_QUETZ, '不'+_QUETZ, 2),
     '1000714-1': (_ISHTAR, _ERESH, 2),
     '1000714-2': ('不用想也知道是'+_ISHTAR+'小姐', '经过深思熟虑决定是'+_ERESH, 1),
@@ -58,9 +62,12 @@ def _read(rows):
     return out
 
 
-def _buttons(rows):
+def _buttons(rows, key):
     """Two centered, vertically separated single-line choices only."""
-    if _DANGER.search(''.join(s for s,_,_ in rows)):
+    # One complete story option contains 战斗. Exempt that exact label
+    # only in its own phase. The pair and layout must still match below.
+    if _DANGER.search(''.join(s for s,_,_ in rows
+                              if not (key == '3000110-1' and s == _VILLAGE))):
         return None
     center=[]
     for s,x,y in rows:
@@ -89,7 +96,7 @@ def choose(rows, key):
     current=_read(rows)
     if not current:
         return []
-    buttons=_buttons(current)
+    buttons=_buttons(current,key)
     upper,lower,answer=_PAIRS[key]
     if not buttons or (buttons[0][0],buttons[1][0])!=(upper,lower):
         return []
@@ -110,5 +117,9 @@ def is_branch(rows, key):
         return False
     markers=('赞同','魁札尔','科亚特尔') if key=='1000712-4' else (
         _ISHTAR,_ERESH,'洁癖','深思熟虑','对肝脏','我没兴趣','该尽的职责')
+    if key=='3000110-1':
+        markers=('还没发现','赶紧回避','袭击村庄','战斗吧')
+    if key=='3000118-2':
+        markers=('帮忙','采伐林木','挖掘隧道')
     return any(120<=x<=648 and 80<=y<=300 and any(m in s for m in markers)
                for s,x,y in current)

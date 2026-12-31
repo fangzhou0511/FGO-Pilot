@@ -11,6 +11,8 @@ CASES = (
     ('1000714-4','洁癖……我不是很明白。大概是伊什塔尔吧？','埃列什基伽勒。',2),
     ('1000714-5','油(脂)与肉与伊什塔尔。','对肝脏有益的埃列什基伽勒。',2),
     ('1000714-6','埃列什基伽勒没有错。','我没兴趣。那是，你该尽的职责',2),
+    ('3000110-1','趁它还没发现我们，赶紧回避吧。','说不定它会去袭击村庄，战斗吧。',2),
+    ('3000118-2','我想帮忙采伐林木','我想帮忙挖掘隧道',1),
 )
 HEAD = [('跳过',714,23), ('自动',731,375), ('记录',732,342)]
 
@@ -20,6 +22,38 @@ def board(top,bottom):
 
 
 class ChoicesTest(unittest.TestCase):
+    def test_lb1_branches_bind_the_support_plan_to_the_exact_pair(self):
+        from unittest.mock import patch
+        import party_ai as p
+        import logic
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        for (selected,a,b,answer),other,section,title,spot,enemy,count,hp in (
+                (CASES[-2],'3000109-1',8,'火酒','雪间之路','lancer',8,468457),
+                (CASES[-1],'3000119-2',16,'采伐与挖掘与建造','大溪谷之堡垒','berserker',9,489628)):
+            phase=int(selected[-1])
+            q=dict(war=301,title=title,section=section,spot=spot,phases=[phase])
+            quests={k.split('-')[0]:q for k in (selected,other)}
+            duel=dict(q,phase=phase,waves=1,end=[['怪物','assassin',hp]])
+            group=dict(q,phase=phase,waves=1,end=[['怪物',enemy,30000]]*count)
+            state={k:getattr(p,k) for k in ('scene_key','quest_key','mode','enemy','waves','own',
+                   'tries','borrowed_name','borrowed_role','borrowed_class','borrowed_levels')}
+            with patch.multiple(p,QUESTS=quests,BOSSES={selected:duel,other:group},preferences={},
+                                PHASE_SPOTS={},**state),patch.object(p,'_progress',return_value=phase):
+                rows=[('永久冻土帝国',647,23),(title,529,87),(f'第{section}节',418,134),(spot,210,292)]
+                p.plan(rows,im,(418,75))
+                self.assertEqual((p.quest_key,p.scene_key,p.mode,p.enemy),(selected,selected,'single','assassin'))
+                pair=board(a,b)
+                self.assertEqual(logic.decide(HEAD+pair,im,1),[('剧情分支',*pair[answer-1][1:])])
+                for bad in (pair[:1],pair+[('战斗开始',355,339)],pair+[('消耗圣晶石',368,355)]):
+                    self.assertFalse(logic.decide(HEAD+bad,im,1))
+                self.assertFalse(choose(board(b,a),selected))
+                p.plan(rows[:-1],im,(418,75))
+                self.assertFalse(p.quest_key)
+                group['end'].pop()
+                p.plan(rows,im,(418,75))
+                self.assertFalse(p.quest_key)
+
     def test_complete_truth_table(self):
         self.assertEqual(KEYS,{case[0] for case in CASES})
         for key,top,bottom,answer in CASES:

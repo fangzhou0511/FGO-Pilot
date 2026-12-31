@@ -312,6 +312,32 @@ def encounter(key):
     return {}
 
 
+# One Assassin instead of eight Lancers or nine Berserkers. Both choices
+# precede the fight. The exact pair of story buttons is checked separately.
+RUSSIA_BRANCHES={
+    (8,'火酒',1,'雪间之路'):('3000110-1','3000109-1',468457,'lancer',8),
+    (16,'采伐与挖掘与建造',2,'大溪谷之堡垒'):('3000118-2','3000119-2',489628,'berserker',9),
+}
+
+
+def russia_branch(choices, section, title, phase, spot):
+    route=RUSSIA_BRANCHES.get((section,title,phase,spot))
+    if (not route or preferences.get('mode','story')!='story' or preferences.get('enemy')
+            or preferences.get('support','auto')!='auto'):
+        return ''
+    selected,other,hp,group_class,count=route
+    if set(choices)!={selected,other}:
+        return ''
+    duel,group=BOSSES.get(selected,{}),BOSSES.get(other,{})
+    if any(q.get('war')!=301 or q.get('section')!=section or q.get('phase')!=phase
+           or q.get('title')!=title or q.get('waves')!=1 for q in (duel,group)):
+        return ''
+    if ([(c,h) for _,c,h in duel.get('end',[])]!=[('assassin',hp)]
+            or [c for _,c,_ in group.get('end',[])]!=[group_class]*count):
+        return ''
+    return selected
+
+
 def plan(rows, im, pt):
     global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name, borrowed_class, borrowed_levels
     borrowed_levels = ()
@@ -339,6 +365,11 @@ def plan(rows, im, pt):
         from solomon_map import panel_seat
         spot = panel_seat(rows, im, title, section, spot)
     choices = _candidates(title, war, section, phase, spot)
+    if war==301 and len(choices)==2:
+        branch=russia_branch(choices,section,title,phase,spot)
+        if branch:
+            choices=[branch]
+            info('第一异闻带第%d节 预计选择单体暗匿者分支，等待双选项核实',section)
     if (war==108 and title=='未来' and phase==1 and (section==12 or spot=='玉座')
             and set(choices)==OPENING_PAIR and encounter(OPENING_KEY)):
         choices=[OPENING_KEY]
@@ -555,9 +586,10 @@ def choose(rows, im):
         desired = selected
     key = _auto_encounter() if automatic else ''
     priority = CAMELOT_CLASSES.get(key, ())
-    solomon=(key in SOLOMON_DUELS and desired=='single' and not fixed_party
-             and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==[target])
-    if solomon and target in COUNTER:
+    strict_duel=((key in SOLOMON_DUELS or any(key==r[0] for r in RUSSIA_BRANCHES.values()))
+                 and desired=='single' and not fixed_party
+                 and [c for _,c,_ in BOSSES.get(key,{}).get('end',[])]==[target])
+    if strict_duel and target in COUNTER:
         priority=(COUNTER[target],)
     # Long routes have a dedicated tab for each class, with Berserker last.
     route = priority if len(priority)>=3 else ()
@@ -639,7 +671,7 @@ def choose(rows, im):
         if (desired=='castoria' or fallback) and '卡斯特' in detail and kind=='support' and cls=='caster':
             options.append((lv+180, y, 'castoria', detail))
             continue
-        if solomon and (kind!='single' or not cls or _affinity(cls)<0):
+        if strict_duel and (kind!='single' or not cls or _affinity(cls)<0):
             continue
         if route and (kind!=desired or cls not in route or (cls=='berserker' and tries<last_tab)):
             continue
