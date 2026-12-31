@@ -480,6 +480,22 @@ def duo_arts(best,roles,colors,crits,values):
  if len(pool)<3 or not any(roles[x]=='attacker' for x in pool):return ()
  return tuple(sorted(pool,key=lambda x:(roles[x]=='attacker',values[x]))[-3:])
 
+def team_arts(best,owners,roles,colors,crits,values):
+ # Keep the same damage dealer's Arts card and every strong crit. Only
+ # replace a weak support lead when all three can earn the chain bonus.
+ if len({owners[x] for x in best})!=3:return ()
+ damage=[x for x in best if roles[x]=='attacker']
+ if len(damage)!=1 or colors[damage[0]]!='B':return ()
+ if any(roles[x]!='helper' for x in best if x!=damage[0]):return ()
+ replace=[x for x in best if colors[x]!='B']
+ if len(replace)!=1 or crits[replace[0]]>30:return ()
+ options=[x for x in XS if colors[x]=='B' and owners[x]==owners[replace[0]]
+          and roles[x]=='helper' and crits[x]+20>=crits[replace[0]]]
+ if not options:return ()
+ helpers=[x for x in best if x!=damage[0] and x!=replace[0]]
+ helpers.append(max(options,key=values.get))
+ return (*sorted(helpers,key=values.get),damage[0])
+
 def helper_arts(nps,owners,roles,colors,crits,values):
  # In an all-support hand, charge both helpers. A participating servant
  # receives the chain bonus only once, regardless of their card count.
@@ -542,6 +558,11 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   chain=helper_arts(tuple(p[1] for p in result),owners,roles,colors,crits,values)
   if chain:return result,chain
  best=select(values,owners,crits,colors,roles=roles)
+ if (ibuki_team and role=='ibuki_castoria' and not result and not cleanup and not finish_hp
+     and not any(enemy_gauges(im)) and sum(1 for _ in _enemy_bars(im))>=2
+     and not any(hand_meter(im,i) for i in range(3))):
+  arts=team_arts(best,owners,roles,colors,crits,values)
+  if arts:return [],arts
  if role=='prologue_pair' and not result and 30<=filled_np(im,1)<=68:
   arts=duo_arts(best,roles,colors,crits,values)
   if arts:return [],arts

@@ -529,6 +529,24 @@ class Synergy(unittest.TestCase):
                 self.assertNotIn(596,g.skill_times)
                 self.assertNotIn(426,g.skill_times)
 
+    def test_three_wave_refund_is_independent_of_boss_hp(self):
+        key='3000104-1'
+        enemies=[['enemy','assassin',hp] for hp in (50778,92954,51938)]
+        entry=dict(waves=3,end=enemies)
+        with patch.multiple(party,BOSSES={key:entry},quest_key=key,mode='aoe',own=True,
+                            preferences={},fixed_party=False,borrowed_role='ibuki_castoria'):
+            self.assertFalse(party.durable_ibuki_boss())
+            self.assertTrue(party.ibuki_three_waves())
+            for changes in (dict(own=False),dict(fixed_party=True),dict(mode='single'),
+                            dict(quest_key=''),dict(borrowed_role='aoe'),
+                            dict(preferences={'mode':'farm'}),dict(preferences={'support':'single'})):
+                with patch.multiple(party,**changes):
+                    self.assertFalse(party.ibuki_three_waves())
+            for changes in (dict(waves=2),dict(end=enemies[:1]),dict(end=[]),
+                            dict(end=enemies+[['unknown','beastII',100]])):
+                with patch.dict(entry,changes):
+                    self.assertFalse(party.ibuki_three_waves())
+
     def test_water_opening_rejects_uncertain_plans(self):
         plan=tactics.arts_opening
         pool={150,235,288,341,426,478,596}
@@ -760,6 +778,47 @@ class Synergy(unittest.TestCase):
             with patch.dict(owners,{231:0}):
                 self.assertFalse(plan((),()))
                 self.assertFalse(plan())
+
+    def test_team_arts_requires_multiple_live_enemies(self):
+        import numpy as np
+        image=np.zeros((432,768,3),np.uint8)
+        image[301,537-63,0]=1
+        owners=dict(zip(tactics.XS,[2,1,2,1,0]))
+        crits=dict(zip(tactics.XS,[40,10,10,20,90]))
+        def sim(crop,template):
+            if isinstance(template,str):
+                return float(template==('red' if crop[0,0,0] else 'blue'))
+            return 0.
+        def turn():
+            return tactics.optimize(image,[],tactics.XS,'red','blue','advantage',
+                                    role='ibuki_castoria',ibuki_team=True)[1]
+        best=(537,77,691)
+        with patch.multiple(tactics,faces=lambda _:owners,rate=lambda _,x:crits[x],sim=sim,
+                            pic=lambda _:image,select=lambda *a,**k:best,
+                            enemy_gauges=lambda _:(False,False),
+                            card_roles=lambda *a,**k:{x:'helper' if owners[x] else '' for x in owners},
+                            _enemy_bars=lambda _:iter(range(3))):
+            self.assertEqual(turn(),(231,77,691))
+            with patch.object(tactics,'_enemy_bars',lambda _:iter(range(1))):
+                self.assertEqual(turn(),best)
+            with patch.object(tactics,'enemy_gauges',lambda _:(True,False)):
+                self.assertEqual(turn(),best)
+
+    def test_three_servant_arts_keeps_ibuki_critical(self):
+        owners=dict(zip(tactics.XS,[2,1,2,1,0]))
+        roles=dict(zip(tactics.XS,['helper']*4+['attacker']))
+        colors=dict(zip(tactics.XS,'BBBRB'))
+        values=dict(zip(tactics.XS,[1.4,1.1,1.1,1.8,3.8]))
+        crits=dict(zip(tactics.XS,[40,10,10,20,90]))
+        def choose(best=(537,77,691)):
+            return tactics.team_arts(best,owners,roles,colors,crits,values)
+        self.assertEqual(choose(),(231,77,691))
+        self.assertFalse(choose((77,384,691)))
+        self.assertFalse(choose((77,231,691)))
+        for data,change in ((colors,{691:'R'}),(colors,{231:'G'}),(roles,{691:''}),
+                            (crits,{537:80}),(crits,{537:30,231:0})):
+            with patch.dict(data,change):
+                self.assertFalse(choose())
 
     def test_ibuki_all_helper_hand_builds_arts_for_both_supports(self):
         faces=dict(zip(tactics.XS,[0,1,1,0,0]))

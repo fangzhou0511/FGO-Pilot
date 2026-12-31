@@ -1109,9 +1109,8 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
      and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()):
   support_np=tuple(charge_estimates(im,ready,(1,2)).values())
  step=None
- if (ibuki_front and not final and not danger and party_ai.preferences.get('support','auto')=='auto'
-     and party_ai.quest_key not in tactics.WAIT_ENEMY_NP and party_ai.durable_ibuki_boss()
-     and party_ai.BOSSES[party_ai.quest_key].get('waves')==3):
+ if (ibuki_front and not final and not danger and party_ai.ibuki_three_waves()
+     and party_ai.quest_key not in tactics.WAIT_ENEMY_NP):
   current,total=wave_pair(im)
   if total==3:
    pool=available if 596 in skill_times else available|{596}

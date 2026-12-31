@@ -486,6 +486,14 @@ def _ibuki_group(key):
             and all(cls in standard for _,cls,_ in group))
 
 
+def ibuki_three_waves():
+    # Refund depends on the waves, not the final enemy's HP.
+    key=_auto_encounter()
+    return (not fixed_party and own and borrowed_role=='ibuki_castoria' and mode=='aoe'
+            and preferences.get('support','auto')=='auto' and _ibuki_group(key)
+            and BOSSES[key].get('waves')==3)
+
+
 def durable_ibuki_boss():
     # Static HP is a reason to plan the chain, never evidence that an NP
     # or skill is ready. The caller still verifies the wave and frontline.
