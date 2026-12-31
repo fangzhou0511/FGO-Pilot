@@ -10,6 +10,21 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_post_rescue_heal_does_not_wait_for_another_np(self):
+        def plan(wave,pct,skill_set,low=True):
+            return b.plan(b.KINTOKI,'single',wave,[2] if pct>=100 else [],
+                          pct,skill_set,rescue=low,levels=(10,10,10))
+        for wave in (1,2,3):
+            for gauge in (0,15,45):
+                self.assertEqual(plan(wave,gauge,{2,3}),(3,'技能助战·天性的肉体'))
+                self.assertIsNone(plan(wave,gauge,{2}))
+                self.assertIsNone(plan(wave,gauge,{2,3},False))
+        self.assertEqual(plan(1,100,{1,2,3})[0],1)
+        self.assertEqual(plan(3,100,{1,2,3})[0],3)
+        self.assertEqual(plan(3,50,{1,2,3})[0],3)
+        self.assertEqual(plan(3,50,{1,2})[0],2)
+        self.assertIsNone(plan(0,0,{3}))
+
     def test_voice_caption_does_not_become_a_false_charge_request(self):
         import auto_grind as g
         import numpy as np

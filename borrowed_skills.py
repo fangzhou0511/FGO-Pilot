@@ -145,9 +145,10 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
     if not full and (wave == 0 or not 0 <= percent < 100):
         return None
     if key == KINTOKI and role == 'single':
-        if full and wave == 3 and 3 in available:
-            # HP recovery and resistance, not a damage multiplier. Do not
-            # undo a low-HP early-wave NP decision by healing before it.
+        # With an empty meter after an early NP, healing must not wait
+        # for the next burst. Do not cancel a ready early-wave rescue NP
+        # by healing out of the threshold before the attack.
+        if 3 in available and ((full and wave == 3) or (not full and rescue)):
             return 3, PREFIX + '天性的肉体'
     candidates = []
     for slot, titles, kind, turns, amount in RULES[key]:

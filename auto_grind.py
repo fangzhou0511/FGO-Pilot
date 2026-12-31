@@ -635,7 +635,7 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  # A replacement occupying the same slot cannot inherit the support's skills.
  if match(im[231:253,493:558],tactics.pic('frame493')[235:249,497:554])<.87:return []
  wave=tactical_wave(im)
- rescue=wave in (1,2) and tactics.rescue_single(im,party_ai.own,role)
+ rescue=wave in (1,2,3) and tactics.rescue_single(im,party_ai.own,role)
  if wave in (1,2) and role=='single' and not (danger or rescue):return []
  now=time.monotonic()
  buttons=(426,478,532)

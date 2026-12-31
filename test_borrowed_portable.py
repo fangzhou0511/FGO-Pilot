@@ -281,6 +281,17 @@ class PortableBorrowedTest(unittest.TestCase):
                     self.assertFalse(plan.decide(actual,modal if phase=='prompt' else pic,5))
                 self.assertFalse(plan.decide(target,pic,6))
 
+    def test_heal_after_rescuing_early_np(self):
+        im,rows=board(percent=15,wave='2/2')
+        im[386:389,478:497]=(234,120,28)
+        plan=p.SkillPlan()
+        self.assertEqual(plan.decide(rows,im,1),[('技能助战·天性的肉体',532,349)])
+        modal,prompt=dialog(im,rows,'天性的肉体 A 等级10')
+        self.assertEqual(plan.decide(prompt,modal,3),[('确认技能',510,254)])
+        self.assertFalse(plan.decide(rows,im,7))
+        im[386:389,497:551]=(234,120,28)
+        self.assertFalse(p.SkillPlan().decide(rows,im,1))
+
     def test_low_hp_early_buff_requires_verified_skill(self):
         im, rows=board(percent=165,wave='2/3')
         im[386:389,478:504]=(234,120,28)
