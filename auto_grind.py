@@ -116,19 +116,45 @@ def reserve_np(result,wave,own,role,danger=False):
  waver=[i for i,p in cards.items() if p[0]=='石兵八阵']
  return [cards[i] for i in tactics.early_np(cards,wave,own,role,supports,danger,waver)]
 
-def reinforcements(im):
+def remaining_enemies(im,threshold=.85):
  # One wave can contain several sets of three enemies. The index alone can't
- # distinguish the first turn from the last, so read the visible counter.
- if 'ocr' not in globals():return False
+ # distinguish them. A covered counter is unknown, not proof of a final group.
+ if 'ocr' not in globals():return None
  strip=cv.resize(im[27:47,525:585],None,fx=3,fy=3)
  records=ocr(strip,use_det=False,use_cls=False)[0] or []
- return any(conf>=.85 and tactics.pending_reinforcements(label) for label,conf in records)
+ counts=[]
+ for label,conf in records:
+  m=re.fullmatch(r'还剩([1-9]\d?)(?:名|久)?',unicodedata.normalize('NFKC',label).replace(' ',''))
+  if m and conf>=threshold:counts.append(int(m[1]))
+ return min(counts,default=None)
 
-def tactical_wave(im):
+def turn_digit(im):
+ # Only the upper part of the rightmost digit stays clear of NP card badges.
+ return im[51:60,544:552].min(axis=2)
+
+def reinforcement_hint(im,key,sent_at):
+ quest=party_ai.BOSSES.get(key,{})
+ total=len(quest.get('end',()))
+ if quest.get('waves')!=1 or total<=3:return None
+ count=remaining_enemies(im,.90)
+ if not count or not 3<count<=total:return None
+ digit=turn_digit(im)
+ if digit.std()<22:return None
+ return key,sent_at,digit
+
+def tactical_wave(im,attack_hint=None):
  wave=stage(im)
- if wave in (0,3) and reinforcements(im):
+ if wave not in (0,3):return wave
+ count=remaining_enemies(im)
+ if count is not None and count>3:
   info('仍有后续敌人，按首批敌人分配技能与宝具')
   return 1
+ if count is None and attack_hint and wave==3:
+  key,sent_at,previous=attack_hint
+  if (party_ai.quest_key==key and 0<=time.monotonic()-sent_at<6
+      and wave_pair(im)==(1,1) and match(turn_digit(im),previous)>.87):
+   info('选牌人数被遮挡，沿用本回合攻击前已核实的增援')
+   return 1
  return wave
 
 def break_evade(im,quest,nps,normal,borrowed=''):
@@ -150,9 +176,9 @@ def break_evade(im,quest,nps,normal,borrowed=''):
  info('反转崔斯坦 回避已确认，先用普攻破回避')
  return (normal[:1]+nps+normal[1:])[:3]
 
-def choose(im):
+def choose(im,attack_hint=None):
  if match(im[:80,620:],speed)<.76 or match(im[392:,673:],return_btn)<.8:return []
- wave=tactical_wave(im)
+ wave=tactical_wave(im,attack_hint)
  danger=tactics.enemy_gauges(im)[0]
  held=set()
  result=[('月女神的纯洁之爱',523,113)] if match(im[105:199,458:590],orion)>.8 else []
@@ -292,7 +318,10 @@ def combo(im,hp,ready,danger,finish=False):
   if current=='达芬奇' and now-skill_times.get(x,-999)>35 and match(im[326:370,x-21:x+21],tactics.pic('frame448')[332:364,x-16:x+16])>.94:
    return cast(x,name)
  if available(150) and (danger or hp[0]<.42):return cast(150,'失落星环')
- if available(97) and 0 not in ready and (npct[0]>=18 or wave not in (1,2)) and not (wave==1 and 2 in ready):
+ early_single=wave in (1,2) and active_role()=='single' and not danger
+ # An NP held for a lone boss cannot clear the current wave.
+ borrowed_now=2 in ready and not early_single
+ if available(97) and 0 not in ready and (npct[0]>=18 or wave not in (1,2)) and not (wave==1 and borrowed_now):
   return cast(97,'兽之驱动')
  if (current=='花嫁尼禄' and party_ai.borrowed_role=='single' and hp[2]>0
      and '尼禄' in party_ai.borrowed_name and '新娘' in party_ai.borrowed_name):
@@ -323,10 +352,8 @@ def combo(im,hp,ready,danger,finish=False):
    skill_times[596]=now
    master_plan=(596,1,now)
    return [('展开御主技能',716,185)]
- early_single=wave in (1,2) and active_role()=='single' and not danger
- for i in ((0,2) if early_single else (2,0)):
-  if early_single and i==2:continue
-  if i in ready or (wave in (1,2) and (0 in ready or 2 in ready)):continue
+ for i in ((0,) if early_single else (2,0)):
+  if i in ready or (wave in (1,2) and (0 in ready or borrowed_now)):continue
   if npct[i]>=78 and 596 not in skill_times:
    skill_times[596]=now
    master_plan=(596,i,now)
@@ -575,9 +602,9 @@ def buffs(im):
    return [('展开御主技能',716,185)]
  return []
 
-def battle(im):
+def battle(im,attack_hint=None):
  if match(im[92:140,310:460],target_title)>.87:return []
- moves=choose(im)
+ moves=choose(im,attack_hint)
  if moves:return moves
  pts=arrows(im)
  if len(pts)==3 and all(160<y<230 for x,y in pts):
@@ -686,7 +713,7 @@ def waiting_for_skill(label,age):
  if label=='确认技能' or label.startswith('技能指定'):return 0<=age<5
  return requested_skill(label,age) and age<2
 
-def local_actions(im,waiting,age):
+def local_actions(im,waiting,age,attack_hint=None):
  # The Attack button remains visible underneath a skill dialog even when
  # its decision button is unreadable. Suppress all other recognizers then.
  modal=(match(im[85:129,315:455],skill_confirm)>.88 or
@@ -695,7 +722,7 @@ def local_actions(im,waiting,age):
  acts=buffs(im)
  if modal or acts:return acts,modal
  if waiting and match(im[330:390,630:730],atk)<=.84:return [],False
- return battle(im),False
+ return battle(im,attack_hint),False
 
 def revoke_prompt(plan):
  # A fresh prompt after a rejected tap cannot inherit the old target.
@@ -813,7 +840,10 @@ def main():
  from recovery import ResumeIOS
  resume=ResumeIOS(not farm.enabled and (settings.LOCAL/'resume-ios').is_file())
  a=None
+ next_hand=None
  while not stop.wait(.6):
+  # One observation only. A lost focus, dialog or failed capture discards it.
+  attack_hint,next_hand=next_hand,None
   try:
    if farm.reason():
     exit_reason=farm.reason()
@@ -854,7 +884,7 @@ def main():
    before_skills=skill_snapshot(plan)
    native=LOCAL_PROFILE and not resume.phase
    waiting=native and waiting_for_skill(last_action,now-last_sent) and not farm.awaiting_start
-   acts,modal=local_actions(im,waiting,now-last_sent) if native else ([],False)
+   acts,modal=local_actions(im,waiting,now-last_sent,attack_hint) if native else ([],False)
    if waiting and not acts:
     plan=restore_skills(before_skills)
     continue
@@ -974,6 +1004,8 @@ def main():
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
       w,total=wave_pair(im)
       if w:state['wave']=f'{w}/{total}'
+      if native and not farm.enabled and last_action=='攻击' and (w,total)==(1,1):
+       next_hand=reinforcement_hint(im,party_ai.quest_key,last_sent)
      farm.sent(action[0],last_sent)
      if farm.enabled:state['farm']=farm.job
      else:nav.sent(action,last_sent,im,scene)

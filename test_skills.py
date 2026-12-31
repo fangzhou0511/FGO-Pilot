@@ -32,6 +32,52 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_attack_hint_for_obscured_reinforcements(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        im[51:60,549:551]=255
+        im[53:55,546:549]=255
+        key='1000701-3'
+        quests={key:{'waves':1,'end':[None]*9},
+                '1000702-1':{'waves':3,'end':[None]*3},
+                'ordinary':{'waves':1,'end':[None]*3},
+                'multiple':{'waves':2,'end':[None]*9}}
+        def counter(text,score=.97):
+            return ([[text,score]],None)
+        with patch.multiple(g.party_ai,quest_key=key,BOSSES=quests), \
+                patch.object(g,'ocr',create=True) as reader, \
+                patch.object(g,'wave_pair',return_value=(1,1)) as pair, \
+                patch.object(g.time,'monotonic',return_value=23) as clock:
+            for other in ('','1000702-1','ordinary','multiple'):
+                self.assertIsNone(g.reinforcement_hint(im,other,20))
+            reader.assert_not_called()
+            for text,score in [('还剩6名',.82),('还剩3名',.98),('还剩10名',.99),('还剩抗',.99)]:
+                reader.return_value=counter(text,score)
+                self.assertIsNone(g.reinforcement_hint(im,key,20))
+            reader.return_value=counter('还剩９名')
+            hint=g.reinforcement_hint(im,key,20)
+            self.assertIsNotNone(hint)
+            reader.return_value=counter('还剩抗')
+            self.assertEqual(g.tactical_wave(im,hint),1)
+            self.assertEqual(g.tactical_wave(im),3)
+            cards=[('水伊吹',246,113),('石兵八阵',385,113),('术呆',523,113)]
+            self.assertEqual(g.reserve_np(cards,g.tactical_wave(im,hint),True,'ibuki_castoria'),cards[:1])
+            for count in (3,2,1):
+                reader.return_value=counter('还剩%d名'%count)
+                self.assertEqual(g.tactical_wave(im,hint),3)
+            reader.return_value=counter('还剩统')
+            self.assertEqual(g.tactical_wave(np.flip(im,axis=1).copy(),hint),3)
+            clock.return_value=26
+            self.assertEqual(g.tactical_wave(im,hint),3)
+            clock.return_value=23
+            g.party_ai.quest_key='ordinary'
+            self.assertEqual(g.tactical_wave(im,hint),3)
+            g.party_ai.quest_key=key
+            for index in (1,2,3):
+                pair.return_value=(index,3)
+                self.assertEqual(g.tactical_wave(im,hint),index)
+
     def test_castoria_evidence_survives_skill_cooldown(self):
         import auto_grind as g
         from unittest.mock import patch

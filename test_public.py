@@ -410,6 +410,12 @@ class PublicTests(unittest.TestCase):
         self.assertFalse(decision(94,ready=(0,1,2)))
         im[408,478:552,2]=212
         self.assertEqual(decision(94,ready=(0,)),('展开御主技能',2))
+        # Kintoki has 105% but his NP is being held for the boss. Eresh
+        # should still be able to clear wave two at 98% plus one battery.
+        im[408,94:174,2]=212
+        self.assertEqual(decision(88,wave=2,ready=(2,)),('展开御主技能',0))
+        self.assertEqual(decision(88,wave=2,ready=(2,),master=False),('技能孔明单充',0))
+        self.assertIsNone(decision(88,wave=2,ready=(0,2)))
 
     def test_partial_english_quest_badge(self):
         p=g.party_ai
