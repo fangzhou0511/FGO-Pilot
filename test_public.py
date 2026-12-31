@@ -19,6 +19,17 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_terminal_to_prologue(self):
+        im=np.zeros((432,768,3),np.uint8)
+        nav=g.Navigation()
+        nav.sent(('进入主线章节',535,136),0,im,'')
+        skip=[('剧情跳过',714,24)]
+        story=[('跳过',714,24),('自动',735,380)]
+        for rows in ([],story+[('终端',735,18)],story+[('确定',380,221)]):
+            self.assertEqual(nav.observe(rows,skip,10,im,''),([],''))
+        self.assertEqual(nav.observe(story,skip,11,im,''),(skip,''))
+        self.assertFalse(nav.label)
+
     def test_main_quest_retry_ignores_coordinate_jitter_and_empty_frames(self):
         nav=g.Navigation()
         panel=[('关闭',65,25),('第六特异点',626,40),('任务进行度',537,122)]
@@ -81,11 +92,47 @@ class PublicTests(unittest.TestCase):
         notice=[('幕间物语',384,101),('已开放！',379,297)]
         full=notice+[('关闭',384,338)]
         self.assertEqual(g.decide(full,im,0),[('关闭幕间开放提示',384,338)])
+        titled=full+[('斯卡哈的',384,125),('「邀请前往影之国的存在」',385,149)]
+        self.assertEqual(g.decide(titled,im,0),[('关闭幕间开放提示',384,338)])
+        self.assertEqual(g.decide(full+[('「邀请前往影之国的存在]',385,149)],im,0),
+                         [('关闭幕间开放提示',384,338)])
+        for line in [('前往',551,338),('前往任务',384,149),('「立即前往」',384,338),
+                     ('「是否前往」',384,149),('消耗',324,258)]:
+            self.assertEqual(g.decide(titled+[line],im,0),[])
         self.assertEqual(g.decide(notice+[('关闭',251,338)],im,0),[('关闭资料提示',251,338)])
         for scene in (notice,full[1:],full+[('前往',551,338)],
                       full+[('购买',221,338)],notice+[('关闭',654,338)],
                       full+[('关闭',251,338)],full+[('消耗圣晶石',326,273)]):
             self.assertEqual(g.decide(scene,im,0),[])
+
+    def test_singularity_announcement(self):
+        import cv2 as cv
+        im=np.full((432,768,3),220,np.uint8)
+        rows=[('第七特异点',386,50),('绝对魔兽战线巴比伦尼亚开放！',388,84),
+              ('攻略特异点可获得',578,326),('圣杯×1圣晶石×30',634,348)]
+        self.assertFalse(g.decide(rows,im,0))
+        for a,b in ((740,754),(754,740)):
+            cv.line(im,(a,13),(b,27),(20,20,20),2,cv.LINE_AA)
+        self.assertEqual(g.decide(rows,im,0),[('关闭特异点开放说明',747,20)])
+        self.assertFalse(g.decide(rows,im//2,0))
+        self.assertFalse(g.decide(rows[:2],im,0))
+        self.assertFalse(g.decide(rows+[('确认',510,338)],im,0))
+        self.assertFalse(g.decide(rows+[('是否消耗',384,196)],im,0))
+
+    def test_chapter_delivery_receipt(self):
+        im=np.ones((432,768,3),np.uint8)
+        info=[('终端',734,19),('免费条件达成',384,74),('达成免费条件之后，',377,245),
+              ('免费兑换。',380,281),('关闭',384,338)]
+        self.assertEqual(g.decide(info,im,1),[('关闭免费条件说明',384,338)])
+        for button in ('兑换','立即兑换','确定','前往'):
+            self.assertFalse(g.decide(info+[(button,536,338)],im,1))
+        rows=[('终端',734,19),('章节通关奖励',384,81),
+              ('贝德维尔已发送至礼物盒',385,213),('关闭',384,339)]
+        self.assertEqual(g.decide(rows,im,1),[('关闭章节奖励提示',384,339)])
+        for i in range(len(rows)):
+            self.assertFalse(g.decide(rows[:i]+rows[i+1:],im,1))
+        for button in ('前往','领取','确认','取消','关闭','是否消耗圣晶石'):
+            self.assertFalse(g.decide(rows+[(button,510,339)],im,1))
 
     def test_recheck_previous_ios_after_invalid_support(self):
         from recovery import ResumeIOS

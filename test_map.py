@@ -66,11 +66,19 @@ def test_terminal():
     assert locate(rows+[('购买', 439, 301)], im, 'terminal') is None
     assert locate(rows+[('确认', 439, 301)], im, 'terminal') is None
     assert locate(rows, im[:, :700], 'terminal') is None
+    opposite=np.zeros_like(im)
+    marker(opposite,460,100)
+    new=rows[:1]+[('第七特异点',671,100)]
+    assert locate(new,opposite,'terminal')==(535,134)
+    assert locate(rows,opposite,'terminal') is None
+    assert locate(rows+new,opposite+im,'terminal') is None
+    assert locate(new+[('确认',380,264)],opposite,'terminal') is None
     action=[('进入主线章节',535,310)]
     old=np.random.default_rng(8).integers(0,255,(28,36,3),dtype=np.uint8)
     for template in (old,im[245:293,630:690].copy(),None):
         with patch('logic.Path.is_file',return_value=True), patch('logic.cv.imread',return_value=template):
             assert decide(rows,im,1)==action
+            assert not decide(rows+new,opposite+im,1)
             for warning in ('确认','是否消耗','圣晶石召唤','取消','关闭'):
                 covered=rows+[(warning,380,252)]
                 assert not decide(covered,im,1)

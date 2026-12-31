@@ -42,6 +42,12 @@ class Navigation:
   if not self.label:return acts,''
   if self.label in self.CLOSE+('进入主线章节',):
    arrived=world and not _blocked(rows)
+   # The first visit to a singularity may jump directly into its prologue.
+   if (self.label=='进入主线章节' and label=='剧情跳过' and x>580 and y<95
+       and '终端' not in text and not panel and not _blocked(rows)
+       and any(s in ('跳过','SKIP') and u>580 and v<95 or
+               s=='自动' and u>710 and v>360 for s,u,v in rows)):
+    arrived=True
   elif self.label=='主线地图':
    arrived=panel and (empty or label in self.CLOSE+('主线任务',))
   else:
@@ -91,10 +97,41 @@ def decide(rows,im,age):
   return [(label or s,x,y)]
  cancel=find('取消|关闭|稍后|否|放弃续关|不续关',0,180)
  if has('请选择对象|请选择目标|选择技能对象'):return []
+ if (find('第[一二三四五六七1-7]特异点|终局特异点',300,28,480,64)
+     and find('.+开放[！!]',260,64,506,111)):
+  if (not find('攻略特异点可获得',485,298,670,345)
+      or has('购买|支付|使用|消耗|确定|前往|确认|取消|是否|召唤|兑换|领取')):return []
+  # Reward preview has no text button. Require a dark cross on a light tile.
+  tile=cv.cvtColor(im[6:35,733:762],cv.COLOR_BGR2GRAY)
+  if tile.shape!=(29,29):return []
+  cross=tile[:21,:21].copy()
+  cross[:]=220
+  for a,b in ((3,17),(17,3)):cv.line(cross,(a,3),(b,17),20,2,cv.LINE_AA)
+  _,score,_,(x,y)=cv.minMaxLoc(cv.matchTemplate(tile,cross,cv.TM_CCOEFF_NORMED))
+  if score>.73 and tile[y:y+21,x:x+21].mean()>145:
+   return [('关闭特异点开放说明',743+x,16+y)]
+  return []
  if has('没有相关任务|暂无相关任务|没有可执行的任务'):
   return hit(find('关闭',0,0,110,54),'关闭空任务面板')
+ if find('免费条件达成',305,60,463,108):
+  if (not find('终端',600,0,768,55) or not find('达成免费条件之后[，,]?',280,228,490,261)
+      or not find('免费兑换[。.]?',295,268,468,297)
+      or has('是否|支付|购买|使用道具|取消|确认|确定|消耗|领取|前往|引继|召唤')
+      or find('.*兑换.*',125,300,655,390) or sum(s=='关闭' for s,x,y in rows)!=1):return []
+  close=find('关闭',346,316,422,361)
+  return [('关闭免费条件说明',*close[1:])] if close else []
+ if find('章节通关奖励',305,60,463,108):
+  # A delivery receipt, never a request to open the gift box or claim items.
+  if (not find('终端',600,0,768,55) or not find('.+已发送至礼物盒[。！!]?',210,160,556,260)
+      or has('是否|支付|购买|使用道具|取消|确认|确定|消耗|领取|前往|引继|召唤')
+      or sum(s=='关闭' for s,x,y in rows)!=1):return []
+  close=find('关闭',346,316,422,361)
+  return [('关闭章节奖励提示',*close[1:])] if close else []
  if find('幕间物语',315,72,455,132) and find('已开放[！!]?',310,266,458,313):
-  if has('是否|支付|购买|使用道具|取消|前往|确认|确定|消耗|战斗开始|领取'):return []
+  if has('是否|支付|购买|使用道具|取消|确认|确定|消耗|战斗开始|领取'):return []
+  # A quoted interlude title can contain 前往. A separate button still blocks.
+  if any('前往' in s and not (280<x<490 and 132<y<220 and
+                              re.fullmatch(r'[「\[][^「」\[\]]+[」\]]',s)) for s,x,y in rows):return []
   if sum(s=='关闭' for s,x,y in rows)!=1:return []
   close=find('关闭',346,316,422,361)
   if close:return [('关闭幕间开放提示',*close[1:])]
@@ -126,8 +163,9 @@ def decide(rows,im,age):
  if has('好友列表|好友搜索|好友数|解除好友|好友申请列表'):return []
  if find('终端',600,0,768,55):
   from portable_vision import _blocked
-  from portable_map import locate
+  from portable_map import locate,terminal_arrows
   if _blocked(rows) or any(s in ('关闭','返回') for s,_,_ in rows):return []
+  if len(terminal_arrows(im))>1:return []
   path=Path('templates/terminal_next.png')
   marker=cv.imread(str(path)) if path.is_file() else None
   if marker is not None and marker.shape[0]<=im.shape[0] and marker.shape[1]<=105:

@@ -52,6 +52,11 @@ def _quest(rows, a, x, y):
     return None
 
 
+def terminal_arrows(a):
+    return [(x,y) for x,y in _arrows(a)
+            if 58 < y < 329 and (427 < x < 492 or 627 < x < 692)]
+
+
 def locate(rows, im, kind):
     """Return map/terminal taps or the quest marker anchor, never a fallback tap.
 
@@ -79,7 +84,10 @@ def locate(rows, im, kind):
                 s == '菜单' and x > 610 and y > 344 for s, x, y in rows)):
             return None
     points = []
-    for x, y in _arrows(a):
+    arrows = terminal_arrows(a) if kind == 'terminal' else _arrows(a)
+    if kind == 'terminal' and len(arrows) != 1:
+        return None
+    for x, y in arrows:
         if kind == 'quest':
             point = _quest(rows, a, x, y)
             if point:
@@ -87,8 +95,10 @@ def locate(rows, im, kind):
         elif kind == 'map':
             if 66 <= x <= 705 and 43 <= y <= 299:
                 points.append((x, y+60))
-        elif 627 < x < 692 and 58 < y < 329:
-            if any(375 < u < 625 and -16 < v-y < 46 and CHAPTER.search(s)
+        else:
+            # Adjacent chapter banners alternate the emblem and NEXT arrow.
+            left,right=(500,718) if x<500 else (375,625)
+            if any(left < u < right and -16 < v-y < 46 and CHAPTER.search(s)
                    for s, u, v in rows):
                 points.append((535, y+34))
     return points[0] if len(points) == 1 else None
