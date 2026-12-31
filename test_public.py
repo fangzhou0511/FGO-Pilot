@@ -19,6 +19,24 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_story_only_prompt(self):
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('关闭',66,26),('第七特异点',622,40),('无战斗',702,83),
+              ('该任务没有战斗',384,190),('是否开始任务？',380,295),
+              ('取消',268,339),('任务开始',503,339)]
+        action=[('剧情前开始',503,339)]
+        nav=g.Navigation()
+        nav.sent(('主线任务',503,100),0,im,'')
+        self.assertEqual(g.decide(rows,im,3),action)
+        self.assertEqual(nav.observe(rows,action,3,im,''),(action,''))
+        self.assertFalse(nav.label)
+        for i in (0,3,4,5,6):
+            self.assertEqual(g.decide(rows[:i]+rows[i+1:],im,0),[])
+        for extra in [('使用圣晶石',395,230),('取消',230,350),('任务开始',500,330),
+                      ('消耗道具',712,85),('其他提示',320,212),('确认',340,356)]:
+            self.assertEqual(g.decide(rows+[extra],im,0),[])
+        self.assertEqual(g.decide(rows[:-1]+[('任务开始',260,337)],im,0),[])
+
     def test_terminal_to_prologue(self):
         im=np.zeros((432,768,3),np.uint8)
         nav=g.Navigation()

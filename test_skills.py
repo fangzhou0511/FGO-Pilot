@@ -32,6 +32,31 @@ SHIELD = [(3, 3), (8, 12), (11, 20)]
 
 
 class Skills(unittest.TestCase):
+    def test_pair_charges_when_borrowed_single_is_ready(self):
+        import auto_grind as g
+        from unittest.mock import patch
+        im=np.zeros((432,768,3),np.uint8)
+        im[408,94:148,2]=255  # roughly 66%
+        times=dict.fromkeys((45,97,150,288,341),g.time.monotonic())
+        with patch.multiple(g,skill_times=times,pending=None,master_plan=None,
+                            identify_third=lambda _:'',tactical_wave=lambda _:2,
+                            active_role=lambda:'single',match=lambda a,b:1.0):
+            def turn(ready):
+                return g.combo(im,[1]*3,ready,False)
+            self.assertEqual(turn([]),[])
+            times[596]=g.time.monotonic()
+            self.assertEqual(turn([2]),[])
+            del times[596]
+            self.assertEqual(turn([0,2]),[])
+            im[408,133:148,2]=0
+            self.assertEqual(turn([2]),[])
+            im[408,133:148,2]=255
+            self.assertEqual(turn([2]),[('技能孔明单充',235,349)])
+            self.assertEqual(g.pending[0],0)
+            im[408,148:173,2]=255
+            self.assertEqual(turn([2]),[('展开御主技能',716,185)])
+            self.assertEqual(g.master_plan[:2],(596,0))
+
     def test_recheck_nearly_full_np(self):
         import auto_grind as g
         from unittest.mock import patch

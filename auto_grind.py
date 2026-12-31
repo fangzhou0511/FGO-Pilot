@@ -358,7 +358,11 @@ def combo(im,hp,ready,danger,finish=False):
    skill_times[596]=now
    master_plan=(596,i,now)
    return [('展开御主技能',716,185)]
-  if npct[i]>=68 and available(235):return cast(235,'孔明单充',i)
+  # On a mob wave both batteries can go to the AoE attacker if the
+  # borrowed boss killer is already full. Re-read NP after Waver's cast.
+  pair=(early_single and i==0 and 2 in ready and hp[0]>0 and hp[1]>0
+        and 596 not in skill_times and 53<=npct[i]<68)
+  if (npct[i]>=68 or pair) and available(235):return cast(235,'孔明单充',i)
  # Both attackers already have their NPs. With a healthy last group, enable
  # Waver's defense down before them only if one remaining charge is enough.
  if (wave==3 and not finish and set(ready)=={0,2} and hp[1]>0

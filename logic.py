@@ -97,6 +97,18 @@ def decide(rows,im,age):
   return [(label or s,x,y)]
  cancel=find('取消|关闭|稍后|否|放弃续关|不续关',0,180)
  if has('请选择对象|请选择目标|选择技能对象'):return []
+ if has('该任务没有战斗|是否开始任务'):
+  # A story-only modal sits above the map. Its start button is unrelated
+  # to the party confirmation and must never fall through to map routing.
+  body=[(s,x,y) for s,x,y in rows if 117<x<654 and 106<y<376]
+  start=find('任务开始',458,320,549,357)
+  if (len(body)!=4 or not find('关闭',0,0,110,54)
+      or not find('该任务没有战斗[。.]?',299,165,461,216)
+      or not find('是否开始任务[？?]?',300,275,460,313)
+      or not find('取消',218,320,318,357) or not start
+      or has('消耗|支付|购买|圣晶|令咒|使用|召唤|兑换|确认|复活|续关|引继|领取')
+      or any(sum(s==word for s,x,y in rows)!=1 for word in ('取消','任务开始'))):return []
+  return [('剧情前开始',*start[1:])]
  if (find('第[一二三四五六七1-7]特异点|终局特异点',300,28,480,64)
      and find('.+开放[！!]',260,64,506,111)):
   if (not find('攻略特异点可获得',485,298,670,345)
