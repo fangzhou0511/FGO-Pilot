@@ -416,6 +416,14 @@ def normal_finish(hp,best,crits,colors,roles,effective):
  if hp<=3000:return any(crits[x]>=80 for x in hits)
  return len(hits)>=2 and max(crits[x] for x in hits)>=80
 
+def guest_opener(hp,best,owners,roles,colors,effective):
+ # Only a verified high-level Kintoki with both party attack buffs.
+ # Prefer two Busters and a Brave Chain over an AoE against one enemy.
+ return (0<hp<=70000 and len(best)==len(set(best))==3
+         and len({owners[x] for x in best})==1
+         and all(roles.get(x)=='attacker' and x in effective for x in best)
+         and colors[best[0]]=='R' and sum(colors[x]=='R' for x in best)>=2)
+
 def helper_arts(nps,owners,roles,colors,crits,values):
  # In an all-support hand, charge both helpers. A participating servant
  # receives the chain bonus only once, regardless of their card count.
@@ -444,7 +452,7 @@ def after_np(title,same,xs,values,roles,owners):
   return xs
  return sorted(sorted(pool,key=values.get,reverse=True)[:2],key=values.get)
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -472,6 +480,9 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   chain=helper_arts(tuple(p[1] for p in result),owners,roles,colors,crits,values)
   if chain:return result,chain
  best=select(values,owners,crits,colors,roles=roles)
+ if (opener_hp and not boosted and role=='single' and len(result)==1 and result[0][1]==246
+     and guest_opener(opener_hp,best,owners,roles,colors,effective)):
+  return [],best
  if not boosted and normal_finish(finish_hp,best,crits,colors,roles,effective):return [],best
  if cleanup:
   same=np_cards(im,523,owners)
@@ -611,11 +622,14 @@ def lone_charged_hp(a,*,rows=(),read=None,drain=False):
  if len(counts)!=1 or counts[0] not in ('还剩1名','还剩1久'):return 0
  return _agreed_hp(digits)
 
-def cleanup_hp(a,read):
+def cleanup_hp(a,read,*,opening=False):
  bars=list(_enemy_bars(a))
  if len(bars)!=1:return 0
  x,bar,red,charged=bars[0]
- if charged or red[:,18:].sum()>4 or (bar[:,18:].max(axis=2)<110).mean()<.75:return 0
+ if charged:return 0
+ if opening:
+  if x!=398 or red[:,15:74].sum()<250:return 0
+ elif red[:,18:].sum()>4 or (bar[:,18:].max(axis=2)<110).mean()<.75:return 0
  crops=(a[27:46,532:585],a[23:40,x-21:x+42],a[24:40,x-34:x+43])
  labels=read([cv.resize(c,None,fx=4,fy=4,interpolation=cv.INTER_CUBIC) for c in crops])[0]
  if (not labels or len(labels)!=3 or labels[0][0]!='还剩1名'

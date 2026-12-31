@@ -392,9 +392,12 @@ def choose(im,attack_hint=None):
         and wave_pair(im) in ((1,2),(1,3),(2,3)))
  before_pair=result
  finish_hp=ibuki_hand_hp(im) if result and not (blocked or played or danger) else 0
+ opener_hp=split_hand_hp(im) if (wave==1 and len(result)==1 and result[0][1]==246
+                                and not (danger or blocked or played or rescue)) else 0
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,active_role(),boosted,blocked,played,
                            ibuki_team=ibuki_front and party_ai.own,
-                           cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp)
+                           cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp,opener_hp=opener_hp)
+ if opener_hp and not result:info('双输出 首波单敌%d HP，金时克制三连，保留水伊吹宝具',opener_hp)
  if finish_hp and not result:info('水伊吹收尾 再次确认单敌%d HP，优先克制暴击红卡',finish_hp)
  if drain and len(before_pair)==2 and result==[('石兵八阵',385,113)]:
   info('前波单敌，孔明减充能后接助战两张克制红卡，保留单体宝具')
@@ -736,6 +739,15 @@ def ibuki_reinforcements(im):
  count=remaining_enemies(im,.9)
  return count is not None and 3<count<=total
 
+def split_hand_hp(im):
+ record=skill_times.get('split_opener')
+ if not record or 'ocr' not in globals():return 0
+ key,value,stamp=record
+ if (key!=party_ai.quest_key or not 0<=time.monotonic()-stamp<8 or wave_pair(im)!=(1,3)
+     or not party_ai.ibuki_single_guest() or not all(tactics.healthy_bar(im,x,55) for x in (96,287,478))
+     or tactics.cleanup_hp(im,ocr.text_rec,opening=True)!=value):return 0
+ return value
+
 def split_damage(im,hp,ready,names,available,npct,now):
  # Do not infer what is in a slot just because the preset was selected.
  global pending,master_plan
@@ -774,6 +786,14 @@ def split_damage(im,hp,ready,names,available,npct,now):
   skill_times[596]=now
   master_plan=(596,0,now,'charge_only')
   return [('展开御主技能',716,185)]
+ # Give the borrowed attacker one chance to save Ibuki's NP for wave two.
+ # Record the HP before Attack. The hand must match it independently.
+ if ((current,total)==(1,3) and not threat and 0 in ready and min(hp)>.70
+     and guest==borrowed_skills.KINTOKI and re.search(r'(?<!\d)120坂田金时$',names[2])
+     and 'split_opener' not in skill_times and 'ocr' in globals()
+     and all(0<=now-skill_times.get(x,-999)<50 and not bright_button(im,x) for x in (45,341))):
+  value=tactics.cleanup_hp(im,ocr.text_rec,opening=True)
+  if 0<value<=70000:skill_times['split_opener']=(party_ai.quest_key,value,now)
  return []
 
 def ibuki_team(im,hp,ready,danger,*,protect=False):

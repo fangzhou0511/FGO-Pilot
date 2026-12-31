@@ -409,6 +409,55 @@ class Synergy(unittest.TestCase):
             self.assertFalse(hold())
             self.assertTrue(hold('2,782','2782'))
 
+    def test_opening_chain_demands_verified_guest_and_two_advantaged_busters(self):
+        best=(384,691,537)
+        owners=dict.fromkeys(best,77)
+        roles=dict.fromkeys(best,'attacker')
+        colors=dict(zip(best,'RBR'))
+        def hold(hp=65537,picks=best,weak=best):
+            return tactics.guest_opener(hp,picks,owners,roles,colors,set(weak))
+        self.assertTrue(hold())
+        self.assertFalse(hold(70001))
+        self.assertFalse(hold(0))
+        self.assertFalse(hold(weak=best[:2]))
+        self.assertFalse(hold(picks=(384,691,384)))
+        self.assertFalse(hold(picks=(691,384,537)))
+        for table,value in ((owners,231),(roles,'helper'),(roles,''),(colors,'G')):
+            with patch.dict(table,{537:value}):self.assertFalse(hold())
+
+    def test_opening_enemy_checked_before_attack_and_again_on_hand(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[23:30,349:441]=(40,5,192)
+        for x in (96,287,478):im[386:389,x:x+71]=(234,120,28)
+        state={45:10,341:12}
+        labels=('等级90伊吹童子','等级90诸葛孔明','等级120坂田金时')
+        with patch.multiple(party,quest_key='stage',waves=3,ibuki_single_guest=lambda:True,
+                            borrowed_name='坂田金时',borrowed_class='berserker'), \
+             patch.multiple(g,skill_times=state,wave_pair=lambda a:(1,3),guest_badge=lambda *_:True), \
+             patch.object(g,'ocr',create=True) as ocr,patch.object(g.time,'monotonic',return_value=41):
+            def read(count='还剩1名',second='65,537'):
+                ocr.text_rec.return_value=([(count,.99),('65,537',.97),(second,.98)],None)
+            def plan(names=labels,hp=(1,1,1)):
+                self.assertEqual(g.split_damage(im,hp,[0],names,set(),100,40),[])
+                return g.split_hand_hp(im)
+            read()
+            self.assertFalse(plan(labels[:2]+('等级90坂田金时',)))
+            self.assertFalse(plan(hp=(1,1,.4)))
+            self.assertFalse(tactics.cleanup_hp(im,ocr.text_rec))
+            self.assertEqual(plan(),65537)
+            for count,second in (('还剩2名','65,537'),('还剩1名','5,537')):
+                read(count,second)
+                self.assertFalse(g.split_hand_hp(im))
+            read()
+            with patch.object(g.time,'monotonic',return_value=49):
+                self.assertFalse(plan())
+            with patch.object(g,'wave_pair',return_value=(2,3)):
+                self.assertFalse(g.split_hand_hp(im))
+            im[43:50,398:451]=(30,30,246)
+            self.assertFalse(g.split_hand_hp(im))
+
     def test_ibuki_cleanup_demands_advantaged_damage_cards(self):
         best=(384,537,691)
         crits={384:100,537:60,691:100}
