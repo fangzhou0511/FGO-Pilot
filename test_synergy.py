@@ -2411,3 +2411,20 @@ class Synergy(unittest.TestCase):
         with patch.object(g,'frontline_names',return_value=('','领主洛格雷斯','')),patch.object(g,'skill_times',{}), \
              patch.object(g,'bright_button',return_value=True):
             self.assertEqual(g.lord_reserve(None,[1,1,1],[],False,50),[('技能Finis Dracon',235,349)])
+
+    def test_ivan_break_keeps_second_damage_np(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[36:38,200:203]=(202,30,155)
+        im[26:28,224:227]=(24,0,162)
+        cards=[('冠呆',385,113),('迦摩',523,113)]
+        def read(cells):return [('21,072',.99)]*2,0
+        with patch.object(party,'russia_finale',return_value='golem'),patch.object(g,'frontline_names',return_value=('','领主洛格雷斯','迦摩')) as names:
+            self.assertEqual(g.ivan_break(im,cards,read),cards[:1])
+            self.assertEqual(g.ivan_break(im,cards,lambda c:([('21,072',.99),('121,072',.99)],0)),cards)
+            names.return_value=('','诸葛孔明','迦摩')
+            self.assertEqual(g.ivan_break(im,cards,read),cards)
+            names.return_value=('','领主洛格雷斯','迦摩')
+            im[36:38,200:203]=0
+            self.assertEqual(g.ivan_break(im,cards,read),cards)

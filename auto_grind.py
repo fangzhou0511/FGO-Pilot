@@ -511,6 +511,24 @@ def hand_pending(im,age,ready):
  return any((i in ready or tactics.hand_meter(im,i)) and not np_title(im,x)
             for i,x in enumerate((246,385,523)))
 
+def ivan_break(im,cards,read):
+ # A second damaging NP cannot hit the next bar. Require both the
+ # remaining diamond and a nearly depleted bar, independently of OCR.
+ if len(cards)<2 or party_ai.russia_finale()!='golem':return cards
+ b,g,r=im[36:38,200:203].mean((0,1))
+ if not (b>150 and r>100 and g<65):return cards
+ b,g,r=im[26:28,224:227].mean((0,1))
+ if r<120 or b>75:return cards
+ cells=[cv.resize(im[23:42,l:288],None,fx=4,fy=4,interpolation=cv.INTER_CUBIC) for l in (208,212)]
+ rows=read(cells)[0] or []
+ hp=[int(s.strip().replace(',','')) for s,c in rows if c>.94 and re.fullmatch(r'[1-9]\d?,\d{3}',s.strip())]
+ if len(hp)!=2 or hp[0]!=hp[1] or hp[0]>30000:return cards
+ names=frontline_names(im)
+ attackers=[p for p in cards if p[1] in (246,385,523) and
+            names[(p[1]-246)//139].endswith(('领主洛格雷斯','伊吹童子','坂田金时','迦摩','弗拉德三世','太空埃列什基伽勒'))]
+ if len(attackers)<2:return cards
+ return [p for p in cards if p not in attackers[1:]]
+
 def ivan_opening(cards,dual,danger,now):
  # The support badge disappears when the cards expand. Use either the
  # freshly verified attack screen or all three names on the card screen.
@@ -620,6 +638,7 @@ def choose(im,attack_hint=None):
         and names[0].endswith('伊吹童子') and names[1].endswith('诸葛孔明'))
  if not blocked and not played:
   result=ivan_opening(result,dual,danger,time.monotonic())
+  if not danger and 'ocr' in globals():result=ivan_break(im,result,ocr.text_rec)
  boosted=must_protect or guarded or burst or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
  cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
           and hold_for_boss(im,wave,danger,rescue))
