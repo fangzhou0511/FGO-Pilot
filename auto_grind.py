@@ -1780,11 +1780,13 @@ def master_panel(im,hp,ready,now,request):
  master_plan=pending=None
  close=[('收起御主技能',716,185)]
  if not observed:
+  skill_times['master_available']=frozenset()
   info('礼装 未匹配两个独立技能图标，跳过')
   return close
  code,verified=observed
  if code==40 and 650 in verified and mystic.eye_lit(im,mystic.refs()[609]):slots=slots|{650}
  skill_times['outfit']=code
+ skill_times['master_available']=frozenset(verified & slots)
  if explicit:intent=request[4]
  elif request[3:]==('atlas',):intent='reduce' if x==650 else 'save'
  elif x==544:intent='save' if code in (20,40) else 'heal'
@@ -1803,6 +1805,7 @@ def master_panel(im,hp,ready,now,request):
   source=request[5] if explicit else {1:235,2:478}.get(slot)
   if source not in LANES[slot] or not 1<=master_cd(im,source)<=2:return close
   skill_times['cd_refresh']=source
+ skill_times['master_available']-=frozenset((button,))
  skill_times[button]=skill_times['master',button]=now
  if target is not None:pending=(target,now)
  if intent in ('swap','shuffle'):skill_times['master_script']=intent
@@ -2247,6 +2250,25 @@ def battle_loading(im):
              and im[375:421,33:512].mean()<70)
 
 def local_actions(im,waiting,age,attack_hint=None,last_action=''):
+ global master_plan
+ for _ in range(10):
+  acts,modal=plan_actions(im,waiting,age,attack_hint,last_action)
+  if not acts or acts[0][0]!='展开御主技能' or not master_plan or master_plan[3:]==('golem',):
+   return acts,modal
+  if 'master_strip' not in skill_times:
+   cd=None
+   if 'ocr' in globals():
+    hits=ocr.text_rec([cv.resize(im[y:y+16,681:741],(240,64)) for y in (222,223)])[0]
+    if len(hits)==2 and hits[0][0]==hits[1][0] and min(h[1] for h in hits)>.85:
+     cd=mystic.cooldowns(hits[0][0])
+   skill_times['master_strip']=cd
+   if cd:info('御主剩余回合 %s',cd)
+  if mystic.needs_panel(master_plan[0],skill_times['master_strip'],skill_times.get('master_available')):
+   return acts,modal
+  master_plan=None
+ return [],False
+
+def plan_actions(im,waiting,age,attack_hint=None,last_action=''):
  if battle_loading(im):return [],True
  if 'swap_phase' in skill_times:
   if time.monotonic()-skill_times['swap_time']>18:raise TacticHandoff('礼装换人画面与本机关卡方案不符')
@@ -2830,6 +2852,9 @@ def main():
       ibuki_front=False
       pending=master_plan=None
      last_action=action[0]
+     if last_action=='攻击':
+      skill_times.pop('master_strip',None)
+      skill_times.pop('master_available',None)
      if last_action=='退出失效助战':
       party_ai.borrowed_name=party_ai.borrowed_class=party_ai.borrowed_role=''
       party_ai.own=False

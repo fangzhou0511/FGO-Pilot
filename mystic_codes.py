@@ -182,3 +182,14 @@ def swap_step(im,rows,frames,index):
         if diff.mean()>9 or (diff.max(axis=2)>55).mean()>.05:return []
     if index==2 and not any(s in ('确定','确认','决定','交换','替换','更换') and abs(u-x)<55 and abs(v-y)<19 for s,u,v in rows):return []
     return [(('礼装选择先发','礼装选择后备','礼装确认交换')[index],x,y)]
+
+def cooldowns(text):
+    hit=re.fullmatch(r'剩余([-0-9]{1,2})/([-0-9]{1,2})/([-0-9]{1,2})',text)
+    if hit and all(v=='-' or v.isdecimal() for v in hit.groups()):
+        return tuple(0 if v=='-' else int(v) for v in hit.groups())
+
+def needs_panel(x,cd,available):
+    possible={b for i,b in enumerate(BUTTONS) if not cd or not cd[i]}
+    if available is not None:
+        possible.intersection_update(available)
+    return x in possible if x else bool(possible)

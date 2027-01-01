@@ -2894,3 +2894,33 @@ class Synergy(unittest.TestCase):
             nav.sent(act[0],9,im+50,'old')
             self.assertEqual(nav.observe(rows,act,19,im+50,'old'),([],''))
             self.assertIn('导航未确认',nav.observe(rows,act,56,im+50,'old')[1])
+
+    def test_master_strip(self):
+        import mystic_codes as m
+        self.assertEqual(m.cooldowns('剩余3/3/3'), (3,3,3))
+        self.assertEqual(m.cooldowns('剩余-/11/-'), (0,11,0))
+        self.assertIsNone(m.cooldowns('剩余3/3'))
+        self.assertIsNone(m.cooldowns('剩余3/?/1'))
+        self.assertFalse(m.needs_panel(596,(0,11,0),None))
+        self.assertFalse(m.needs_panel(0,(3,3,3),None))
+        self.assertTrue(m.needs_panel(544,(0,11,0),None))
+        self.assertFalse(m.needs_panel(544,None,frozenset()))
+        self.assertTrue(m.needs_panel(650,None,{650}))
+        self.assertFalse(m.needs_panel(596,None,{650}))
+
+    def test_master_one_read_for_four_requests(self):
+        import auto_grind as g
+        import numpy as np
+        from unittest.mock import Mock
+        im=np.zeros((432,768,3),np.uint8)
+        reader=Mock()
+        reader.text_rec.return_value=([('剩余3/3/3',.96)]*2,0)
+        requests=iter([544,596,650,0,None])
+        def plan(*args):
+            x=next(requests)
+            if x is None:return [('攻击',680,360)],False
+            g.master_plan=(x,0,1)
+            return [('展开御主技能',716,185)],False
+        with patch.object(g,'ocr',reader,create=True),patch.object(g,'master_plan',None),patch.object(g,'skill_times',{}),patch.object(g,'plan_actions',plan),patch.object(g,'info'):
+            self.assertEqual(g.local_actions(im,False,0)[0][0][0],'攻击')
+            reader.text_rec.assert_called_once()
