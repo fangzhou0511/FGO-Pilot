@@ -2513,3 +2513,18 @@ class Synergy(unittest.TestCase):
             party.quest_key=''
             refs.return_value=(1,2)
             self.assertEqual(party.formation(None),[('切换群攻队',279,30)])
+
+    def test_nordic_unknown_solo(self):
+        import logic
+        rows=[('返回',65,25),('单骑出击',383,27),('队伍确认',696,22),('+助战',99,118),
+              ('Unknown',81,183),('自动使用',494,400),('关',531,409),('开始任务',700,403)]
+        for x in (200,320,450,570,690):
+            rows.extend([('非编成对象',x,213),('仅限助战',x,228),('可出击',x,243)])
+        with patch.object(party,'quest_key','3000208-2'):
+            self.assertEqual(logic.launch_formation(rows,None),[('开始任务',700,403)])
+            for i in range(len(rows)):
+                self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
+            for text in ('关闭','圣晶石','编成限制'):
+                self.assertFalse(logic.launch_formation(rows+[(text,380,180)],None))
+            party.quest_key='3000208-3'
+            self.assertFalse(logic.launch_formation(rows,None))

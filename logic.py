@@ -1,5 +1,5 @@
 import party_ai
-from session_state import MASH_SURVIVAL, FIXED_FORMATIONS
+from session_state import MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO
 import babylonia_choices
 import re
 from pathlib import Path
@@ -519,6 +519,16 @@ def locked_mash(rows):
 
 
 def launch_formation(rows,im):
+ if party_ai.quest_key==NORDIC_SOLO:
+  from portable_vision import _blocked
+  required=[('返回',65,25),('单骑出击',384,27),('队伍确认',696,22),('+助战',99,118),
+            ('Unknown',81,183),('自动使用',494,400),('关',531,409),('开始任务',700,403)]
+  for x in (201,321,450,570,690):
+   required.extend([('非编成对象',x,213),('仅限助战',x,228),('可出击',x,243)])
+  if (_blocked(rows) or any(re.search('攻略提示|是否|关闭|恢复|编成限制|取消|决定|确定',s) for s,_,_ in rows)
+      or not all(sum(s==label and abs(u-x)<15 and abs(v-y)<8 for s,u,v in rows)==1
+                 for label,x,y in required)):return []
+  return [('开始任务',700,403)]
  if party_ai.quest_key in FIXED_FORMATIONS:
   return locked_mash(rows) if party_ai.quest_key==MASH_SURVIVAL else locked_pair(rows)
  if any(s in ('双人战','只有助战','单骑出击') for s,_,_ in rows):return []
