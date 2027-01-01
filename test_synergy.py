@@ -3011,3 +3011,6 @@ class Synergy(unittest.TestCase):
             fixed.extend(('出击成员固定',x,213) for x in (200,320,450))
             self.assertEqual(logic.launch_formation(fixed,None),[('开始任务',700,402)])
             self.assertFalse(logic.launch_formation(fixed[:-1],None))
+            edit=fixed[-3:]+[('盾兵',45,127),('编成限制',384,21),('只可选择玛修',384,48),('取消',85,408),('决定',700,402)]
+            self.assertEqual(g.formation_notice(edit),[('印度限定队确认',700,402)])
+            self.assertFalse(g.formation_notice(edit[:-1]))
