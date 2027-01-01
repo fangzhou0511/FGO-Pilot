@@ -3000,3 +3000,14 @@ class Synergy(unittest.TestCase):
             self.assertEqual(party.lord_team(),13)
             self.assertEqual(party.borrowed_class,'caster')
             self.assertEqual(party.borrowed_role,'aoe')
+
+    def test_india_locked(self):
+        import auto_grind as g,logic
+        with patch.object(party,'quest_key','3000403-1'):
+            prompt=[('编成条件',384,59),('要进行本关卡',384,192),('需要设置3骑从者',384,216),('作为首发队员',384,239),('关闭',384,360)]
+            self.assertEqual(g.formation_notice(prompt),[('关闭印度编成条件',384,360)])
+            self.assertFalse(g.formation_notice(prompt+[('圣晶石',390,250)]))
+            fixed=[('受限',384,27),('队伍确认',695,21),('返回',65,25),('关',531,409),('战斗开始',700,403),('盾兵',44,126)]
+            fixed.extend(('出击成员固定',x,213) for x in (200,320,450))
+            self.assertEqual(logic.launch_formation(fixed,None),[('开始任务',700,402)])
+            self.assertFalse(logic.launch_formation(fixed[:-1],None))

@@ -11,7 +11,7 @@ from farm import Farm
 from portable_skills import PROTECTED as SKILL_RISK
 from functools import lru_cache
 from copy import deepcopy
-from session_state import Session, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO
+from session_state import Session, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO, INDIA_LOCKED
 import cv2 as cv,numpy as np
 from rapidocr_onnxruntime import RapidOCR
 cv.setNumThreads(2)
@@ -2370,6 +2370,20 @@ def navigation_limit(history,label):
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
 
 def formation_notice(rows):
+ if party_ai.quest_key in INDIA_LOCKED:
+  def at(s,x,y):
+   return any(t==s and abs(u-x)<23 and abs(v-y)<14 for t,u,v in rows)
+  if (at('编成条件',384,59) or at('自动编成执行确认',384,50) or at('编成限制',384,24)) and any(re.search('圣晶|购买|付费|消耗AP',s) for s,_,_ in rows):return []
+  if at('编成条件',384,59):
+   if all(at(*r) for r in [('要进行本关卡',384,192),('需要设置3骑从者',384,216),('作为首发队员',384,239),('关闭',384,360)]):
+    return [('关闭印度编成条件',384,360)]
+   return []
+  if at('自动编成执行确认',384,50):
+   if at('不进行自动编成',211,362) and at('详细设定',384,362) and at('自动编成',556,362):
+    return [('印度限定自动编成',556,362)]
+   return []
+  if at('编成限制',384,24) and at('确定',701,402) and at('取消',83,407) and at('盾兵',44,126) and all(at('出击成员固定',x,213) for x in (200,320,450)):
+   return [('印度限定队确认',700,402)]
  if party_ai.quest_key in SIN_DUO and any(s in ('编成条件','编成限制') and 280<x<490 and 36<y<82 for s,x,y in rows):
   body=''.join(s for s,x,y in sorted(rows,key=lambda r:r[2]) if 355<x<415 and 90<y<280)
   close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]

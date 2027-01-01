@@ -1,5 +1,5 @@
 import party_ai
-from session_state import MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO
+from session_state import MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO, INDIA_LOCKED
 import babylonia_choices
 import re
 from pathlib import Path
@@ -556,6 +556,15 @@ def locked_mash(rows):
 
 
 def launch_formation(rows,im):
+ if party_ai.quest_key in INDIA_LOCKED:
+  def at(s,x,y):
+   return any(t==s and abs(u-x)<24 and abs(v-y)<12 for t,u,v in rows)
+  if (all(at(*a) for a in [('受限',384,27),('队伍确认',695,21),('返回',65,25),('关',531,409),('盾兵',44,126)])
+      and any(at(t,700,403) for t in ('战斗开始','开始任务'))
+      and all(at('出击成员固定',x,213) for x in (200,320,450))
+      and not any(re.search('圣晶|是否|取消|确定|关闭|恢复|条件|攻略提示',t) for t,_,_ in rows)):
+   return [('开始任务',700,402)]
+  return []
  if party_ai.quest_key in SIN_DUO:
   from portable_vision import _blocked
   if party_ai.borrowed_name!='莲偶' or _blocked(rows):return []
