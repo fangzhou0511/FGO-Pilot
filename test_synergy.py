@@ -2437,3 +2437,25 @@ class Synergy(unittest.TestCase):
         self.assertEqual(logic.decide(rows,im,0),[('关闭灵衣开放提示',384,361)])
         for label in ('关闭','是否使用圣晶石','决定'):
             self.assertFalse(logic.decide(rows+[(label,530,360)],im,0))
+
+    def test_costume_lesson_requires_both_arrows_and_cross(self):
+        import cv2 as cv,logic,numpy as np
+        im=np.full((432,768,3),220,np.uint8)
+        rows=[('关于灵衣固定',128,44),('灵衣将自动变换',149,192),('技能图标',388,192),
+              ('任务结束之后',619,192),('剧情与战斗',384,370)]
+        for x in (250,487):im[107:145,x:x+44]=(0,190,255)
+        self.assertFalse(logic.battle_lesson(rows,im))
+        for a,b in ((3,17),(17,3)):cv.line(im,(737+a,10+3),(737+b,10+17),(20,20,20),2,cv.LINE_AA)
+        self.assertEqual(logic.battle_lesson(rows,im),[('关闭战斗教程',747,20)])
+        self.assertTrue(logic.same_lesson(im,im,747,20))
+        self.assertFalse(logic.battle_lesson(rows+[('取消',410,218)],im))
+        changed=im.copy()
+        changed[107:145,250:294]=220
+        self.assertFalse(logic.same_lesson(im,changed,747,20))
+
+        rows=[('占星的旅途',119,45),('将玛修作为',298,90),('牵绊点数',260,112),
+              ('占星的旅途',168,145),('作为助战时无效',235,188),('队伍确认',357,221),('开始任务',358,376)]
+        changed[225:345,525:660]=40
+        self.assertEqual(logic.battle_lesson(rows,changed),[('关闭战斗教程',747,20)])
+        self.assertFalse(logic.battle_lesson(rows[0:4],changed))
+        self.assertFalse(logic.battle_lesson(rows+[('确认',530,280)],changed))

@@ -179,10 +179,36 @@ def lesson_layout(im):
  _,s,v=cv.split(cv.cvtColor(im[77:148:2,41:690:2],cv.COLOR_BGR2HSV))
  return bool(((s<57)&(v>173)).mean()>.55)
 
+def bond_layout(im):
+ return bool(im is not None and im.shape[:2]==(432,768)
+             and (im[25:53,310:650].min(axis=2)>150).mean()>.75
+             and (im[225:345,525:660].max(axis=2)<130).mean()>.5)
+
+def costume_layout(im):
+ if im is None or im.shape[:2]!=(432,768):return False
+ if (im[27:53,330:670].min(axis=2)>155).mean()<.75:return False
+ for x in (250,487):
+  h,s,v=cv.split(cv.cvtColor(im[107:145,x:x+44],cv.COLOR_BGR2HSV))
+  if ((h>10)&(h<35)&(s>130)&(v>170)).mean()<.20:return False
+ return True
+
 def battle_lesson(rows,im):
  # None delegates to the other screen readers. An incomplete lesson still
  # owns the screen: the illustrated combat interface must never get a tap.
  headings=[s for s,x,y in rows if s.startswith('关于') and 62<x<310 and 23<y<59]
+ if any(s=='占星的旅途' and 70<x<200 and 25<y<60 for s,x,y in rows):
+  if im is None or im.shape[:2]!=(432,768):return []
+  if any(re.search('购买|支付|消耗|是否|决定|取消|圣晶|召唤|下一页|^确认$',s) for s,x,y in rows):return []
+  for tag,left,right,top,bottom in [('玛修',150,440,74,101),('牵绊点数',145,420,102,124),
+                                   ('占星的旅途',110,230,130,158),('助战时无效',130,350,175,203)]:
+   if not any(tag in s and left<x<right and top<y<bottom for s,x,y in rows):return []
+  return close_tip(im,LESSON_LABELS[1]) if bond_layout(im) else []
+ if headings==['关于灵衣固定']:
+  if not costume_layout(im) or any(re.search('购买|支付|确认|消耗|是否|决定|取消|圣晶|召唤|下一页',s) for s,x,y in rows):return []
+  for tag,left,right,top,bottom in [('灵衣将自动',55,246,175,219),('技能图标',290,483,175,219),
+                                   ('任务结束',530,710,175,219),('剧情与战斗',245,530,348,390)]:
+   if not any(tag in s and left<x<right and top<y<bottom for s,x,y in rows):return []
+  return close_tip(im,LESSON_LABELS[1])
  layout=lesson_layout(im)
  if not headings and not layout:return None
  if not headings and any(re.search('特殊HP血槽|终局特异点.*所罗门|特异点开放',s) for s,_,_ in rows):
@@ -205,7 +231,8 @@ def battle_lesson(rows,im):
  return close_tip(im,LESSON_LABELS[0 if topic=='魔偶技能' else 1])
 
 def same_lesson(before,after,x,y):
- if not lesson_layout(after) or close_tip(after,'X')!=[('X',x,y)]:return False
+ if not (lesson_layout(after) or (costume_layout(before) and costume_layout(after))
+         or (bond_layout(before) and bond_layout(after))) or close_tip(after,'X')!=[('X',x,y)]:return False
  return all(cv.absdiff(before[a:b,36:723],after[a:b,36:723]).mean()<5
             for a,b in ((23,59),(77,148),(163,335),(351,390)))
 
