@@ -24,6 +24,10 @@ def test_map():
     assert locate(rows+[('关闭', 66, 24)], im, 'map') is None
     marker(im, 636, 148)
     assert locate(rows, im, 'map') is None
+    tagged=rows+[('下一个',383,101)]
+    assert locate(tagged, im, 'map') == (384,172)
+    assert locate(tagged+[('下一个',636,137)], im, 'map') is None
+    assert locate(tagged+[('关闭',65,25)], im, 'map') is None
 
 
 def test_map_template_miss():

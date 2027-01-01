@@ -132,6 +132,12 @@ def locate(rows, im, kind, *, expected_spot=''):
             if any(left < u < right and -16 < v-y < 46 and CHAPTER.search(s)
                    for s, u, v in rows):
                 points.append((535, y+34))
+    if kind=='map' and len(points)>1:
+        # Bright terrain can also form a gold wedge. Require one matching caption.
+        tags=[(x,y) for s,x,y in rows if s=='下一个']
+        if len(tags)==1:
+            u,v=tags[0]
+            points=[(x,y) for x,y in points if abs(x-u)<=12 and 64<=y-v<=83]
     if (not points and kind=='map' and expected_spot in ('波斯湾','提亚马特')
             and re.search('第七特异点|巴比伦尼亚',title)):
         return _covered_node(a,rows,expected_spot)
