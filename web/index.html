@@ -26,6 +26,7 @@
     <a href="#events" data-icon="flag">活动攻略</a>
     <a href="#devices" data-icon="device">模拟器</a>
     <a href="#team" data-icon="users">从者与编队</a>
+    <a href="#supports" data-icon="supportStar">助战名单</a>
     <a href="#safe" data-icon="shield">资源保护</a>
     <a href="#log" data-icon="logs">运行日志</a>
   </nav>
@@ -110,6 +111,7 @@
         <p>主线选择「自动识别」时，推荐和写入队伍优先采用已识别的关底。指定职阶或刷本时使用这里的设置。</p>
         <p id="formationHint"></p>
         <a href="#team">调整队伍与名单 →</a>
+        <a href="#supports">选择常用助战御主 →</a>
         <div class="limits">
           <strong class="safe" data-icon="shield">禁止使用圣晶石</strong>
           <a href="#safe" id="fruitHint">设置苹果 →</a>
@@ -232,6 +234,32 @@
       <div class="table"><table><thead><tr><th>从者</th><th>职阶 / 定位</th><th>等级</th><th>消耗</th><th>名单</th><th>可强化</th><th>编队</th></tr></thead><tbody id="roster"></tbody></table></div>
       <div class="bar"><small id="pageCount"></small><div class="actions"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
     </article>
+  </section>
+  <section id="supports" hidden>
+    <article class="card supportIntro">
+      <div>
+        <small>国服 iOS · 主线支援</small>
+        <h2>把常用的助战留在名单里</h2>
+        <p>先选御主，开战时再按敌人和队伍挑从者。取消勾选只会移出优先名单，不会取消游戏内关注。</p>
+        <a id="offerSource" target="_blank" rel="noreferrer noopener">查看 17173 原招募帖 ↗</a>
+      </div>
+      <div class="supportCount"><small>上次核对的游戏关注数</small><strong id="supportCapacity">未核对</strong>
+        <span id="supportChecked">首次设置时读取</span></div>
+    </article>
+    <article class="card supportTools">
+      <div class="bar">
+        <div class="actions"><strong id="pickCount" aria-live="polite">名单读取中</strong>
+          <button id="pickDefault">恢复默认四人</button><button id="pickClear">清空选择</button></div>
+        <button id="pickApply" class="primary" disabled>保存并关注</button>
+      </div>
+      <p id="pickHint" role="status"></p>
+      <div class="supportFilters">
+        <label>查找御主或从者<input type="search" id="pickSearch" placeholder="搜索 ID、摩根、术呆…" autocomplete="off" maxlength="48"></label>
+        <label>显示范围<select id="pickScope"><option value="all">全部候选</option><option value="chosen">已选择</option><option value="default">默认四人</option></select></label>
+      </div>
+      <p>招募帖发表于 2022 年。试查记录只代表当时可见的常规编队，开战以游戏列表为准。</p>
+    </article>
+    <div id="supportCards" class="supportGrid"></div>
   </section>
   <section id="safe" hidden>
     <article class="card fields">

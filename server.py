@@ -15,6 +15,7 @@ import settings
 import routine
 from session_state import save
 from event_guides import Guides
+from support_book import Book, stop_stamp
 from farm import Farm
 from roster import Roster
 
@@ -80,7 +81,11 @@ def snapshot():
     else:
         status.pop('farm', None)
     schedule=read(LOCAL/'schedule.json')
-    return dict(status=status, config=cfg,
+    try:
+        directory=dict(Book(LOCAL).public(),stopStamp=stop_stamp(ROOT))
+    except (OSError,ValueError,ImportError):
+        directory=None
+    return dict(status=status, config=cfg, directory=directory,
                 routine=routine.profile(LOCAL),report=read(LOCAL/'routine_report.json'),
                 schedule={**schedule,'paused':(LOCAL/'schedule-paused').exists() or (ROOT/'STOP').exists() or (ROOT/'HANDOFF').exists()}, roster=Roster(LOCAL).entries(), token=TOKEN,
                 logs=tail(ROOT/'grind.log'), events=events, preview=(ROOT/'preview.jpg').is_file())
@@ -173,6 +178,19 @@ def command(body):
             return dict(message=result['reason'],team=result['team'])
         if busy():
             raise ValueError('当前有任务占用模拟器，请先停止')
+        if action=='follow_apply':
+            stamp=stop_stamp(ROOT)
+            if (ROOT/'HANDOFF').exists() or body.get('stopStamp')!=stamp:
+                raise ValueError('暂停状态已变化或有待接手的任务，请先核实画面')
+            book=Book(LOCAL)
+            if book.device!=body.get('device') or book.ids!=body.get('baseline'):
+                raise ValueError('设备或之前保存的选择已变化，请刷新后再试')
+            book.configure(body.get('selected'))
+            pending=book.pending()
+            if not pending:
+                return dict(message='已保存名单，没有需要新增关注的候选')
+            _start(['support_job.py',book.device,stamp])
+            return dict(message=f'已保存，正在核对 {len(pending)} 位候选')
         if action in ('device','device_reset','schedule'):
             import emulator_profiles
             if action=='schedule':

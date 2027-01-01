@@ -21,6 +21,11 @@
 !/babylonia_choices.py
 !/test_babylonia_choices.py
 !/support_levels.py
+!/support_directory.py
+!/support_book.py
+!/support_follow.py
+!/support_job.py
+!/test_support_follow.py
 !/test_support_levels.py
 !/test_synergy.py
 !/docs/synergy.md

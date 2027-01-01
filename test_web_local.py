@@ -16,7 +16,7 @@ def run():
     chrome = str(Path(chrome).resolve())
     with tempfile.TemporaryDirectory(prefix="pilot-qa-") as tmp:
         root = Path(tmp)
-        for name in ("server", "settings", "farm", "session_state", "roster", "routine", "routine_planner", "event_guides"):
+        for name in ("server", "settings", "farm", "session_state", "roster", "routine", "routine_planner", "event_guides", "emulator_profiles", "support_directory", "support_book"):
             shutil.copyfile(project/(name+".py"), root/(name+".py"))
         (root/"web").mkdir()
         for filename in ("index.html", "app.js", "orbit.svg", "style.css"):
@@ -28,10 +28,15 @@ def run():
         roster = server.Roster(server.LOCAL)
         roster.add("qa", "sample", "single", "archer", 60, 80, 12, False)
         sent = []
+        launches = []
+        server._start = launches.append
+        stop=root/"STOP"
+        stop.write_text("previous stop",encoding="ascii")
+        stamp=server.stop_stamp(root)
         command = server.command
         def guarded(body):
             action = body.get("action")
-            if action not in {"save", "recommend", "rename", "catalog", "preview", "routine_save", "guide_preview", "guide_update"}:
+            if action not in {"save", "recommend", "rename", "catalog", "preview", "routine_save", "guide_preview", "guide_update", "follow_apply"}:
                 raise ValueError("no game input")
             sent.append(action)
             return command(body)
@@ -86,6 +91,35 @@ def run():
         await batchAction("guide_update");
         check(field("event").value==="demo-cn"&&!batchProof,"guide update");
         check(!violations.length,"CSP");
+        check(state.directory.offers.length===15 && picks.length===4,"directory");
+        location.hash="supports";
+        navigation();
+        check($("supportCards").children.length===15,"rendered cards");
+        $("pickSearch").value="水伊吹";
+        $("pickSearch").oninput();
+        check($("supportCards").children.length>=1 && $("supportCards").children.length<15,"offer search");
+        $("pickSearch").value="";
+        $("pickSearch").oninput();
+        $("pickClear").click();
+        $("pickDefault").click();
+        all("#supportCards input")[4].click();
+        check(pickDirty && picks.length===5,"check picks");
+        await refresh();
+        check(pickDirty && picks.length===5,"preserve draft while polling");
+        $("pickApply").click();
+        check($("confirm").open&&$("confirm").textContent.includes("不恢复推关"),"explicit request");
+        await new Promise(resolve=>{
+          $("confirm").addEventListener("close",resolve,{once:true});
+          $("confirm").close("cancel");
+        });
+        check(!pending && !directory().configured,"no dispatch on cancel");
+        $("pickApply").click();
+        await new Promise(resolve=>{
+          $("confirm").addEventListener("close",resolve,{once:true});
+          $("confirm").close("accept");
+        });
+        for(let i=0;i<75&&(!state.directory.configured||pickDirty);i++)await new Promise(r=>setTimeout(r,80));
+        check(state.directory.selected.length===5 && !pickDirty,"saved support selections");
         document.body.dataset.integration="passed";
       } catch(e){document.body.dataset.integration=String(e)}
     })();
@@ -100,10 +134,22 @@ def run():
                 html=subprocess.check_output([chrome,"--headless=new","--disable-gpu",
                     "--disable-sync","--disable-background-networking","--no-first-run",
                     "--user-data-dir="+str(root/"browser"),"--window-size=1280,900",
-                    "--virtual-time-budget=3000","--dump-dom",url],timeout=30,
+                    "--virtual-time-budget=15500","--dump-dom",url],timeout=30,
                     stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-                assert b'data-integration="passed"' in html,html.split(b"<body")[1][:140]
-                assert sent==["save","rename","recommend","catalog","preview","routine_save","guide_preview","guide_update"],sent
+                assert b'data-integration="passed"' in html,(html.split(b"<body")[1][:140],sent,len(launches))
+                assert sent==["save","rename","recommend","catalog","preview","routine_save","guide_preview","guide_update","follow_apply"],sent
+                book=server.Book(server.LOCAL)
+                assert launches==[['support_job.py',book.device,stamp]]
+                assert stop.read_text('ascii')=='previous stop'
+                stop.write_text('new stop',encoding='ascii')
+                try:
+                    command(dict(action='follow_apply',device=book.device,selected=[],baseline=book.ids,stopStamp=stamp))
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("must reject a stale stop acknowledgment")
+                assert len(launches)==1
+                assert len(server.Book(server.LOCAL).ids)==5
                 assert server.settings.load()["quest"]=="fake quest"
                 print("PASS: local HTTP / CSP / profile / planner / event updates")
             finally:

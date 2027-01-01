@@ -2014,6 +2014,18 @@ def main():
   claims=StoryClaims(settings.LOCAL,SERIAL,info)
  party_ai.preferences=cfg
  party_ai.fixed_party=settings.fixed_party(cfg)
+ watch_support=None
+ party_ai.preferred_masters={}
+ if not farm.enabled and not party_ai.fixed_party and cfg.get('support')=='auto' and not cfg.get('enemy'):
+  from support_book import Book,Missing
+  try:
+   book=Book(settings.LOCAL)
+   party_ai.preferred_masters=book.preferences()
+   if party_ai.preferred_masters:
+    watch_support=Missing(book)
+    info('载入常用助战 %d 位，沿用上次核实结果',len(party_ai.preferred_masters))
+  except (ValueError,OSError,TypeError):
+   info('助战选择记录不可用，沿用常规选人')
  plan=None
  if batch and farm.options['launch']:
   from recovery import launch
@@ -2227,6 +2239,23 @@ def main():
     if not acts and not block_dialog:
      acts=decide(rows,im,now-since)
      if not LOCAL_PROFILE and acts and acts[0][0] in ('攻击','指令卡','自动战斗'):acts=[]
+   if (watch_support and support_snapshot is not None and not reason and not collecting
+       and not exclusive and recovery_moves is None and not state.get('final')):
+    missing=watch_support.observe(party_ai,rows,acts)
+    if missing:
+     from support_job import recheck
+     try:
+      recheck(sys.modules[__name__],watch_support.book,missing,party_ai.quest_key)
+     except Exception as exc:
+      if not stop.is_set():exit_reason='未完成助战复核，已停止，避免重复操作'
+      info('助战复核中断 %s',type(exc).__name__)
+      break
+     party_ai.preferred_masters=watch_support.book.preferences()
+     party_ai.tries=0
+     nav=Navigation()
+     last_action=''
+     last_sent=since=time.monotonic()
+     continue
    if LOCAL_PROFILE:acts=skill_dialog(acts,rows,last_action,time.monotonic()-last_sent)
    if farm.enabled and not reason:
     proposed=acts

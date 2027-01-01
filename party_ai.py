@@ -34,6 +34,7 @@ BOSSES = read_index('bosses.json',{})
 SPOTS = read_index('quest_spots.json',{'quests':{}})
 PHASE_SPOTS = read_index('phase_spots.json',{})
 preferences={}
+preferred_masters={}
 fixed_party=False
 QUESTS = SPOTS['quests']
 TABS = dict(saber=95, archer=136, lancer=177, rider=217, caster=257, assassin=298,
@@ -881,6 +882,17 @@ def choose(rows, im):
         options=alternate
     if options and (max(options)[2] in (desired, 'castoria', 'ibuki_castoria', 'crit') or tries >= 9 or options is alternate):
         score, y, kind, name = max(options)
+        if preferred_masters and automatic and not fixed_party and key:
+            from support_book import preferred
+            # A nickname isn't proof of identity. Resolve only near ties in
+            # the same eligible class and role. Never replace a required NPC.
+            affinity_class=_identify(name)[1]
+            ranked=[(preferred(rows,row[1],preferred_masters),row) for row in options
+                    if row[2]==kind and row[0]>=score-4 and affinity_class
+                    and _identify(row[3])[1]==affinity_class]
+            if ranked and max(ranked)[0]:
+                score,y,kind,name=max(ranked)[1]
+                info('常用助战 同职阶同定位优先选择已核实名单中的昵称')
         borrowed_class = _identify(name)[1]
         own, borrowed_role = kind in ('castoria','ibuki_castoria') and can_switch, kind
         borrowed_name = name.partition('宝具')[0].removeprefix('从者').strip()

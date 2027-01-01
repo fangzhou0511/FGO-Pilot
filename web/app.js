@@ -18,6 +18,7 @@ const cls = {saber:'剑士',archer:'弓兵',lancer:'枪兵',rider:'骑兵',caste
   ruler:'裁定者',avenger:'复仇者',moonCancer:'月之癌',alterEgo:'他人格',foreigner:'降临者',pretender:'身披角色者',shielder:'盾兵',beast:'兽'};
 const roles = {aoe:'群体输出',single:'单体输出',support:'辅助',castoria:'术呆辅助',auto:'自动'};
 const icons = {
+  supportStar:'M12 2l3 6.5 7 .9-5 5 1.1 7-6.1-3.3-6.1 3.3 1.1-7-5-5 7-.9z',
   home:'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
   compass:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M16.5 7.5l-3 6-6 3 3-6z',
   users:'M15 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4a4 4 0 0 1 0 7 M18 14q4 1 4 5',
@@ -82,7 +83,7 @@ function notify(message,error=false) {
 function navigation() {
   const link=all('nav a').find(el=>el.hash===location.hash)||document.querySelector('nav a');
   current=link.hash.slice(1);
-  document.querySelector('[data-command="start"]').hidden=['routine','events','devices'].includes(current);
+  document.querySelector('[data-command="start"]').hidden=['routine','events','devices','supports'].includes(current);
   for (const a of all('nav a')) a===link?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
   for (const section of all('main > section')) section.hidden=section.id!==current;
   put('title',link.textContent);
@@ -92,10 +93,11 @@ function navigation() {
   if(online)batchState();
 }
 function controls() {
+  supportView();
   batchControls();
   const live=state.status.running;
   const ro=readOnly();
-  const stopOK=online && !ro && (live||['start','launch','routine_start'].includes(pending)) && pending!=='stop';
+  const stopOK=online && !ro && (live||['start','launch','routine_start','follow_apply'].includes(pending)) && pending!=='stop';
   for (const b of all('[data-command]')) {
     const cmd=b.dataset.command;
     b.disabled=cmd==='stop'?!stopOK:!online || ro || !!pending || conflict ||
@@ -686,8 +688,99 @@ $('routine').oninput=()=>{batchFields();invalidate();};
 field('event').onchange=()=>stages();
 field('stage').onchange=stageDetails;
 
+// Recruitment IDs are public. No live nickname, login or user identifier
+// is needed for the static directory, and the demo never calls the backend.
+let picks=null, savedPicks='', pickDevice='', pickDirty=false, lastCards='';
+const demoPicks=Array.from({length:6},(_,i)=>'00000000000'+i);
+const demoBook={offers:demoPicks.map((id,i)=>({id,title:['蓝卡辅助','单体输出','群体输出','红卡辅助','绿卡辅助','充能辅助'][i],
+  offer:'示例配置 · 不对应实际御主',usage:'演示名单，仅供预览。'})),defaults:demoPicks.slice(0,4),
+  selected:demoPicks.slice(0,4),statuses:{},device:'demo',slots:[3,10]};
+function directory(){return readOnly()?demoBook:state.directory;}
+function supportView(){
+  const data=directory(), btn=$('pickApply');
+  const locked=!online||readOnly()||!!pending||!!state.status.running||dirty||!data;
+  btn.disabled=true;
+  if(!data){
+    put('pickHint','连接本地控制台后可读取助战名单。');
+    if(lastCards){$('supportCards').replaceChildren();lastCards='';}
+    return;
+  }
+  const saved=JSON.stringify(data.selected);
+  if(!picks||pickDevice!==data.device||(!pickDirty&&savedPicks!==saved)){
+    picks=[...data.selected];savedPicks=saved;pickDevice=data.device;pickDirty=false;
+  }
+  const conflict=savedPicks!==saved;
+  if(!conflict)pickDirty=JSON.stringify(picks)!==saved;
+  const checked=data.slots, available=checked?checked[1]-checked[0]:null;
+  put('supportCapacity',checked?checked.join(' / '):'未核对');
+  put('supportChecked',data.checked?new Date(data.checked*1000).toLocaleString('zh-CN'):'首次设置时读取');
+  put('pickCount','已选 '+picks.length+' / 10');
+  const source=$('offerSource');
+  source.hidden=!data.source;
+  if(data.source&&data.source.startsWith('https://news.17173.com/'))source.href=data.source;
+  const todo=picks.filter(id=>!data.statuses[id]?.state);
+  btn.disabled=locked||conflict||(!pickDirty&&data.configured&&!todo.length);
+  btn.textContent=todo.length?'保存并关注 '+todo.length+' 人':'保存选择';
+  $('pickDefault').disabled=$('pickClear').disabled=!!pending;
+  put('pickHint',conflict?'另一窗口已更改选择，请刷新后再试。':readOnly()?'示例数据，当前只预览。':
+      state.status.running?'任务运行中。可先调整选择，停机后再保存。':
+      dirty?'请先保存其他设置。':
+      data.selected.some(id=>data.statuses[id]?.state==='uncertain')?'有一次关注未能确认。请先核实游戏画面，不会自动重发。':
+      available!==null&&available<todo.length?'上次还剩 '+available+' 个名额，按选择顺序处理，满额即停。':
+      todo.length?'请先停在国服 iOS 的主线地图。只核对未处理的人选，不申请好友。':
+      '下次启动直接沿用记录。用尽可选助战仍找不到合适人选时，才复核缺失名单。');
+  const term=$('pickSearch').value.trim().toLowerCase().replace(/[,，\s]/g,''), scope=$('pickScope').value;
+  const signature=JSON.stringify([picks,scope,term,data.statuses,data.device,data.offers,!!pending]);
+  if(signature===lastCards)return;
+  lastCards=signature;
+  const host=$('supportCards'),previous=host.contains(document.activeElement)?document.activeElement.value:null;
+  const cards=[];
+  for(const item of data.offers){
+    const inList=picks.includes(item.id), isDefault=data.defaults.includes(item.id);
+    if((scope==='chosen'&&!inList)||(scope==='default'&&!isDefault))continue;
+    if(term&&![item.id,item.title,item.offer,item.usage,item.observed].join('').replace(/[,，\s]/g,'').toLowerCase().includes(term))continue;
+    const label=node('label',null,'card offer'+(inList?' chosen':''));
+    const check=node('input');check.type='checkbox';check.value=item.id;check.checked=inList;
+    check.disabled=!!pending||(!inList&&picks.length===10);
+    check.onchange=()=>{
+      if(check.checked&&!picks.includes(item.id)&&picks.length<10)picks.push(item.id);
+      else picks=picks.filter(id=>id!==item.id);
+      pickDirty=true;supportView();
+    };
+    const head=node('span',null,'offerHead');
+    head.append(check,node('b',item.title));
+    if(isDefault)head.append(node('small','默认'));
+    const line=node('span',null,'offerLine'),receipt=data.statuses[item.id];
+    line.append(node('code',item.id),node('span',inList?'优先级 '+(picks.indexOf(item.id)+1):''));
+    label.append(head,line,node('span',item.offer,'offerOld'));
+    if(item.observed)label.append(node('span','实查 · '+item.observed,'offerSeen'));
+    label.append(node('span',item.usage,'offerUse'));
+    if(receipt?.state){
+      const result={existing:'原已关注',followed:'已新增关注',uncertain:'反馈待核实'}[receipt.state]||'待核实';
+      label.append(node('span',result+(receipt.last?' · 当时显示 '+receipt.last+'登录':''),'offerResult'));
+    }
+    cards.push(label);
+  }
+  host.replaceChildren(...(cards.length?cards:[node('p','没有匹配的候选，请调整筛选条件。','card')]));
+  if(previous)Array.from(host.querySelectorAll('input')).find(e=>e.value===previous)?.focus({preventScroll:true});
+}
+$('pickClear').onclick=()=>{picks=[];pickDirty=true;supportView();};
+$('pickDefault').onclick=()=>{picks=[...directory().defaults];pickDirty=true;supportView();};
+$('pickScope').onchange=$('pickSearch').oninput=supportView;
+$('pickApply').onclick=async()=>{
+  if($('pickApply').disabled)return;
+  const data=directory(), selected=[...picks], baseline=JSON.parse(savedPicks), device=pickDevice;
+  const requested=selected.filter(id=>!data.statuses[id]?.state), stopStamp=data.stopStamp;
+  const notice=stopStamp==='clear'?'':'当前已停机。本次只执行助战设置，保留原有停止状态，不恢复推关。';
+  if(requested.length&&!await confirmAction('核对关注名单',
+    notice+'将按顺序在当前国服 iOS 账号搜索 '+requested.join('、')+'。有空位就单向关注。未勾选的账号不会被取消关注。'))return;
+  if($('pickApply').disabled||device!==pickDevice||JSON.stringify(selected)!==JSON.stringify(picks))return;
+  const response=await execute('follow_apply',{selected,baseline,device,stopStamp});
+  if(response){pickDirty=false;savedPicks=JSON.stringify(selected);supportView();}
+};
+
 window.addEventListener('hashchange',navigation);
-window.addEventListener('beforeunload',e=>{if (dirty && !readOnly()) {e.preventDefault();e.returnValue=true;}});
+window.addEventListener('beforeunload',e=>{if ((dirty||pickDirty) && !readOnly()) {e.preventDefault();e.returnValue=true;}});
 navigation();
 controls();
 poll();

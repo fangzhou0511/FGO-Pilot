@@ -29,6 +29,17 @@ const testCode=async function(){
     assert($('latest').children.length>0,'log');
     if(demo){
       assert(all('[data-command]').every(b=>b.disabled),'demo command');
+      assert($('pickApply').disabled&&$('supportCards').children.length===6,'demo picks');
+      if(current==='supports'){
+        assert(all('#supportCards input:checked').length===4,'selected presets');
+        $('pickClear').click();
+        assert(!all('#supportCards input:checked').length,'clear picks');
+        $('pickDefault').click();
+        assert(all('#supportCards input:checked').length===4,'reset picks');
+        $('pickScope').value='chosen';$('pickScope').onchange();
+        assert($('supportCards').children.length===4,'filter picks');
+        $('pickScope').value='all';$('pickScope').onchange();
+      }
       for(const section of all('main > section')){
         section.hidden=false;
         assert(document.documentElement.scrollWidth<=window.innerWidth,'overflow '+section.id);
@@ -149,6 +160,8 @@ try{
   await check('narrow',320,844,'?demo=1',false);
   await check('mobile',390,844,'?demo=1',false);
   await check('team',1280,940,'?demo=1#team',false);
+  await check('supports',1440,950,'?demo=1#supports',true);
+  await check('support-mobile',375,812,'?demo=1#supports',false);
   if(commands.length||reads)throw new Error('Demo touched API.');
   await check('mock',1280,940,'',false);
   if(commands.length!==1||commands[0].config.team[0]!=='demo-1')throw new Error('Mock API failed.');
