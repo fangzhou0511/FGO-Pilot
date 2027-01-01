@@ -309,6 +309,26 @@ def unable(a,x,y,rows=()):
              and (band.max(axis=2)<90).sum()>100)
 
 
+def hand_labels(a,read):
+ # Sleep has a purple icon rather than a broken yellow card. Read only
+ # plausible label bands, including already numbered actions.
+ if not callable(read):return []
+ crops=[]
+ points=[]
+ for y,xs in ((124,(246,385,523)),(303,XS)):
+  for x in xs:
+   c=a[y-13:y+14,x-25:x+59]
+   if (c.min(2)>135).sum()<190 or (c.max(2)<95).sum()<390:continue
+   if (np.ptp(c,axis=2)<50).sum()<720:continue
+   crops.append(cv.resize(c,(252,81)))
+   points.append((x,y))
+ if not crops:return []
+ labels=read(crops)[0]
+ if len(labels)!=len(points):return []
+ return [(s,x,y) for (s,conf),(x,y) in zip(labels,points)
+         if conf>=.90 and s in ('无法行动','不能行动','宝具封印','行动一','行动二')]
+
+
 def locked_cards(a,rows=()):
  return {x for y,xs in ((124,(246,385,523)),(303,XS)) for x in xs if unable(a,x,y,rows)}
 

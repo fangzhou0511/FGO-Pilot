@@ -594,8 +594,9 @@ def choose(im,attack_hint=None):
    if match(im[130:183,x-59:x+59],ref)>.88:
     result=[('石兵八阵',x,113)]+[p for p in result if p[1]!=x]
     break
- blocked=tactics.locked_cards(im)
- played=tactics.played_cards(im)
+ labels=tactics.hand_labels(im,getattr(globals().get('ocr'),'text_rec',None))
+ blocked=tactics.locked_cards(im,labels)
+ played=tactics.played_cards(im,labels)
  result=[p for p in result if p[1] not in blocked and p[1] not in played]
  result,blocked=serpent_hand(im,party_ai.quest_key,result,blocked)
  if ibuki_front and party_ai.own and party_ai.borrowed_role=='ibuki_castoria':

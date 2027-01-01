@@ -2843,3 +2843,17 @@ class Synergy(unittest.TestCase):
                 self.assertFalse(party.sin_break())
             q['waves']=3
             self.assertFalse(party.sin_break())
+
+    def test_sleep_text_and_partial_hand(self):
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        for x,y in ((246,124),(523,124),(77,303),(384,303)):
+            im[y-6:y+6,x-14:x+27]=235
+        def read(crops):
+            self.assertEqual(len(crops),4)
+            return [('无法行动',.99),('行动二',.96),('不能行动',.99),('无法行动',.64)],0
+        rows=tactics.hand_labels(im,read)
+        self.assertEqual(tactics.locked_cards(im,rows),{246,77})
+        self.assertEqual(tactics.played_cards(im,rows),{523:2})
+        self.assertFalse(tactics.hand_labels(im,None))
+        self.assertFalse(tactics.hand_labels(im,lambda crops:([],0)))
