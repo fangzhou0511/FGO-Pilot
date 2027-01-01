@@ -2428,3 +2428,12 @@ class Synergy(unittest.TestCase):
             names.return_value=('','领主洛格雷斯','迦摩')
             im[36:38,200:203]=0
             self.assertEqual(g.ivan_break(im,cards,read),cards)
+
+    def test_costume_receipt_only(self):
+        import logic
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('灵衣开放',384,58),('「玛修·基列莱特」的灵衣，',380,107),('「奥特瑙斯」已经开放。',382,134),('关闭',384,361)]
+        self.assertEqual(logic.decide(rows,im,0),[('关闭灵衣开放提示',384,361)])
+        for label in ('关闭','是否使用圣晶石','决定'):
+            self.assertFalse(logic.decide(rows+[(label,530,360)],im,0))

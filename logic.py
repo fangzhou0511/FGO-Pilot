@@ -341,6 +341,11 @@ def decide(rows,im,age):
       or find('.*兑换.*',125,300,655,390) or sum(s=='关闭' for s,x,y in rows)!=1):return []
   close=find('关闭',346,316,422,361)
   return [('关闭免费条件说明',*close[1:])] if close else []
+ if find('灵衣开放',330,40,438,78):
+  if (not find('.*的灵衣[，,]?',270,87,490,121) or not find('.+已经开放[。！!]?',270,122,490,152)
+      or has('是否|支付|购买|圣晶石|取消|确认|确定|决定|消耗|领取|前往|召唤')
+      or sum(s=='关闭' for s,x,y in rows)!=1):return []
+  return hit(find('关闭',345,340,423,380),'关闭灵衣开放提示')
  if find('章节通关奖励',305,60,463,108):
   # A delivery receipt, never a request to open the gift box or claim items.
   if (not find('终端',600,0,768,55) or not find('.+已发送至礼物盒[。！!]?',210,160,556,260)
