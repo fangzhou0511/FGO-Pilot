@@ -514,7 +514,7 @@ def hand_pending(im,age,ready):
 def ivan_opening(cards,dual,danger,now):
  # The support badge disappears when the cards expand. Use either the
  # freshly verified attack screen or all three names on the card screen.
- if (not danger and {246,523}.issubset({x for _,x,_ in cards})
+ if (party_ai.borrowed_name=='坂田金时' and not danger and {246,523}.issubset({x for _,x,_ in cards})
      and party_ai.russia_finale()=='golem' and party_ai.ibuki_single_guest()
      and skill_times.get('ivan_turn')==1
      and (dual or 0<=now-skill_times.get('ivan_pair',-100)<10)):
@@ -1070,7 +1070,7 @@ def split_damage(im,hp,ready,names,available,npct,now):
  current,total=wave_pair(im)
  guest=borrowed_skills.identify(party_ai.borrowed_name,party_ai.borrowed_class,names[2])
  if (not 1<=current<=total or total!=party_ai.waves or not all(hp)
-     or '诸葛孔明' not in names[1] or guest not in (borrowed_skills.KINTOKI,borrowed_skills.LILITH)
+     or '诸葛孔明' not in names[1] or guest not in (borrowed_skills.KINTOKI,borrowed_skills.LILITH,borrowed_skills.KAMA)
      or not guest_badge(im,2)):return None
  def waver(x):
   return (now-skill_times.get(x,-999)>35 and bright_button(im,x)
@@ -1611,6 +1611,19 @@ def golem_panel(im,x,phase):
  if x not in available:return [('收起御主技能',716,185)]
  return [('技能御主'+tactics.GOLEM[x][0],x,187)]
 
+def lord_reserve(im,hp,ready,danger,now):
+ for i,name in enumerate(frontline_names(im)):
+  if not hp[i] or not name.endswith('领主洛格雷斯'):continue
+  for n,title in enumerate(('Finis Dracon','Rex Miroir','Ynys Gutrin')):
+   if n==1 and not (danger or ready) and dispel_window(im):continue
+   if n==2 and i not in ready:continue
+   x=LANES[i][n]
+   key=('lord_reserve',i,n)
+   if now-skill_times.get(key,-999)>35 and bright_button(im,x):
+    skill_times[key]=now
+    return [('技能'+title,x,349)]
+ return []
+
 def lord_step(im,team,hp,ready,danger,now):
  global pending,master_plan
  names=frontline_names(im)
@@ -1735,6 +1748,9 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
+ if party_ai.ibuki_single_guest() or (party_ai.own and party_ai.borrowed_role=='ibuki_castoria'):
+  relief=lord_reserve(im,hp,ready,danger,now)
+  if relief:return relief
  objective=captain_guard(im)
  if objective:return objective
  if party_ai.quest_key in SOLO_GUESTS:
@@ -2201,6 +2217,7 @@ def main():
  state=session.state
  party_ai.scene_key=party_ai.restored_scene(state)
  party_ai.retry_stage=party_ai.retry_key(state)
+ party_ai.retry_support=state.get('support','') if party_ai.retry_stage else ''
  if retry:=party_ai.retry_stage:
   party_ai.quest_key=retry
   party_ai.waves=party_ai.encounter(party_ai.quest_key).get('waves',0)

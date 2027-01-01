@@ -211,6 +211,7 @@ def _map_id(headers):
 
 
 retry_stage = ''
+retry_support = ''
 
 
 def retry_key(state):
@@ -702,6 +703,9 @@ def ibuki_single_guest():
     key=_auto_encounter()
     q=BOSSES.get(key,{})
     last=q.get('end',())
+    if (russia_finale()=='golem' and not own and borrowed_role=='single'
+            and (norm(borrowed_name),borrowed_class)==('迦摩','assassin')):
+        return _can_switch() and _ibuki_ready()
     battery={'坂田金时':1,'莉莉丝':2}.get(norm(borrowed_name))
     solo=(mode=='single' and waves in (2,3) and len(last)==1
           and last[0][1] in ('saber','archer','lancer','rider','caster','assassin','berserker'))
@@ -812,7 +816,10 @@ def choose(rows, im):
     ibuki = (automatic and desired=='aoe' and can_switch and (_ibuki_group(key) or preferences.get('_batch_aoe',False))
              and _ibuki_ready())
     mixed=russia_mixed() and can_switch and _ibuki_ready()
-    captain=(ibuki and russia_captain()) or (automatic and key==retry_stage and finale=='golem' and can_switch and _ibuki_ready())
+    # AppMedia Anastasia section 21: charm and class advantage after a failed burst.
+    ivan_retry=automatic and key==retry_stage and finale=='golem' and can_switch and _ibuki_ready()
+    charm=ivan_retry and retry_support=='坂田金时'
+    captain=(ibuki and russia_captain()) or (ivan_retry and not charm)
     lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel) else 0
     if captain and tries<5:desired='single'
     options = []
@@ -908,6 +915,10 @@ def choose(rows, im):
                 elif tries<4:
                     continue
             if name in ('迦摩','奥斯曼狄斯'):bonus+=18
+        if charm and tries<6:
+            if lv>=90 and (name,cls,kind)==('迦摩','assassin','single') and np_name.startswith('持爱却枯无恋也'):
+                options.append((lv+240,y,'single',detail))
+            continue
         if captain and tries<5:
             if (lv>=100 and (kind,cls,name)==('single','berserker','坂田金时')
                     and re.match(r'黄金冲击等级[3-5](?!\d)',np_name)):
@@ -1008,6 +1019,9 @@ def choose(rows, im):
         if tries==(11 if vlad_ready else 9):return [('筛选克制职阶',tab_x(im,None),77)]
         if tries<=12:return [('翻页找输出',350,351)]
         return []
+    if charm and tries<6:
+        if tries==1:return [('筛选克制职阶',tab_x(im,'assassin'),77)]
+        return [('翻页找输出',350,351)]
     if captain and tries<5:
         if tries==1:return [('筛选狂阶',tab_x(im,'berserker'),77)]
         return [('翻页找输出',350,351)]

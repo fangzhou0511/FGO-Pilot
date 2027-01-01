@@ -2386,10 +2386,28 @@ class Synergy(unittest.TestCase):
     def test_ivan_opener_without_hand_badge(self):
         import auto_grind as g
         cards=[('伊吹',246,113),('金时',523,113)]
-        with patch.object(party,'russia_finale',return_value='golem'),patch.object(party,'ibuki_single_guest',return_value=True), \
+        with patch.object(party,'borrowed_name','坂田金时'),patch.object(party,'russia_finale',return_value='golem'),patch.object(party,'ibuki_single_guest',return_value=True), \
              patch.object(g,'skill_times',{'ivan_turn':1,'ivan_pair':100}):
             self.assertEqual(g.ivan_opening(cards,False,False,103),cards[1:])
             self.assertEqual(g.ivan_opening(cards,False,False,114),cards)
             self.assertEqual(g.ivan_opening(cards,True,True,104),cards)
             g.skill_times['ivan_turn']=2
             self.assertEqual(g.ivan_opening(cards,True,False,104),cards)
+
+    def test_ivan_charm_after_kintoki_and_reserve(self):
+        import auto_grind as g
+        key='3000124-2'
+        q=dict(war=301,section=21,phase=2,waves=1,end=[['首领','rider',245005]])
+        with patch.multiple(party,preferences={},quest_key=key,waves=1,mode='single',BOSSES={key:q},
+                enemy='rider',fixed_party=False,own=False,borrowed_name='',tries=0,borrowed_role='',
+                retry_stage=key,retry_support='坂田金时',borrowed_class='',
+                units=[('迦摩','持爱却枯无恋也','assassin','single')]), \
+             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_ibuki_ready',return_value=True):
+            rows=[('90/90',88,115),('从者迦摩',240,158),('宝具持爱却枯无恋也等级1',233,184)]
+            self.assertEqual(party.choose(rows,None)[0][0],'高等级助战')
+            self.assertTrue(party.ibuki_single_guest())
+            party.quest_key='3000125-1'
+            self.assertFalse(party.ibuki_single_guest())
+        with patch.object(g,'frontline_names',return_value=('','领主洛格雷斯','')),patch.object(g,'skill_times',{}), \
+             patch.object(g,'bright_button',return_value=True):
+            self.assertEqual(g.lord_reserve(None,[1,1,1],[],False,50),[('技能Finis Dracon',235,349)])
