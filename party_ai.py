@@ -110,7 +110,7 @@ def _load_portraits(path, number, modified):
 
 
 def _portraits(number):
-    names={1:'frame522.png',14:'ibuki_party.png',15:'frame521.png'}
+    names={1:'frame522.png',12:'lordXII.png',13:'lordXIII.png',14:'ibuki_party.png',15:'frame521.png'}
     path=ROOT/'samples'/names[number]
     try:
         return _load_portraits(path,number,path.stat().st_mtime_ns)
@@ -127,6 +127,25 @@ def _can_switch():
             and all((ROOT/'samples'/f'frame{i}.png').is_file() for i in (521,522)))
 
 
+def lord_route():
+    key=_auto_encounter()
+    q=BOSSES.get(key,{})
+    if (not key or fixed_party or preferences.get('support','auto')!='auto'
+            or not _can_switch() or q.get('war',0)<301 or q.get('waves') not in (2,3)
+            or russia_mixed() or russia_finale() or napoleon_required() or sigurd_duel() or shuffled_guest()
+            or not (ROOT/'samples/lord_ready').is_file()):return 0
+    last=q.get('end',[])
+    if not last or any(c not in ('saber','lancer','rider','caster','assassin','berserker') for _,c,_ in last):return 0
+    number=13 if len(last)==1 and mode=='single' else 12 if len(last)>1 and mode=='aoe' else 0
+    return number if number and _portraits(number) else 0
+
+def lord_team():
+    if own or borrowed_name not in ('坂田金时','领主洛格雷斯'):return 0
+    number=lord_route()
+    if number==13 and (borrowed_name,borrowed_class,borrowed_role)==('坂田金时','berserker','single'):return 13
+    if number==12 and (borrowed_name,borrowed_class,borrowed_role)==('领主洛格雷斯','saber','aoe'):return 12
+    return 0
+
 def formation(im):
     requested=preferences.get('party',1)
     ibuki = borrowed_role=='ibuki_castoria'
@@ -141,11 +160,12 @@ def formation(im):
     if not _can_switch():
         return saved_party(im,requested)
     number = 14 if (ibuki and own) or ibuki_single_guest() else 15 if own else 1
+    number=lord_team() or number
     refs = _portraits(number)
     if not refs:
         return []
     if not _selected(im,number):
-        label = {14:'切换水伊吹队',15:'切换大公队',1:'切换群攻队'}[number]
+        label = {12:'切换双领主队',13:'切换领主金时队',14:'切换水伊吹队',15:'切换大公队',1:'切换群攻队'}[number]
         return [(label,279+15*(number-1),30)]
     for x, ref in zip((80, 200), refs):
         region = im[121:206, x-47:x+47]
@@ -784,6 +804,7 @@ def choose(rows, im):
              and _ibuki_ready())
     mixed=russia_mixed() and can_switch and _ibuki_ready()
     captain=ibuki and russia_captain()
+    lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel) else 0
     if captain and tries<5:desired='single'
     options = []
     alternate = []
@@ -797,6 +818,11 @@ def choose(rows, im):
         detail = _detail(rows, y)
         kind, cls = _identify(detail)
         name, _, np_name = norm(detail.rsplit('从者',1)[-1]).partition('宝具')
+        if lord:
+            required=('坂田金时','黄金冲击','berserker','single') if lord==13 else ('领主洛格雷斯','如斯誓约胜利之剑','saber','aoe')
+            if lv>=90 and (name,cls,kind)==(required[0],required[2],required[3]) and np_name.startswith(required[1]):
+                options.append((lv+200,y,kind,detail))
+            continue
         # Super Orion's NP buffs his critical attacks. Require both OCR fields
         # so a cropped row cannot turn a different support into our damage dealer.
         if (automatic and desired=='single' and key in ('1000630-1','1000631-2')
@@ -951,6 +977,11 @@ def choose(rows, im):
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if lord:
+        if tries==1:return [('筛选克制职阶',tab_x(im,'berserker' if lord==13 else 'saber'),77)]
+        if tries==2:return [('翻页找输出',350,351)]
+        if ibuki:return [('查找术呆',tab_x(im,'caster'),77)]
+        return [('筛选克制职阶',tab_x(im,COUNTER.get(target)),77)]
     if throne:
         if tries==1:return [('筛选狂阶',tab_x(im,'berserker'),77)]
         if tries==7:return [('筛选克制职阶',tab_x(im,'rider'),77)]

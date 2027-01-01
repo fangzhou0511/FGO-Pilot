@@ -883,3 +883,27 @@ def _agreed_hp(digits):
   if not re.fullmatch(r'[1-9][0-9]{0,4}|[1-9][0-9]?,[0-9]{3}',text):return 0
   values.add(int(text.replace(',','')))
  return values.pop() if len(values)==1 else 0
+
+def lord_order(team,final,available,ready,pct,hp,danger,spent,cd):
+ """One action per fresh HUD. Return button, validated title and target."""
+ if team not in (12,13) or not all(hp):return
+ if team==13 and 544 not in spent and (danger or min(hp)<.25):
+  return 544,'欧西里斯之尘',2 if danger else hp.index(min(hp))
+ for x,title in ((45,'Finis Dracon'),(426,'Finis Dracon'),(97,'Rex Miroir'),(478,'Rex Miroir'),
+                 (341,'军师的指挥'),(288,'军师的忠言')):
+  if x in available and (x not in (426,478) or team==12):return x,title,None
+ if 235 in available:
+  target=2 if team==13 and final else next((i for i in (0,2) if i not in ready and 70<=pct[i]<100),None)
+  if target is not None:return 235,'领主单充',target
+ if team==12 and 596 not in spent and not ({0,2}&set(ready)):
+  for i in (0,2):
+   if 80<=pct[i]<100:return 596,'充能',i
+ if team==13 and final and 650 not in spent and 2 not in ready:
+  # A CD reduction is useful only after the corresponding ability was used.
+  if 0<cd.get(478,99)<=2 and pct[2]>=50:return 650,'梅杰德之眼',2
+  if 0<cd.get(235,99)<=2 and pct[2]>=70:return 650,'梅杰德之眼',1
+ if final or danger:
+  for i,x in ((0,150),(2,532)):
+   if i==2 and team!=12:continue
+   if x in available and x not in spent and (i in ready or danger or team==13 and 478 in spent and 2 not in ready):
+    return x,'Ynys Gutrin',None

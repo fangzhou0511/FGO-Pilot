@@ -2281,3 +2281,40 @@ class Synergy(unittest.TestCase):
             self.assertEqual(pick(rows[:-1]),[523,384,231])
             im[249:303,46:108]=211
             self.assertEqual(pick(),[523,384,231])
+
+    def test_lord_cycle(self):
+        def step(team,buttons=(),ready=(),pct=(60,0,20),hp=(1,1,1),spent=(),cd=None,final=True):
+            return tactics.lord_order(team,final,buttons,ready,pct,hp,False,spent,cd or {})
+        self.assertEqual(step(13,[45,478])[0],45)
+        self.assertIsNone(step(13,[478,426,532]))
+        self.assertEqual(step(12,[478,426])[0],426)
+        self.assertEqual(step(13,[235],pct=(80,0,40),final=False)[2],0)
+        self.assertEqual(step(13,[235])[2],2)
+        self.assertEqual(step(12,pct=(70,10,90)),(596,'充能',2))
+        self.assertIsNone(step(12,ready=[2],pct=(80,10,100)))
+        self.assertEqual(step(13,pct=(0,0,50),cd={478:2}),(650,'梅杰德之眼',2))
+        self.assertIsNone(step(13,pct=(0,0,49),cd={478:2}))
+        self.assertEqual(step(13,hp=(1,1,.2))[0],544)
+        self.assertIsNone(step(13,hp=(0,1,.2)))
+        self.assertIsNone(step(13,[150],ready=[0],final=False))
+        self.assertEqual(step(13,[150],ready=[0])[0],150)
+        for title in ('Finis Dracon EX','Rex Miroir A','Ynys Gutrin -','梅杰德之眼','欧西里斯之尘'):
+            name=title.rsplit(' ',1)[0]
+            self.assertTrue(b.matches(b.PREFIX+name,[(title,322,150),('充能时间',530,151)]))
+
+    def test_lord_party_bindings(self):
+        with patch.multiple(party,quest_key='3000204-4',mode='single',own=False,fixed_party=False,
+                            preferences={},borrowed_class='berserker',borrowed_name='坂田金时',
+                            borrowed_role='single',_can_switch=lambda:True,_portraits=lambda n:(1,2)), \
+             patch('pathlib.Path.is_file',return_value=True),patch.object(party,'BOSSES',
+                   {'3000204-4':dict(war=302,waves=3,end=[('x','berserker',123456)])}):
+            self.assertEqual(party.lord_team(),13)
+            with patch.object(party,'borrowed_class','rider'):self.assertFalse(party.lord_team())
+            with patch.object(party,'fixed_party',True):self.assertFalse(party.lord_team())
+            with patch.dict(party.preferences,party=5),patch.object(party,'_can_switch',return_value=False):
+                self.assertFalse(party.lord_team())
+            with patch.multiple(party,mode='aoe',borrowed_name='领主洛格雷斯',borrowed_class='saber',borrowed_role='aoe'):
+                party.BOSSES['3000204-4']['end']*=2
+                self.assertEqual(party.lord_team(),12)
+                party.BOSSES['3000204-4']['end'].append(('y','archer',12345))
+                self.assertFalse(party.lord_team())

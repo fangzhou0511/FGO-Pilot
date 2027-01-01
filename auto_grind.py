@@ -564,7 +564,16 @@ def choose(im,attack_hint=None):
  guarded=(ibuki_front and party_ai.own and active_role()=='ibuki_castoria' and guard_key
           and guard_key==party_ai.quest_key and 0<=time.monotonic()-guard_time<10
           and any(p[1]==523 for p in result))
- result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
+ team=party_ai.lord_team()
+ if team and result and all(frontline_names(im)[i].endswith(name) for i,name in enumerate(('领主洛格雷斯','诸葛孔明',party_ai.borrowed_name))):
+  # NP charge granted after a hit cannot unlock a second NP on this hand.
+  priority=(246,523)  # Lord grants ATK and overcharge to the following NP.
+  attacks=[p for x in priority for p in result if p[1]==x]
+  if team==13 and wave in (1,2) and not (danger or rescue):attacks=[p for p in attacks if p[1]!=523]
+  if attacks and wave in (1,2) and not (danger or rescue):attacks=attacks[:1]
+  result=[p for p in result if p[1]==385 and (danger or wave==3)]+attacks
+ else:
+  result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
  if result and not (blocked or played or danger):result=hold_evaded_np(im,result)
  must_protect=False
  if future_team():
@@ -1549,6 +1558,39 @@ def golem_panel(im,x,phase):
  if x not in available:return [('收起御主技能',716,185)]
  return [('技能御主'+tactics.GOLEM[x][0],x,187)]
 
+def lord_step(im,team,hp,ready,danger,now):
+ global pending,master_plan
+ names=frontline_names(im)
+ if (not all(hp) or not names[0].endswith('领主洛格雷斯') or not names[1].endswith('诸葛孔明')
+     or not names[2].endswith(party_ai.borrowed_name) or not guest_badge(im,2)):return []
+ final=tactical_wave(im)==3
+ pct=charge_estimates(im,ready)
+ available={x for x in (45,97,150,235,288,341,426,478,532)
+            if now-skill_times.get(x,-999)>28 and bright_button(im,x)}
+ cd={}
+ if team==13 and final and 2 not in ready and 650 not in skill_times:
+  for x in (235,478):
+   if x in available or x not in skill_times:continue
+   reads=ocr.text_rec([cv.resize(im[348:369,x-22:x+23],(180,84))])[0]
+   if reads and reads[0][1]>.86 and (m:=re.fullmatch(r'剩余([1-9])',reads[0][0])):cd[x]=int(m[1])
+ plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
+ if team==13 and (final or danger) and (not plan or plan[0] in (150,650)):
+  move=borrowed_step(im,hp,ready,danger,waver=False,guest_pct=pct[2],allow_master=False)
+  if move:return move
+ if not plan:return []
+ x,title,target=plan
+ if x in (544,596,650):
+  if tactics.outfit_slots(im) is not None:return []
+  master_plan=(x,target,now,'charge_only' if x==596 else 'atlas')
+  pending=None
+  label='展开御主技能'
+ else:
+  pending=(target,now) if target is not None else None
+  label='技能'+title
+ skill_times[x]=now
+ info('领主队%d NP%s 技能%s 目标%s',team,pct,title,target)
+ return [(label,716,185)] if x>=544 else [(label,x,349)]
+
 def buffs(im):
  global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
@@ -1588,6 +1630,13 @@ def buffs(im):
  if master_plan and now-master_plan[2]<12:
   x,slot,_=master_plan[:3]
   charge_only=master_plan[3:]==('charge_only',)
+  if master_plan[3:]==('atlas',):
+   master_plan=pending=None
+   icons=tactics.outfit_slots(im)
+   if icons is None:return []
+   if party_ai.lord_team()!=13 or x not in icons or not hp[slot]:return [('收起御主技能',716,185)]
+   pending=(slot,now)
+   return [('技能御主'+{544:'欧西里斯之尘',650:'梅杰德之眼'}[x],x,187)]
   golem=master_plan[3:]==('golem',)
   master_plan=None
   if golem:
@@ -1616,6 +1665,8 @@ def buffs(im):
    pending=(slot,now)
    return [('技能御主'+{544:'治疗',596:'瞬间强化',650:'闪避'}[x],x,187)]
   return [('收起御主技能',716,185)]
+ team=party_ai.lord_team()
+ if team:return lord_step(im,team,hp,ready,danger,now)
  phase=party_ai.russia_finale()
  if phase in ('survive','golem'):
   step=golem_step(im,phase,hp,ready,danger,now)
@@ -1932,7 +1983,7 @@ def revoke_prompt(plan):
 def navigation_limit(history,label):
  if label in ('开始任务','开始战斗','剧情跳过','战斗结算','攻击','下一步'):
   history.clear()
- if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换大公队','切换群攻队','切换水伊吹队','重试','重新连接','再试一次'):
+ if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换大公队','切换群攻队','切换水伊吹队','切换领主金时队','切换双领主队','重试','重新连接','再试一次'):
   history.append(label)
  if label in ('取消遗留目标','取消未发起技能','取消技能目标不明确'):
   history.append(label)
@@ -1960,6 +2011,9 @@ def skill_dialog(acts,rows,last_action,elapsed):
            '技能孔明补齐辅助宝具':'军师的忠言',
            '技能术呆蓝放':'选定之剑/圣剑锻造','技能术呆群充':'希望的魅力','技能术呆单充':'湖之加护/阿瓦隆妖精'}
   aliases.update({'技能御主'+name:name for name,_ in tactics.GOLEM.values()})
+  aliases.update({'技能'+name:name for name in ('Finis Dracon','Rex Miroir','Ynys Gutrin')})
+  aliases.update({'技能御主梅杰德之眼':'梅杰德之眼','技能御主欧西里斯之尘':'欧西里斯之尘',
+                  '技能领主单充':'鉴识眼/时钟塔的奇宝'})
   if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]
   rune=last_action in ('技能原初之卢恩补充',borrowed_skills.PREFIX+'原初之卢恩补充')
   if rune:label=borrowed_skills.PREFIX+'原初之卢恩'
