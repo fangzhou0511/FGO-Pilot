@@ -55,6 +55,8 @@ if ($Action -eq 'Install') {
     Invoke-PilotPython -Arguments @('-m','pip','install','-r','requirements.txt')
 }
 if ($Action -eq 'Data' -or ($Action -eq 'Install' -and -not $SkipData)) {
+    try { Invoke-PilotPython -Arguments @('mystic_codes.py') }
+    catch { Write-Warning "Optional master skill references unavailable. Retry mystic_codes.py later." }
     if (-not (Test-Path -LiteralPath 'routine_data.json')) { Invoke-PilotPython -Arguments @('routine_planner.py','--build') }
     if (-not (Test-Path -LiteralPath 'units.json')) { Invoke-PilotPython -Arguments @('build_units.py') }
     $newSpots = -not (Test-Path -LiteralPath 'quest_spots.json')

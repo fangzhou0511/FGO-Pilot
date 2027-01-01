@@ -688,12 +688,23 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
 
 def living(a):
  # The HP labels stay in the original party slots even after a KO.
- return [i for i,x in enumerate((82,273,464))
-         if sim(a[380:397,x-17:x+17],pic('frame239')[383:393,73:90])>.74]
+ alive=[]
+ for i,x in enumerate((82,273,464)):
+  score=sim(a[380:397,x-17:x+17],pic('frame239')[383:393,73:90])
+  if score>.74:
+   alive.append(i)
+  elif score>=.70:
+   # Snow fields wash out the label. Require both the blue HP bar
+   # and the matching NP frame at the same slot before allowing skills.
+   b,g,r=a[388,x+17:x+24].astype(np.int16).T
+   if ((b>165)&(b-g>55)&(g-r>35)).sum()>=5 and sim(
+       a[401:418,x-18:x+21],pic('frame239')[404:414,73:90])>.70:
+    alive.append(i)
+ return alive
 
 def target_x(a,slot):
+ if slot not in (0,1,2):return None
  alive=living(a)
- if slot not in alive:return None
  # Locate lit portraits against the darkened selection dialog.
  region=a[162:293,110:658]
  mask=(region.max(axis=2)>88).astype(np.float32)
@@ -705,7 +716,16 @@ def target_x(a,slot):
   if end-start>=32:
    if end-start>175:return None
    runs.append((110+int(start),110+int(end)))
- if len(runs)!=len(alive):return None
+ if len(runs)==3 and len(alive)==2:
+  # A bright background can lower one HP label's similarity. Require all
+  # three separate portraits at their usual positions before rechecking.
+  missing=next(i for i in range(3) if i not in alive)
+  x=(82,273,464)[missing]
+  if (all(left+10<center<right-10 and abs((left+right)//2-center)<28
+          for (left,right),center in zip(runs,(195,384,573)))
+      and sim(a[380:397,x-17:x+17],pic('frame239')[383:393,73:90])>=.70):
+   alive=[0,1,2]
+ if len(runs)!=len(alive) or slot not in alive:return None
  left,right=runs[alive.index(slot)]
  center=(left+right)//2
  if not 140<=center<=630:return None

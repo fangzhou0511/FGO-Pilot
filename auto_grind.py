@@ -6,6 +6,7 @@ from logging.handlers import RotatingFileHandler
 from probe import adb,focus,reconnect
 import fruit,party_ai,borrowed_skills,support_levels
 import settings
+import mystic_codes as mystic
 from farm import Farm
 from portable_skills import PROTECTED as SKILL_RISK
 from functools import lru_cache
@@ -1707,6 +1708,109 @@ def nordic_solo_step(im,hp,ready,now):
    return [('展开御主技能',716,185)]
  return []
 
+def master_panel(im,hp,ready,now,request):
+ global pending,master_plan
+ x,slot,_=request[:3]
+ if request[3:]==('golem',):return None
+ explicit=len(request)>3 and request[3]=='adaptive'
+ if not mystic.refs() and not explicit:return None
+ slots=tactics.outfit_slots(im)
+ if slots is None and not explicit:return None
+ observed=mystic.identify(im,mystic.refs()) if slots is not None else None
+ master_plan=pending=None
+ close=[('收起御主技能',716,185)]
+ if not observed:
+  info('礼装 未匹配两个独立技能图标，跳过')
+  return close
+ code,verified=observed
+ if code==40 and 650 in verified and mystic.eye_lit(im,mystic.refs()[609]):slots=slots|{650}
+ skill_times['outfit']=code
+ if explicit:intent=request[4]
+ elif request[3:]==('atlas',):intent='reduce' if x==650 else 'save'
+ elif x==544:intent='save' if code in (20,40) else 'heal'
+ elif x==650:intent='save'
+ elif request[3:]==('charge_only',) or code==30:intent='charge'
+ else:intent='burst'
+ move=mystic.action(code,intent,slot)
+ info('礼装 %s 目的%s 目标%s 可用%s',mystic.CODES[code][0],intent,slot+1,sorted(verified & slots))
+ if not move or not hp[slot] or move[0] not in (verified & slots):return close
+ button,target=move
+ if intent=='charge' and (slot in ready or tactics.filled_np(im,slot)<64):return close
+ if intent=='burst' and slot not in ready:return close
+ if now-skill_times.get(('master',button),-999)<25:return close
+ if intent=='reduce':
+  # The XIII plan asks for Kintoki's battery or Waver's targeted charge.
+  source=request[5] if explicit else {1:235,2:478}.get(slot)
+  if source not in LANES[slot] or not 1<=master_cd(im,source)<=2:return close
+  skill_times['cd_refresh']=source
+ skill_times[button]=skill_times['master',button]=now
+ if target is not None:pending=(target,now)
+ if intent in ('swap','shuffle'):skill_times['master_script']=intent
+ return [('技能御主'+mystic.title(code,button),button,187)]
+
+def master_cd(im,x):
+ if 'ocr' not in globals() or bright_button(im,x):return 0
+ hit=ocr.text_rec([cv.resize(im[348:369,x-22:x+23],(180,84))])[0]
+ if hit and hit[0][1]>.86 and (m:=re.fullmatch('剩余([12])',hit[0][0])):return int(m[1])
+ return 0
+
+def adaptive_master(im):
+ global master_plan,pending
+ if (not LOCAL_PROFILE or not mystic.refs() or (master_plan and time.monotonic()-master_plan[2]<12) or 'ocr' not in globals()
+     or not party_ai.quest_key or party_ai.quest_key in FIXED_FORMATIONS
+     or party_ai.russia_finale() in ('survive','golem','ivan') or wait_opening(im)
+     or future_team() or not attack_visible(im) or not attack_lit(im)
+     or match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])<=.82):return []
+ now=time.monotonic()
+ hp,_,danger,_=tactics.gauges(im)
+ active=[i for i,v in enumerate(hp) if v]
+ if not active:return []
+ code=skill_times.get('outfit')
+ intents=[]
+ plan=mystic.script(party_ai.quest_key)
+ if (plan and 'master_script' not in skill_times and wave_pair(im)[0]==plan[0]
+     and all(hp) and (not code or mystic.action(code,plan[2],0))):
+  rec=ocr.text_rec([cv.resize(im[46:70,537:596],(236,96))])[0]
+  if rec and rec[0][1]>.9 and rec[0][0]==str(plan[1])+'回合':
+   intents.append((plan[2],0,None))
+ low=min(active,key=hp.__getitem__)
+ if code in (None,40) and ('master',596) not in skill_times:
+  locked=next((i for i in active if mystic.impaired(im,i)),None)
+  if locked is not None:intents.append(('cleanse',locked,None))
+ if danger or hp[low]<.32:intents.append(('save',low,None))
+ if hp[low]<.55:intents.append(('heal',low,None))
+ final=tactical_wave(im)==3
+ if final or danger:
+  names=list(frontline_names(im))
+  if castoria_evidence(im,names[2]):names[2]='阿尔托莉雅·卡斯特'
+  outputs=[i for i in active if names[i] and not any(v in names[i] for v in ('诸葛孔明','阿尔托莉雅·卡斯特','玛修','梅林','斯卡蒂'))]
+  if not party_ai.own and 2 in outputs and party_ai.borrowed_role=='single':
+   outputs.remove(2)
+   outputs.insert(0,2)
+  for i in outputs:
+   if i in charged:
+    intents.append(('burst',i,None))
+    break
+  if code in (None,30,40) and outputs:
+   pct=charge_estimates(im,charged)
+   for i in outputs:
+    if 80<=pct[i]<100:intents.append(('charge',i,None))
+   if code in (None,40) and ('master',650) not in skill_times:
+    cd={(i,j):master_cd(im,x) for i in active for j,x in enumerate(LANES[i])
+        if x in skill_times and now-skill_times[x]>10}
+    result=mystic.reduction(names,hp,pct,charged,cd)
+    if result:
+     i,j=result
+     intents.append(('reduce',i,LANES[i][j]))
+ for intent,slot,button in intents:
+  move=mystic.action(code,intent,slot) if code else (0,slot)
+  if not move or ('master',move[0]) in skill_times or now-skill_times.get(('probe',intent),-999)<30:continue
+  skill_times['probe',intent]=now
+  pending=None
+  master_plan=(move[0],slot,now,'adaptive',intent,button)
+  return [('展开御主技能',716,185)]
+ return []
+
 def buffs(im):
  global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
@@ -1735,6 +1839,11 @@ def buffs(im):
  if max(match(im[324:383,620:740],t) for t in (atk,tactics.pic('frame235')[342:378,645:715],tactics.pic('frame203')[342:378,645:715]))<.81:return []
  hp,ready,danger,finish=tactics.gauges(im)
  ready=verify_charge(im,ready)
+ refresh=skill_times.get('cd_refresh')
+ if refresh and bright_button(im,refresh) and now-skill_times.get(('master',650),now)>2:
+  skill_times.pop(refresh,None)
+  skill_times.pop('cd_refresh',None)
+  info('礼装 减冷却后复核技能已亮 %d',refresh)
  skill_times.pop('arts_front',None)
  ibuki_front=False
  refresh_third(im)
@@ -1744,6 +1853,8 @@ def buffs(im):
  urgent=danger or finish or bool(low)
  burst=urgent or bool(ready)
  if master_plan and now-master_plan[2]<12:
+  resolved=master_panel(im,hp,ready,now,master_plan)
+  if resolved is not None:return resolved
   x,slot,_=master_plan[:3]
   charge_only=master_plan[3:]==('charge_only',)
   if master_plan[3:]==('atlas',):
@@ -2074,6 +2185,11 @@ def battle_loading(im):
 
 def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  if battle_loading(im):return [],True
+ if 'swap_phase' in skill_times:
+  if time.monotonic()-skill_times['swap_time']>18:raise TacticHandoff('礼装换人画面与本机关卡方案不符')
+  plan=mystic.script(party_ai.quest_key)
+  if not plan:raise TacticHandoff('未找到换人方案')
+  return mystic.swap_step(im,read(cv.resize(im,(1280,720))),plan[3],skill_times['swap_phase']),True
  if lesson_layout(im):return [],False
  # The Attack button remains visible underneath a skill dialog even when
  # its decision button is unreadable. Suppress all other recognizers then.
@@ -2100,6 +2216,9 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  # A targeted battery can resolve after the Attack button reappears.
  if waiting and last_action=='技能指定第3位' and 2 not in charged:return [],False
  if waiting and not attack_visible(im):return [],False
+ if not modal:
+  extra=adaptive_master(im)
+  if extra:return extra,False
  return battle(im,attack_hint),False
 
 def revoke_prompt(plan):
@@ -2158,6 +2277,8 @@ def skill_dialog(acts,rows,last_action,elapsed):
   aliases.update({'技能'+name:name for name in ('Finis Dracon','Rex Miroir','Ynys Gutrin')})
   aliases.update({'技能御主梅杰德之眼':'梅杰德之眼','技能御主欧西里斯之尘':'欧西里斯之尘',
                   '技能领主单充':'鉴识眼/时钟塔的奇宝'})
+  if last_action.startswith('技能御主') and last_action[4:] in mystic.TITLES:
+   aliases[last_action]=last_action[4:]
   if last_action in aliases:label=borrowed_skills.PREFIX+aliases[last_action]
   rune=last_action in ('技能原初之卢恩补充',borrowed_skills.PREFIX+'原初之卢恩补充')
   if rune:label=borrowed_skills.PREFIX+'原初之卢恩'
@@ -2404,7 +2525,7 @@ def main():
        and requested_skill(last_action,now-last_sent)):
     rows=read_skill(a,last_action,skill_cache)
     checked_panel=skill_panel(a)
-   elif not acts or acts[0][0].startswith(('技能御主','教程','确认技能')) or farm.awaiting_start:
+   elif not acts or acts[0][0].startswith(('技能御主','教程','确认技能','礼装选择','礼装确认')) or farm.awaiting_start:
     rows=read(a)
    safety_rows=farm.reward.safety_rows(rows) if batch and exclusive and farm.reward else rows
    reason=danger_reason(safety_rows)
@@ -2617,6 +2738,17 @@ def main():
      last_sent=time.monotonic()
      if action[0]=='确认技能' and last_action.startswith(borrowed_skills.PREFIX):skill_times['borrowed_np']=last_sent
      if action[2] in (113,300):skill_times.pop('borrowed_np',None)
+     if action[0]=='确认技能' and last_action=='技能御主Order Change' and skill_times.get('master_script')=='swap':
+      skill_times.update(swap_phase=0,swap_time=last_sent)
+     if action[0] in ('礼装选择先发','礼装选择后备'):
+      skill_times['swap_phase']+=1
+      skill_times['swap_time']=last_sent
+     if action[0]=='礼装确认交换':
+      skill_times.pop('swap_phase',None)
+      charged.clear()
+      third=''
+      ibuki_front=False
+      pending=master_plan=None
      last_action=action[0]
      if last_action=='退出失效助战':
       party_ai.borrowed_name=party_ai.borrowed_class=party_ai.borrowed_role=''

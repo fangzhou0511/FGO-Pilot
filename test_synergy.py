@@ -2596,3 +2596,141 @@ class Synergy(unittest.TestCase):
         self.assertEqual(logic.decide(rows,im,0),[('关闭游玩指引',745,24)])
         self.assertFalse(logic.decide(rows[:2],im,0))
         self.assertFalse(logic.decide(rows+[('确定',380,300)],im,0))
+
+    def test_three_portraits_faint_hp(self):
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        for x in (195,384,573):im[165:290,x-46:x+46]=190
+        with patch.object(tactics,'living',return_value=[0,1]),patch.object(tactics,'pic',return_value=im), \
+             patch.object(tactics,'sim',return_value=.733) as score:
+            self.assertEqual([tactics.target_x(im,i) for i in range(3)],[195,384,573])
+            score.return_value=.4
+            self.assertIsNone(tactics.target_x(im,0))
+            score.return_value=.733
+            im[165:290,510:645]=0
+            self.assertIsNone(tactics.target_x(im,2))
+            im[165:290,640:655]=190
+            self.assertIsNone(tactics.target_x(im,2))
+
+    def test_master_wardrobe(self):
+        import mystic_codes as m
+        import numpy as np
+        rng=np.random.default_rng(51)
+        refs={n:rng.integers(0,256,(31,31,3),dtype=np.uint8) for n in m.ICONS}
+        for code,(_,icons,titles) in m.CODES.items():
+            im=np.zeros((432,768,3),np.uint8)
+            for x,n,skill in zip(m.BUTTONS,icons,titles):
+                im[172:203,x-15:x+16]=refs[n]
+                self.assertIn(skill,m.title(code,x).split('/'))
+            self.assertEqual(m.identify(im,refs),(1 if code==110 else code,set(m.BUTTONS)))
+            if code==40:
+                self.assertTrue(m.eye_lit(im,refs[609]))
+                self.assertFalse(m.eye_lit(im//2,refs[609]))
+            im[:,500:630]=0
+            self.assertIsNone(m.identify(im,refs))
+        self.assertEqual(m.action(20,'burst',2),(544,None))
+        self.assertEqual(m.action(20,'save',2),(596,None))
+        self.assertEqual(m.action(210,'heal',1),(596,1))
+        self.assertEqual(m.action(210,'burst',1),(544,None))
+        self.assertEqual(m.action(110,'save',0),(650,0))
+        self.assertEqual(m.action(30,'charge',2),(596,2))
+        self.assertEqual(m.action(40,'cleanse',1),(596,1))
+        self.assertEqual(m.action(40,'save',0),(544,0))
+        self.assertIsNone(m.action(40,'burst',2))
+
+    def test_master_cd_breakpoints(self):
+        import mystic_codes as m
+        names=['伊吹童子','诸葛孔明','阿尔托莉雅·卡斯特']
+        def decide(pct,cd):
+            return m.reduction(names,[1,1,1],[pct,99,99],[],cd)
+        self.assertEqual(decide(60,{(0,2):2}),(0,2))
+        self.assertEqual(decide(70,{(1,0):1}),(1,0))
+        self.assertIsNone(decide(59,{(0,2):1}))
+        self.assertIsNone(decide(90,{(0,2):3}))
+        self.assertIsNone(decide(100,{(2,0):1}))
+        self.assertEqual(decide(75,{(2,0):1}),(2,0))
+
+    def test_master_panel_does_not_mistake_atlas_for_heal(self):
+        import auto_grind as g
+        import mystic_codes as m
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.multiple(g,skill_times={},pending=None,master_plan=None), \
+             patch.object(g.tactics,'outfit_slots',return_value={544,596}), \
+             patch.object(m,'refs',return_value={609:im}),patch.object(m,'eye_lit',return_value=True), \
+             patch.object(m,'identify',return_value=(40,set(m.BUTTONS))),patch.object(g,'master_cd',return_value=2):
+            self.assertEqual(g.master_panel(im,[.12,1,1],[],100,(544,0,98)),[('技能御主欧西里斯之尘',544,187)])
+            self.assertEqual(g.pending,(0,100))
+            self.assertEqual(g.master_panel(im,[1,1,1],[],105,(650,1,102,'adaptive','reduce',235)),
+                             [('技能御主梅杰德之眼',650,187)])
+            self.assertEqual(g.pending,(1,105))
+            self.assertEqual(g.skill_times['cd_refresh'],235)
+            self.assertEqual(g.master_panel(im,[1,1,1],[],109,(596,0,106,'charge_only')),
+                             [('收起御主技能',716,185)])
+            self.assertIsNone(g.pending)
+
+    def test_master_confirmation_type(self):
+        import auto_grind as g
+        rows=[('取消',255,255),('决定',510,254),('充能时间',550,152),('幻想强化等级6',303,151)]
+        with patch.object(g,'skill_controls',return_value=True):
+            act=[('确认技能',510,254)]
+            self.assertEqual(g.skill_dialog(act,rows,'技能御主瞬间强化/幻想强化',1),act)
+            self.assertNotEqual(g.skill_dialog(act,rows,'技能御主梅杰德之眼',1),act)
+
+    def test_master_swap_requires_ordered_frames(self):
+        import mystic_codes as m
+        import numpy as np
+        import json
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td,patch.object(m,'ROOT',Path(td)/'master_icons'):
+            folder=Path(td)/'master_plans'/'9999999-1'
+            folder.mkdir(parents=True)
+            points=[(180,180),(480,180),(380,360)]
+            (folder/'plan.json').write_text(json.dumps(dict(wave=1,turn=2,action='swap',points=points)))
+            a=np.random.default_rng(4).integers(0,256,(432,768,3),dtype=np.uint8)
+            for i,(x,y) in enumerate(points):
+                m.cv.imencode('.png',a)[1].tofile(str(folder/f'{i}.png'))
+                a[y-23:y+23,x-23:x+23]=255
+            m.script.cache_clear()
+            frames=m.script('9999999-1')[3]
+            rows=[('请选择交换对象',380,80),('确定',380,360)]
+            for i,(im,x,y) in enumerate(frames):
+                self.assertEqual(m.swap_step(im,rows,frames,i)[0][1:],(x,y))
+                self.assertFalse(m.swap_step(im,rows,frames,(i+1)%3))
+                self.assertFalse(m.swap_step(im,rows+[('支付',230,200)],frames,i))
+            self.assertFalse(m.swap_step(frames[2][0],rows[:1],frames,2))
+            self.assertIsNone(m.script('../other'))
+            self.assertIsNone(m.action(40,'swap',0))
+            self.assertEqual(m.action(30,'shuffle',0),(650,None))
+            m.script.cache_clear()
+
+    def test_faint_hp_requires_matching_np_frame_and_blue_bar(self):
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[388,481:488]=(220,85,0)
+        with patch.object(tactics,'pic',return_value=im),patch.object(tactics,'sim',side_effect=[.95,.86,.733,.92]):
+            self.assertEqual(tactics.living(im),[0,1,2])
+        with patch.object(tactics,'pic',return_value=im),patch.object(tactics,'sim',side_effect=[.95,.86,.733,.4]):
+            self.assertEqual(tactics.living(im),[0,1])
+
+    def test_master_live_cd_request_on_ibuki(self):
+        import numpy as np
+        import auto_grind as g
+        import mystic_codes as m
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.multiple(g,LOCAL_PROFILE=True,skill_times={150:1,'outfit':40},master_plan=None,pending=None,
+             charged=set(),attack_lit=lambda _:True,attack_visible=lambda _:True,wait_opening=lambda _:False,
+             future_team=lambda:False,match=lambda *_:1,tactical_wave=lambda _:3,castoria_evidence=lambda *_:True,
+             frontline_names=lambda _:('伊吹童子','诸葛孔明','阿尔托莉雅'),charge_estimates=lambda *_:{0:60,1:30,2:0}), \
+             patch.object(g,'ocr',create=True),patch.object(g.time,'monotonic',return_value=150), \
+             patch.object(g.tactics,'pic',return_value=im),patch.object(m,'refs',return_value={609:im}), \
+             patch.object(g.tactics,'gauges',return_value=([1,1,1],[],False,False)), \
+             patch.object(g,'master_cd',return_value=2) as cd,patch.object(m,'impaired',return_value=False), \
+             patch.multiple(party,quest_key='9999999-1',russia_finale=lambda:'',own=True):
+            self.assertEqual(g.adaptive_master(im),[('展开御主技能',716,185)])
+            self.assertEqual(g.master_plan,(650,0,150,'adaptive','reduce',150))
+            with patch.object(m,'identify',return_value=(40,set(m.BUTTONS))),patch.object(m,'eye_lit',return_value=True), \
+                 patch.object(g.tactics,'outfit_slots',return_value={544,596}):
+                cd.return_value=0
+                self.assertEqual(g.master_panel(im,[1,1,1],[],151,g.master_plan),[('收起御主技能',716,185)])
+                self.assertNotIn('cd_refresh',g.skill_times)
