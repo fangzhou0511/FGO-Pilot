@@ -133,7 +133,7 @@ class Navigation:
    arrived=(not empty and (
        any(s in ('助战选择','队伍确认','选择助战') and v<70 for s,u,v in rows)
        or label in ('剧情前开始','剧情跳过','剧情分支','确认跳过','关闭攻略提示','关闭所罗门羁绊说明','攻击')
-       or label.startswith('补体力') or label in ('恢复行动力','恢复AP','前往恢复')
+       or label in LESSON_LABELS or label.startswith('补体力') or label in ('恢复行动力','恢复AP','前往恢复')
        or any(s=='战斗场次' and v<65 for s,u,v in rows)))
   if arrived:
    info('导航核验 %s 已切换，发送%d次',self.label,self.count)
@@ -166,6 +166,49 @@ def close_tip(im,label):
   return [(label,743+x,16+y)]
  return []
 
+LESSON_LABELS=('关闭魔偶说明','关闭战斗教程')
+
+def lesson_layout(im):
+ """A white teaching sheet has a blue rule and a red footer outside its inset."""
+ if im is None or im.shape[:2]!=(432,768):return False
+ if (im[27:53:3,346:680:5].min(axis=2)>156).mean()<.7:return False
+ h,s,v=cv.split(cv.cvtColor(im[60:71,62:324],cv.COLOR_BGR2HSV))
+ if ((h>93)&(h<137)&(s>43)&(v<173)).mean()<.08:return False
+ h,s,v=cv.split(cv.cvtColor(im[351:390,72:696],cv.COLOR_BGR2HSV))
+ if (((h<10)|(h>165))&(s>121)&(v>68)).mean()<.065:return False
+ _,s,v=cv.split(cv.cvtColor(im[77:148:2,41:690:2],cv.COLOR_BGR2HSV))
+ return bool(((s<57)&(v>173)).mean()>.55)
+
+def battle_lesson(rows,im):
+ # None delegates to the other screen readers. An incomplete lesson still
+ # owns the screen: the illustrated combat interface must never get a tap.
+ headings=[s for s,x,y in rows if s.startswith('关于') and 62<x<310 and 23<y<59]
+ layout=lesson_layout(im)
+ if not headings and not layout:return None
+ if not headings and any(re.search('特殊HP血槽|终局特异点.*所罗门|特异点开放',s) for s,_,_ in rows):
+  return None
+ if not layout or len(headings)!=1:return []
+ if (im[23:59,40:310].min(axis=2)>155).mean()<.45:return []
+ topic=headings[0][2:]
+ if not re.fullmatch(r'[一-龥]{0,8}(技能|宝具|指令卡|攻击|战斗)',topic):return []
+ if re.search('购买|支付|消耗|确认|确定|决定|取消|是否|领取|兑换|圣晶|令咒|续关|放弃|充值|召唤|删除|替换|下载|下一页|下一步|请选择|复活|引继', ''.join(s for s,_,_ in rows)):return []
+ def region(left,top,right,bottom):
+  return ''.join(s for s,x,y in rows if left<x<right and top<y<bottom)
+ intro=region(75,72,595,151)
+ step1=region(448,160,710,242)
+ step2=region(448,250,710,335)
+ footer=region(210,344,558,397)
+ if (topic not in intro or '战斗' not in intro or topic not in step1
+     or '点击' not in step1 or '图标' not in step1
+     or '点击' not in step2 or '图标' not in step2
+     or topic not in footer or '战斗' not in footer):return []
+ return close_tip(im,LESSON_LABELS[0 if topic=='魔偶技能' else 1])
+
+def same_lesson(before,after,x,y):
+ if not lesson_layout(after) or close_tip(after,'X')!=[('X',x,y)]:return False
+ return all(cv.absdiff(before[a:b,36:723],after[a:b,36:723]).mean()<5
+            for a,b in ((23,59),(77,148),(163,335),(351,390)))
+
 def loading_page(rows):
  # Loading tips may mention drops, victory rewards, servants or even menus.
  return any((s=='小贴士' and 310<x<460 and 80<y<150)
@@ -176,6 +219,8 @@ def decide(rows,im,age):
  global quest
  from fruit import fruit
  if loading_page(rows):return []
+ lesson=battle_lesson(rows,im)
+ if lesson is not None:return lesson
  result=fruit(rows)
  if result is not None:return result
  text='|'.join(s for s,x,y in rows)

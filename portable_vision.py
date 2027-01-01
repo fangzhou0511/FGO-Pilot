@@ -68,7 +68,8 @@ def screen(rows, im, templates=None):
     if a is None:
         return 'unknown'
     rows = _rows(rows)
-    if _blocked(rows):
+    from logic import lesson_layout
+    if _blocked(rows) or lesson_layout(a):
         return 'blocked'
     title = ''.join(s for s, x, y in rows if x > 580 and y < 54)
     header = ''.join(s for s, x, y in rows if y < 100)

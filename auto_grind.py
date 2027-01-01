@@ -1859,6 +1859,7 @@ def battle_loading(im):
 
 def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  if battle_loading(im):return [],True
+ if lesson_layout(im):return [],False
  # The Attack button remains visible underneath a skill dialog even when
  # its decision button is unreadable. Suppress all other recognizers then.
  if card_notice(im) and match(im[:80,620:],speed)>.76:return [],True
@@ -2214,7 +2215,10 @@ def main():
     stop.wait(1.5)
     continue
    if not exclusive and not acts and not reason and recovery_moves is None and not loading_page(rows):
-    if any(t=='无法使用宝具' for t,_,_ in rows):
+    page=battle_lesson(rows,im) if not modal else None
+    if page is not None:
+     acts,modal=page,True
+    elif any(t=='无法使用宝具' for t,_,_ in rows):
      modal=True
      acts=close_np_notice(im,rows)
      if not acts:reason='宝具不可用提示需要核对'
@@ -2297,6 +2301,7 @@ def main():
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
     if (expired or stale(im,after,x,y) or (check_bars and (np_obscured(after) or np_changing(im,after))) or
         label=='确认魔力棱镜兑换呼符' and ticket_changed(im,after) or
+        label in LESSON_LABELS and not same_lesson(im,after,x,y) or
         label=='关闭无法使用宝具' and not card_notice(after) or
         checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or
         label in ('高等级助战','剧情助战') and support_levels.changed(im,after,y-30) or
@@ -2312,6 +2317,9 @@ def main():
    else:repeats=0
    previous=acts
    if batch and acts and len(acts[0])==6:repeats=0
+   if repeats>=2 and acts[0][0] in LESSON_LABELS:
+    exit_reason='战斗教程未关闭，请检查说明页'
+    break
    if repeats>=3 and acts[0][0] not in ('攻击','普通指令卡','指令卡','战斗结算','翻页找输出','剧情跳过'):
     exit_reason='同一动作无响应 '+str(acts[0])
     break
@@ -2430,7 +2438,7 @@ def main():
   info('请接手 %s %s',session.reason,state['key'])
   (session.folder/'HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
  info('已退出')
-from logic import EndingCredits,Navigation,decide,loading_page
+from logic import EndingCredits,Navigation,decide,loading_page,lesson_layout,battle_lesson,same_lesson,LESSON_LABELS
 if __name__=='__main__':main()
 
 

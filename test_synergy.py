@@ -2132,3 +2132,43 @@ class Synergy(unittest.TestCase):
         for title in ('火力支援（炮） B+','宏伟军团 A'):
             self.assertTrue(b.matches(label,[(title+' 等级10',330,150),('充能时间5',550,151)]))
         self.assertFalse(b.matches(label,[('火力支援 B+',330,150),('充能时间5',550,151)]))
+
+    def test_skill_lessons_require_instructions_and_visible_close(self):
+        import auto_grind as g
+        import cv2 as cv
+        import logic
+        import numpy as np
+        import portable_vision as vision
+        im=np.zeros((432,768,3),np.uint8)
+        im[13:410,18:750]=(226,236,241)
+        im[64:67,45:410]=(116,67,34)
+        im[360:371,91:682]=(15,23,155)
+        im[6:35,733:762]=220
+        for x,y in ((740,754),(754,740)):cv.line(im,(x,13),(y,27),(20,20,20),2,cv.LINE_AA)
+        rows=[('关于魔偶技能',129,43),('将使用魔偶技能来进行战斗。',171,114),
+              ('①点击魔偶技能图标，将显示能够',565,188),('②点击处于激活状态的图标',543,280),
+              ('活用魔偶技能，将战斗向优势方向推进吧！',391,370)]
+        inset=[('攻击',680,360),('战斗场次',490,19),('战斗菜单',710,115)]
+        self.assertEqual(logic.decide(rows+inset,im,6),[('关闭魔偶说明',747,20)])
+        other=[(s.replace('魔偶技能','御主技能'),x,y) for s,x,y in rows]
+        self.assertEqual(logic.decide(other,im,6),[('关闭战斗教程',747,20)])
+        self.assertEqual(vision.screen(rows+inset,im),'blocked')
+        with patch.object(g,'buffs',side_effect=AssertionError('不能操作教学插图')):
+            self.assertEqual(g.local_actions(im,False,5),([],False))
+        self.assertTrue(logic.same_lesson(im,im.copy(),747,20))
+        self.assertFalse(logic.same_lesson(im,im,740,20))
+        for i in range(len(rows)):
+            damaged=rows.copy()
+            del damaged[i]
+            self.assertEqual(logic.battle_lesson(damaged+inset,im),[])
+        for risk in ('确认','取消','是否开始','消耗','圣晶石','购买','放弃','兑换','决定','使用令咒','下一页'):
+            self.assertFalse(logic.decide(rows+[(risk,380,322)],im,6))
+        for modified in ([(s,x,155) for s,x,y in rows],rows[:1]+other[1:],
+                         [(s.replace('魔偶技能','召唤'),x,y) for s,x,y in rows]):
+            self.assertFalse(logic.decide(modified+inset,im,6))
+        for y,b,x,r in ((6,35,733,762),(63,69,41,411),(351,387,54,712),(22,59,33,254)):
+            bad=im.copy()
+            bad[y:b,x:r]=0
+            self.assertFalse(logic.same_lesson(im,bad,747,20))
+            self.assertFalse(logic.decide(rows+inset,bad,6))
+        self.assertIsNone(logic.battle_lesson(inset,np.zeros_like(im)))
