@@ -353,6 +353,20 @@ def decide(rows,im,age):
    if party_ai.quest_key!=key:return []
    quest=party_ai.QUESTS[key.split('-')[0]]['title']
    return [('主线任务',503,96)]
+ if has('规定回合数内|满足通关条件即视为败北|是否现在开始挑战关卡'):
+  start=find('开始',458,320,549,357)
+  if (not find('.*亚特兰蒂斯.*|.*奥林波斯.*|.*阿瓦隆.*|Lostbelt.*',470,0,746,55)
+      or not find('关闭',0,0,110,54)
+      or sum(117<x<654 and 106<y<376 for s,x,y in rows)!=6
+      or not find('该关卡如果无法在规定回合数内',313,131,457,152)
+      or not find('满足通关条件即视为败北[。.]?',307,154,453,175)
+      or not find('此外[，,]队伍编制将在战斗开始前进行[。.]?',307,178,453,200)
+      or not find('是否现在开始挑战关卡[？?]?',309,220,454,244)
+      or not find('取消',218,320,318,357) or not start
+      or has('消耗|支付|购买|圣晶|令咒|使用|召唤|兑换|确认|确定|复活|续关|引继|领取|充值')
+      or sum(s.count('是否') for s,x,y in rows)!=1
+      or any(sum(s==word for s,x,y in rows)!=1 for word in ('取消','开始','关闭'))):return []
+  return [('剧情前开始',*start[1:])]
  if has('本关卡的战斗内容|对话时的剧情选择|剧情选择而发生变化|此外，队伍编制会在战斗前进行'):
   # This notice precedes support selection. It does not choose a branch.
   body=[s for s,x,y in rows if 117<x<654 and 106<y<376]

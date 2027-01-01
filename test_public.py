@@ -203,6 +203,18 @@ class PublicTests(unittest.TestCase):
             with patch.object(g.party_ai,'quest_key',key):
                 self.assertEqual(g.decide(rows,im,3),[])
 
+    def test_atlantis_turn_limit(self):
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('神代巨神海洋亚特兰蒂斯',617,18),('关闭',66,26),
+              ('该关卡如果无法在规定回合数内',384,142),('满足通关条件即视为败北。',378,165),
+              ('此外，队伍编制将在战斗开始前进行。',378,188),('是否现在开始挑战关卡？',380,233),
+              ('取消',264,339),('开始',504,339)]
+        self.assertEqual(g.decide(rows,im,3),[('剧情前开始',504,339)])
+        for i in range(len(rows)):
+            self.assertFalse(g.decide(rows[:i]+rows[i+1:],im,3))
+        for extra in [('圣晶石',715,95),('开始',710,380),('未知',374,276)]:
+            self.assertFalse(g.decide(rows+[extra],im,3))
+
     def test_russia_formation_after_choice(self):
         im=np.zeros((432,768,3),np.uint8)
         rows=[('永久冻土帝国阿纳斯塔西娅',602,16),('关闭',66,26),
