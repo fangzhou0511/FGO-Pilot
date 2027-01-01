@@ -553,7 +553,7 @@ def locked_pair(rows):
  if party_ai.quest_key=='3000007-1':
   pair=(('盾兵',44,128),('魔术师',164,126),('40级',54,322),('90级',173,322))
  elif party_ai.quest_key in ATLANTIS_DUO:
-  level='75级' if party_ai.quest_key=='3000506-3' else '45级'
+  level='45级' if party_ai.quest_key=='3000506-2' else '75级'
   second=(('+',206,117),('助战',225,117)) if any(s=='+' and abs(x-206)<10 for s,x,y in rows) else (('+助战',220,118),)
   pair=(('+助战',99,118),*second,('暗匿者',164,127),('100级',49,322),(level,174,322))
  else:return []

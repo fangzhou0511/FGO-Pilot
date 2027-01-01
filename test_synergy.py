@@ -3067,6 +3067,8 @@ class Synergy(unittest.TestCase):
             rows.extend([('只有助战',x,220),('可以出击',x,236)])
         for key in logic.ATLANTIS_DUO:
             with patch.object(party,'quest_key',key):
+                if key=='3000516-2':
+                    rows[5:7]=[('+助战',220,117)]
                 if key=='3000506-3':
                     self.assertFalse(logic.launch_formation(rows,None))
                     rows[8]=('75级',173,323)
