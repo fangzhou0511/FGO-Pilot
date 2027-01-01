@@ -853,7 +853,10 @@ def choose(rows, im):
     ivan_retry=automatic and key==retry_stage and finale=='golem' and can_switch and _ibuki_ready()
     charm=ivan_retry and retry_support=='坂田金时'
     captain=(ibuki and russia_captain()) or (ivan_retry and not charm) or sin_break()
-    lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel) else 0
+    # After a failed double-Logres run, keep the Arts route open from
+    # page one. Scope the retry to the exact recorded battle and support.
+    arts_retry=ibuki and key and key==retry_stage and retry_support=='领主洛格雷斯'
+    lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel or arts_retry) else 0
     if captain and tries<5:desired='single'
     options = []
     alternate = []

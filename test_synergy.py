@@ -2857,3 +2857,15 @@ class Synergy(unittest.TestCase):
         self.assertEqual(tactics.played_cards(im,rows),{523:2})
         self.assertFalse(tactics.hand_labels(im,None))
         self.assertFalse(tactics.hand_labels(im,lambda crops:([],0)))
+
+    def test_double_lord_failure_changes_only_same_quest(self):
+        key='3000313-3'
+        with patch.multiple(party,quest_key=key,mode='aoe',enemy='berserker',preferences={},
+                            fixed_party=False,tries=0,retry_support='领主洛格雷斯',retry_stage=key), \
+             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_ibuki_ready',return_value=True), \
+             patch.object(party,'_ibuki_group',return_value=True),patch.object(party,'lord_route',return_value=12), \
+             patch.object(party,'tab_x',return_value=257):
+            self.assertEqual(party.choose([],None),[('查找术呆',257,77)])
+            party.tries=0
+            party.retry_stage='3000313-2'
+            self.assertNotEqual(party.choose([],None),[('查找术呆',257,77)])
