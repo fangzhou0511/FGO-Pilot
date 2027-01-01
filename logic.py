@@ -375,7 +375,9 @@ def decide(rows,im,age):
   return hit(find('关闭',345,340,423,380),'关闭灵衣开放提示')
  if find('章节通关奖励',305,60,463,108):
   # A delivery receipt, never a request to open the gift box or claim items.
-  if (not find('终端',600,0,768,55) or not find('.+已发送至礼物盒[。！!]?',210,160,556,260)
+  delivered=(find('.+已发送至礼物盒[。！!]?',210,160,556,260)
+             or (find('概念礼装.+',296,175,472,211) and find('已发送至礼物盒[。！!]?',310,212,458,242)))
+  if (not find('终端',600,0,768,55) or not delivered
       or has('是否|支付|购买|使用道具|取消|确认|确定|消耗|领取|前往|引继|召唤')
       or sum(s=='关闭' for s,x,y in rows)!=1):return []
   close=find('关闭',346,316,422,361)

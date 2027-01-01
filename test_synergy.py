@@ -2483,3 +2483,13 @@ class Synergy(unittest.TestCase):
             party.fixed_party=False
             with patch.object(party,'lord_team',return_value=13):
                 self.assertFalse(g.reserve_lord_enabled())
+
+    def test_split_chapter_ce_receipt(self):
+        import logic
+        import numpy as np
+        rows=[('终端',734,18),('章节通关奖励',384,80),('概念礼装【异端的雅嘎',375,200),
+              ('已发送至礼物盒',384,223),('关闭',384,338)]
+        im=np.zeros((432,768,3),np.uint8)
+        self.assertEqual(logic.decide(rows,im,0),[('关闭章节奖励提示',384,338)])
+        self.assertFalse(logic.decide(rows[:2]+rows[3:],im,0))
+        self.assertFalse(logic.decide(rows+[('领取',460,338)],im,0))
