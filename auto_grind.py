@@ -293,6 +293,18 @@ def captain_action(im):
  if marked!=[left]:return [('锁定杀戮猎兵长',left+74,24)]
  return []
 
+def sin_focus(im):
+ # SIN 6-2 ends on the first break of Xiang Yu. Check both enemy HUDs.
+ if not party_ai.sin_break() or wave_pair(im)!=(1,1) or 'ocr' not in globals():return []
+ marked=selected_bars(im)
+ if marked!=[300]:return []
+ strips=[cv.resize(im[9:23,x:x+67],(268,56)) for x in (196,346)]
+ labels=ocr.text_rec(strips)[0]
+ if (len(labels)==2 and all(c>=.80 for _,c in labels)
+     and party_ai.norm(labels[0][0]) in ('重瞳','项羽') and party_ai.norm(labels[1][0])=='兰陵王'):
+  return [('锁定重瞳',224,24)]
+ return []
+
 def captain_guard(im):
  if not party_ai.russia_captain() or wave_pair(im)!=(1,1):return []
  action=captain_action(im)
@@ -663,6 +675,8 @@ def choose(im,attack_hint=None):
  normal=[('普通指令卡',x,300) for x in xs]
  if blocked or played:info('受限手牌 无法行动%s 已选%s 本次%s',sorted(blocked),sorted(played),[p[1] for p in result+normal])
  if played:return result+normal
+ if party_ai.sin_break() and party_ai.borrowed_name=='坂田金时' and not blocked and dual:
+  result=sorted(result,key=lambda act:act[1]!=523)
  if wave==2 and result and not (blocked or danger or boosted):
   prep=ibuki_prehit(im,result,normal[:2])
   if prep:return prep
@@ -1960,7 +1974,7 @@ def buffs(im):
  if reserve_lord_enabled() and not wait_opening(im):
   relief=lord_reserve(im,hp,ready,danger,now)
   if relief:return relief
- objective=captain_guard(im)
+ objective=sin_focus(im) or captain_guard(im)
  if objective:return objective
  if party_ai.quest_key in SOLO_GUESTS:
   return solo_guest_step(im,hp,ready,now)

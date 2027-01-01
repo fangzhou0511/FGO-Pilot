@@ -435,7 +435,7 @@ def plan(rows, im, pt):
     waves, end = q['waves'], q['end']
     if end:
         enemy = max(end, key=lambda e: e[2])[1]
-    if len(end) == 1:
+    if len(end) == 1 or sin_break():
         mode = 'single'
     if quest_key in REVERSED:
         info('崔斯坦反转，优先单体剑阶')
@@ -673,6 +673,13 @@ def wait_on_russia_hud(key,rows):
     return len(turns)!=1 or 1 in turns
 
 
+def sin_break():
+    q=BOSSES.get(quest_key,{})
+    return (quest_key=='3000310-2' and _auto_encounter()==quest_key and not fixed_party
+            and preferences.get('support','auto')=='auto' and q.get('war')==303
+            and q.get('waves')==1 and [(c,h) for _,c,h in q.get('end',[])]==
+            [('saber',183062),('berserker',605880)])
+
 def russia_captain():
     # Section 12-2 ends at the captain's first break. The list contains
     # 99 regular enemies, not 100 simultaneous targets.
@@ -845,7 +852,7 @@ def choose(rows, im):
     # AppMedia Anastasia section 21: charm and class advantage after a failed burst.
     ivan_retry=automatic and key==retry_stage and finale=='golem' and can_switch and _ibuki_ready()
     charm=ivan_retry and retry_support=='坂田金时'
-    captain=(ibuki and russia_captain()) or (ivan_retry and not charm)
+    captain=(ibuki and russia_captain()) or (ivan_retry and not charm) or sin_break()
     lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel) else 0
     if captain and tries<5:desired='single'
     options = []

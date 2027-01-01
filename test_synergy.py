@@ -2820,3 +2820,26 @@ class Synergy(unittest.TestCase):
             plan.assert_called_once_with(rows,im,(418,79))
             locate.return_value=None
             self.assertFalse(logic.route(rows,im))
+
+    def test_sin_break_objective_requires_both_enemies(self):
+        import auto_grind as g
+        from unittest.mock import Mock
+        import numpy as np
+        key='3000310-2'
+        q=dict(war=303,waves=1,end=[('A','saber',183062),('B','berserker',605880)])
+        im=np.zeros((432,768,3),np.uint8)
+        engine=Mock()
+        with patch.multiple(party,quest_key=key,BOSSES={key:q},preferences={},fixed_party=False), \
+             patch.object(g,'wave_pair',return_value=(1,1)),patch.object(g,'ocr',engine,create=True), \
+             patch.object(g,'selected_bars',return_value=[300]) as marked:
+            engine.text_rec.return_value=([('重瞳',.97),('兰陵王',.93)],0)
+            self.assertEqual(g.sin_focus(im),[('锁定重瞳',224,24)])
+            marked.return_value=[150]
+            self.assertFalse(g.sin_focus(im))
+            marked.return_value=[300]
+            engine.text_rec.return_value=([('重瞳',.97),('其他',.93)],0)
+            self.assertFalse(g.sin_focus(im))
+            with patch.object(party,'preferences',{'support':'aoe'}):
+                self.assertFalse(party.sin_break())
+            q['waves']=3
+            self.assertFalse(party.sin_break())
