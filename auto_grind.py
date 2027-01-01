@@ -4,7 +4,7 @@ from pathlib import Path
 os.chdir(Path(__file__).resolve().parent)
 from logging.handlers import RotatingFileHandler
 from probe import adb,focus,reconnect
-import fruit,party_ai,borrowed_skills,support_levels
+import fruit,party_ai,borrowed_skills,support_levels,story_guests
 import settings
 import mystic_codes as mystic
 from farm import Farm
@@ -1330,6 +1330,51 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
 
 LANES=((45,97,150),(235,288,341),(426,478,532))
 
+def story_step(im,hp,ready,danger,now):
+ global pending
+ key=party_ai.quest_key
+ if key not in story_guests.PHASES or 'ocr' not in globals():return []
+ names=frontline_names(im)
+ for i,display in enumerate(names):
+  if not hp[i]:continue
+  name=story_guests.identify(key,display)
+  if not name and Path('samples/frame493.png').is_file() and guest_badge(im,i):
+   x=57+i*192
+   reads=ocr.text_rec([cv.resize(im[412:432,x:x+w],(3*w,60)) for w in (115,105)])[0]
+   if len(reads)==2 and reads[0][0]==reads[1][0] and min(r[1] for r in reads)>=.80:
+    name=story_guests.identify(key,reads[0][0])
+  if not name:continue
+  cls=story_guests.POLICY[name][0]
+  badge=Path('samples/frame493.png').is_file() and guest_badge(im,i)
+  if not badge:
+   # Some story portraits lack the normal friend badge. Require both
+   # the actual selection and a second, independent class/name read.
+   if party_ai.borrowed_name!=name or party_ai.borrowed_class!=cls:continue
+   if read_guest(im,i,name,cls,require_class=True)!=(name,cls):continue
+  buttons=LANES[i]
+  available={j for j,x in enumerate(buttons,1)
+             if now-skill_times.get(x,-999)>35 and bright_button(im,x)}
+  if not available:continue
+  pct=100 if i in ready else charge_estimates(im,ready,(i,))[i]
+  ally=any(j!=i and hp[j] and names[j] and not any(t in names[j] for t in
+           ('孔明','玛修','卡斯特','福尔摩斯')) for j in ready)
+  pick=story_guests.plan(name,available,i in ready,ally,danger or hp[i]<.35,
+                         tactical_wave(im)==3,pct)
+  target=None
+  if name=='哈贝特洛特' and 1 in available:
+   hurt=[j for j in range(3) if 0<hp[j]<.55]
+   if hurt:
+    target=min(hurt,key=hp.__getitem__)
+    pick=(1,story_guests.POLICY[name][3][0])
+  if not pick:continue
+  slot,title=pick
+  x=buttons[slot-1]
+  pending=None if target is None else (target,now)
+  skill_times[x]=now
+  info('剧情助战 %s 第%d位 NP约%d%% 核验%s',name,i+1,pct,title)
+  return [(borrowed_skills.PREFIX+title,x,349)]
+ return []
+
 def guest_badge(im,i):
  left=109+192*i
  return match(im[231:253,left:left+65],tactics.pic('frame493')[235:249,497:554])>=.87
@@ -1932,6 +1977,8 @@ def buffs(im):
    skill_times[288]=now
    return [('技能军师的忠言',288,349)]
   return []
+ special=story_step(im,hp,ready,danger,now)
+ if special:return special
  protect=False
  if party_ai.shuffled_guest() and not lineup(im):
   shifted=shuffled_step(im,hp,ready,danger)
@@ -2174,6 +2221,7 @@ def wait_caption(label,age,im):
 
 def waiting_for_skill(label,age,im=None):
  # While a transition is in flight, poll without sending speculative taps.
+ if label=='确认技能' and party_ai.quest_key in story_guests.PHASES and 0<=age<12:return True
  if label=='确认技能' or label.startswith('技能指定'):return 0<=age<5 or wait_caption(label,age,im)
  return requested_skill(label,age) and age<2
 
@@ -2209,6 +2257,10 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
  if (waiting and not modal and party_ai.own and party_ai.borrowed_role=='ibuki_castoria'
      and not ibuki_front and acts and acts[0][0]=='技能水伊吹自充'):return [],False
  if modal or acts:return acts,modal
+ if waiting and last_action=='确认技能' and party_ai.quest_key in story_guests.PHASES and age<12:
+  # An NPC battery can finish before the HUD, name and badge return.
+  # Re-evaluate buffs on fresh frames before the master panel or Attack.
+  return [],False
  # A lingering subtitle can cover the names or charge gauges. Re-read a
  # fresh frame before giving up on an assisted NP. Only captions extend the wait.
  if (waiting and party_ai.own and party_ai.borrowed_role=='ibuki_castoria'

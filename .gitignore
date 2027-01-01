@@ -14,6 +14,7 @@
 !/auto_grind.py
 !/borrowed_catalog.py
 !/borrowed_skills.py
+!/story_guests.py
 !/test_borrowed_catalog.py
 !/test_babylonia.py
 !/test_solomon.py

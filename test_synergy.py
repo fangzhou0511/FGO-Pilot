@@ -2743,3 +2743,47 @@ class Synergy(unittest.TestCase):
         for case in (rows[:-1],rows[:2]+rows[3:],rows+[('确定',530,360)],rows+[rows[-1]]):
             self.assertEqual(g.formation_notice(case),[])
         self.assertIsNone(g.formation_notice([rows[0]]))
+
+    def test_story_guest_registry(self):
+        import story_guests as s
+        self.assertEqual((len(s.PHASES),len(s.POLICY)),(78,37))
+        self.assertEqual(s.identify('3000213-5','等级80拿破仑'),'拿破仑')
+        self.assertIsNone(s.identify('3000213-5','等级80孔明'))
+        self.assertIsNone(s.identify('3000213-3','等级80拿破仑'))
+        self.assertEqual(s.identify('3000801-4','玛修'),'阿尔托莉雅·卡斯特')
+        for key,names in s.PHASES.items():
+            for name in names:
+                self.assertEqual(s.identify(key,name),name)
+
+    def test_story_napoleon_charge_then_burst(self):
+        import story_guests as s
+        for avail,full,expected in [({1,2,3},False,3),({1,2,3},True,1),({2,3},True,2)]:
+            self.assertEqual(s.plan('拿破仑',avail,full,False,False,True,85)[0],expected)
+        self.assertIsNone(s.plan('拿破仑',{3},True,True,False,True,100))
+        self.assertIsNone(s.plan('曼迪卡尔多',{2},True,True,True,True,100))
+
+    def test_forced_archer_trailing_ocr_noise(self):
+        import auto_grind as g
+        from unittest.mock import Mock
+        import numpy as np
+        im=np.zeros((432,768,3),dtype=np.uint8)
+        engine=Mock()
+        with patch.object(party,'quest_key','3000213-5'), patch.object(g,'ocr',engine,create=True), \
+             patch.object(g.Path,'is_file',return_value=True), patch.object(g,'pending',None), \
+             patch.object(g,'skill_times',{}), patch.object(g,'guest_badge',side_effect=lambda _,i:i==1), \
+             patch.object(g,'frontline_names',return_value=('','等级80拿破仑享','')), \
+             patch.object(g,'bright_button',return_value=True), patch.object(g,'tactical_wave',return_value=3):
+            engine.text_rec.return_value=([('等级80拿破仑',.91),('等级80拿破仑享',.87)],0)
+            self.assertEqual(g.story_step(im,[0,1,0],[1],False,100),[])
+            engine.text_rec.return_value=([('等级80拿破仑',.91)]*2,0)
+            self.assertEqual(g.story_step(im,[0,1,0],[1],False,100),[(b.PREFIX+'凯旋的魅力',235,349)])
+            self.assertEqual(g.story_step(im,[0,1,0],[1],False,110),[(b.PREFIX+'火力支援（炮）',288,349)])
+
+    def test_story_battery_waits_for_hud_before_attack(self):
+        import auto_grind as g
+        with patch.object(party,'quest_key','3000213-5'):
+            self.assertTrue(g.waiting_for_skill('确认技能',9))
+            self.assertFalse(g.waiting_for_skill('确认技能',12))
+            self.assertFalse(g.waiting_for_skill('技能指定第3位',9))
+        with patch.object(party,'quest_key','3000213-3'):
+            self.assertFalse(g.waiting_for_skill('确认技能',9))

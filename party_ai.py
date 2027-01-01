@@ -3,6 +3,7 @@ import json
 import logging
 import re
 import unicodedata
+import story_guests
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
@@ -794,6 +795,22 @@ def choose(rows, im):
         tries,own,borrowed_role,borrowed_name,borrowed_class=0,False,'aoe','拿破仑','archer'
         info('限定助战 依据从者和宝具选择拿破仑')
         return [('剧情助战',324,y+30)]
+    if key in story_guests.PHASES and '拿破仑' not in story_guests.PHASES[key]:
+        if any(s in ('确定','取消','关闭','决定','提示','好友申请') for s,_,_ in rows):return []
+        choices=[]
+        for s,x,y in rows:
+            if s!='客将从者' or not 140<x<450 or not 112<y<335:continue
+            label,sep,np=_detail(rows,y).partition('宝具')
+            if not sep or not np.strip() or not label.startswith('从者'):continue
+            name=story_guests.identify(key,label[2:].strip())
+            if not name:continue
+            cls,role=story_guests.POLICY[name][:2]
+            choices.append((role!=desired,role=='npc',y,name,cls,role))
+        if choices and len({c[2] for c in choices})==len(choices):
+            _,_,y,borrowed_name,borrowed_class,borrowed_role=min(choices)
+            tries,own=0,False
+            return [('剧情助战',324,y+30)]
+        return []
     priority = CAMELOT_CLASSES.get(key, ())
     strict_duel=((key in SOLOMON_DUELS or any(key==r[0] for r in RUSSIA_BRANCHES.values()))
                  and desired=='single' and not fixed_party
