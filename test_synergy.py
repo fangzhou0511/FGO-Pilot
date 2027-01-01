@@ -2947,3 +2947,14 @@ class Synergy(unittest.TestCase):
         self.assertFalse(tactics.break_hp(im,lambda cells:([('8,200',.99),('8,209',.99)],0)))
         im[23:30,200:284]=(20,10,200)
         self.assertFalse(tactics.break_hp(im,read))
+
+    def test_qin_retry(self):
+        key='3000320-2'
+        with patch.multiple(party,quest_key=key,mode='single',enemy='ruler',preferences={},
+                            fixed_party=False,tries=0,retry_support='莉莉丝',retry_stage=key), \
+             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_portraits',return_value=[1,2]), \
+             patch.object(party,'tab_x',return_value=257):
+            self.assertEqual(party.choose([],None),[('查找术呆',257,77)])
+            party.tries=0
+            party.retry_stage=''
+            self.assertNotEqual(party.choose([],None),[('查找术呆',257,77)])

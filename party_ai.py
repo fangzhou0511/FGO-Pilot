@@ -789,6 +789,10 @@ def choose(rows, im):
     if not automatic:
         desired = selected
     key = _auto_encounter() if automatic else ''
+    if (key=='3000320-2' and key==retry_stage and retry_support=='莉莉丝'
+            and not fixed_party and target=='ruler' and desired=='single'
+            and _can_switch() and len(_portraits(15))==2):
+        desired='castoria'
     if key=='3000208-2':
         guests=[y for s,x,y in rows if '客将从者' in s and 140<x<450 and 112<y<369]
         if (len(guests)!=1 or _detail(rows,guests[0]).partition('宝具')[0].removeprefix('从者').strip()!='Unknown'
