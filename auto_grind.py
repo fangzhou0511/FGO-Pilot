@@ -2370,6 +2370,13 @@ def navigation_limit(history,label):
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
 
 def formation_notice(rows):
+ if any(s=='编制限制' and 280<x<490 and 36<y<82 for s,x,y in rows):
+  close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]
+  if (party_ai.quest_key=='3000505-3' and len(close)==1
+      and any(s.rstrip('。.')=='请将玛修设置为首发队员' and 320<x<440 and 200<y<230 for s,x,y in rows)
+      and not any(re.search('确定|取消|是否|圣晶|支付|购买|决定',s) for s,_,_ in rows)):
+   return [('关闭玛修首发说明',*close[0])]
+  return []
  if party_ai.quest_key in INDIA_LOCKED:
   def at(s,x,y):
    return any(t==s and abs(u-x)<23 and abs(v-y)<14 for t,u,v in rows)

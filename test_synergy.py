@@ -2750,7 +2750,7 @@ class Synergy(unittest.TestCase):
 
     def test_story_guest_registry(self):
         import story_guests as s
-        self.assertEqual((len(s.PHASES),len(s.POLICY)),(78,37))
+        self.assertEqual((len(s.PHASES),len(s.POLICY)),(79,37))
         self.assertEqual(s.identify('3000213-5','等级80拿破仑'),'拿破仑')
         self.assertIsNone(s.identify('3000213-5','等级80孔明'))
         self.assertIsNone(s.identify('3000213-3','等级80拿破仑'))
@@ -3029,3 +3029,19 @@ class Synergy(unittest.TestCase):
         self.assertFalse(pick(nps,[77],colors,crits))
         self.assertFalse(pick(nps[:1],[77,231],colors,crits))
         self.assertFalse(pick(nps,[77,231],colors,{77:10,231:20}))
+
+    def test_atlantis_fixed_mash(self):
+        import auto_grind as g,logic,story_guests
+        rows=[('仅限先发',383,27),('队伍确认',696,21),('返回',65,24),('关',531,409),
+              ('盾兵',45,127),('裁定者',164,128),('骑宾',284,126),('战斗开始',700,403),
+              ('出击成员固定',200,212),('出击成员固定',321,213)]
+        for x in (449,570,689):rows.extend([('限定3骑',x,220),('出击',x,236)])
+        dlg=[('编制限制',384,58),('请将玛修设置为首发队员。',378,216),('关闭',384,360)]
+        with patch.object(party,'quest_key','3000505-3'):
+            self.assertEqual(g.formation_notice(dlg),[('关闭玛修首发说明',384,360)])
+            self.assertEqual(logic.launch_formation(rows,None),[('开始任务',700,402)])
+            self.assertFalse(logic.launch_formation(rows+dlg,None))
+            for i in range(len(rows)):
+                self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
+            for name in ('夏洛克·福尔摩斯','莱昂纳多·达·芬奇'):
+                self.assertEqual(story_guests.identify(party.quest_key,name),name)

@@ -578,6 +578,17 @@ def locked_mash(rows):
 
 
 def launch_formation(rows,im):
+ if party_ai.quest_key=='3000505-3':
+  def at(s,x,y):
+   return sum(t==s and abs(u-x)<20 and abs(v-y)<11 for t,u,v in rows)==1
+  if (all(at(*a) for a in [('仅限先发',384,27),('队伍确认',695,21),('返回',65,25),
+          ('关',531,409),('盾兵',44,126),('裁定者',164,128),('战斗开始',700,403)])
+      and (at('骑兵',284,126) or at('骑宾',284,126))
+      and all(at('出击成员固定',x,213) for x in (200,320))
+      and all(at('限定3骑',x,220) and at('出击',x,236) for x in (450,570,690))
+      and not any(re.search('圣晶|是否|取消|确定|决定|关闭|恢复|条件|限制|攻略提示',t) for t,_,_ in rows)):
+   return [('开始任务',700,402)]
+  return []
  if party_ai.quest_key in INDIA_LOCKED:
   def at(s,x,y):
    return any(t==s and abs(u-x)<24 and abs(v-y)<12 for t,u,v in rows)
