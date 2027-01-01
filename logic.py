@@ -128,6 +128,21 @@ class Navigation:
     from solomon_map import follow_pan
     if follow_pan(key,self.pos,acts[0]):return acts,''
   elif self.label=='主线地图':
+   # During chapter transitions the camera may still be scrolling on
+   # the first tap. Require a stationary, independently detected marker.
+   if (world and label==self.label and self.count==1 and key and key==self.key
+       and 5<=now-self.at<45 and 120<x<700 and 85<y<365
+       and abs(x-self.pos[0])+abs(y-self.pos[1])>75
+       and cv.absdiff(self.image,cv.resize(im,(48,27))).mean()>9):
+    from portable_map import locate
+    marker=locate(rows,im,'map')
+    if marker and abs(marker[0]-x)<12 and abs(marker[1]-y)<17:
+     prior=getattr(self,'moving_marker',None)
+     if (prior and self.at<=prior[2] and 0<=now-prior[2]<=9
+         and abs(x-prior[0])<9 and abs(y-prior[1])<13):
+      return (acts,'') if now-prior[2]>=1 else ([], '')
+     self.moving_marker=(x,y,now)
+     return [],''
    arrived=panel and (empty or label in self.CLOSE+('主线任务',))
   else:
    arrived=(not empty and (

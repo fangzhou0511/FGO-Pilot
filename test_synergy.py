@@ -2878,3 +2878,19 @@ class Synergy(unittest.TestCase):
         self.assertEqual(g.decide(rows,np.zeros((432,768,3),np.uint8),0),[('剧情跳过',715,24)])
         for bad in (rows[1:],rows+[('是否使用1个圣晶石续关？',384,133)],rows+[('我方全灭',735,382)]):
             self.assertEqual(g.danger_reason(bad),'战败')
+
+    def test_recenter_map_requires_two_fresh_markers(self):
+        import logic
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('管理室',66,25),('菜单',712,392),('人智统合真国SIN',652,16)]
+        nav=logic.Navigation()
+        nav.sent(('主线地图',170,236),0,im,'old')
+        act=[('主线地图',466,105)]
+        with patch('portable_map.locate',return_value=(466,105)):
+            for t in (1,6):
+                self.assertEqual(nav.observe(rows,act,t,im+50,'old'),([],''))
+            self.assertEqual(nav.observe(rows,act,9,im+50,'old'),(act,''))
+            nav.sent(act[0],9,im+50,'old')
+            self.assertEqual(nav.observe(rows,act,19,im+50,'old'),([],''))
+            self.assertIn('导航未确认',nav.observe(rows,act,56,im+50,'old')[1])
