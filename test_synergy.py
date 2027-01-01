@@ -2343,3 +2343,42 @@ class Synergy(unittest.TestCase):
             self.assertFalse(g.golem_button(im))
             im[167:205,699:735]=sample[167:205,699:735]
             self.assertTrue(g.golem_button(im))
+
+    def test_ivan_waits_for_actual_invincibility(self):
+        import auto_grind as g
+        from unittest.mock import Mock
+        import numpy as np
+        im=np.random.default_rng(5).integers(0,255,(432,768,3),dtype=np.uint8)
+        with patch.object(party,'russia_finale',return_value='golem'),patch.object(g,'wave_pair',return_value=(1,1)), \
+             patch.object(tactics,'pic',return_value=im),patch('pathlib.Path.is_file',return_value=True), \
+             patch.object(g,'ocr',Mock(),create=True):
+            self.assertEqual(g.ivan_window(im),'invincible')
+            other=im.copy()
+            other[58:79,149:286]=0
+            g.ocr.text_rec.return_value=([('7,281',.99)]*2,0)
+            self.assertEqual(g.ivan_window(other),'chip')
+            g.ocr.text_rec.return_value=([('7,281',.99),('17,281',.99)],0)
+            self.assertFalse(g.ivan_window(other))
+            with patch.object(party,'russia_finale',return_value='tree'):
+                self.assertFalse(g.ivan_window(im))
+
+    def test_strip_risk_distinguishes_effect_wave_and_trigger(self):
+        self.assertTrue(tactics.strip_risk('3000124-2',1,False))
+        self.assertFalse(tactics.strip_risk('3000124-2',2,True))
+        self.assertTrue(tactics.strip_risk('3000420-1',2,False))
+        self.assertFalse(tactics.strip_risk('3000318-1',1,False))
+        self.assertTrue(tactics.strip_risk('3000318-1',1,True))
+        self.assertFalse(tactics.strip_risk('3000218-2',1,True))
+        with patch.multiple(party,preferences={'mode':'story'},QUESTS={'3000124':dict(phases=[1,2,3])},
+                            BOSSES={'3000124-2':dict(war=301,waves=1)}):
+            self.assertEqual(party.retry_key(dict(activity='战败',mode='single',key='3000124-2')),'3000124-2')
+
+    def test_golem_can_field_max_battery_kintoki(self):
+        q=dict(war=301,section=21,phase=2,waves=1,end=[['首领','rider',245005]])
+        with patch.multiple(party,preferences={},quest_key='3000124-2',waves=1,mode='single',BOSSES={'3000124-2':q},
+                enemy='rider',fixed_party=False,own=False,borrowed_name='坂田金时',
+                borrowed_class='berserker',borrowed_role='single',borrowed_levels=(10,10,10)), \
+             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_ibuki_ready',return_value=True):
+            self.assertTrue(party.ibuki_single_guest())
+            party.borrowed_levels=(10,9,10)
+            self.assertFalse(party.ibuki_single_guest())

@@ -907,3 +907,32 @@ def lord_order(team,final,available,ready,pct,hp,danger,spent,cd):
    if i==2 and team!=12:continue
    if x in available and x not in spent and (i in ready or danger or team==13 and 478 in spent and 2 not in ready):
     return x,'Ynys Gutrin',None
+
+
+# Offensive or full dispels only. Quest phase and wave, from Atlas Academy JP.
+# Enemy self-cleanses and defensive-only dispels do not remove attack buffs.
+_STRIP_NP = frozenset("""
+3000318-1:1 3000318-1:2 3000318-2:1 3000318-2:2 3000318-4:1 3000318-4:2 3000319-2:1
+3000403-2:1 3000404-1:2 3000405-3:3 3000405-4:2 3000409-2:1 3000409-2:2 3000412-1:2
+3000413-2:1 3000414-4:1 3000414-4:2 3000418-3:1 3000418-4:1 3000418-5:1 3000418-5:2
+3000527-2:1 3000528-1:2 3000528-3:1 3000531-3:1 3000602-3:1 3000605-2:1 3000606-3:1
+3000606-4:1 3000611-1:1 3000611-2:1 3000613-2:1 3000616-1:2 3000616-2:1 3000616-3:1
+3000619-4:2 3000620-2:3 3000701-4:1 3000703-4:1 3000704-1:1 3000706-2:1 3000709-3:2
+3000709-4:1 3000709-4:2 3000711-2:1 3000711-3:1 3000712-1:1 3000712-2:1 3000712-3:1
+3000713-2:2 3000713-2:3 3000714-2:1 3000714-2:2 3000801-4:1 3000808-4:1 3000902-2:3
+3000907-2:1 3000916-1:1 3000917-3:2 3000991-2:1 3001008-3:1
+""".split())
+_STRIP_SKILL = frozenset("""
+3000124-2:1 3000125-1:1 3000413-2:2 3000418-4:1 3000418-5:3 3000420-4:1 3000420-5:1
+3000531-3:1 3000531-4:1 3000705-2:1 3000911-1:2 3000915-5:1
+""".split())
+
+# Turn/phase reactions are possible windows, not guaranteed casts.
+_STRIP_REACTION = frozenset("""
+3000320-2:1 3000420-1:2 3000607-2:1 3000624-3:1 3000627-2:1 3001007-4:1 3001007-5:1
+""".split())
+
+
+def strip_risk(key, wave, charged):
+ marker=f'{key}:{wave}'
+ return marker in _STRIP_SKILL or marker in _STRIP_REACTION or (charged and marker in _STRIP_NP)

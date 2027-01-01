@@ -210,6 +210,15 @@ def _map_id(headers):
     return matches.pop() if len(matches) == 1 else 0
 
 
+retry_stage = ''
+
+
+def retry_key(state):
+    if state.get('activity')!='战败' or state.get('mode') not in ('single','aoe'):
+        return ''
+    return restored_scene(dict(state,activity='结算'))
+
+
 def restored_scene(state):
     """Recover location only. A settled fight cannot restore the old party."""
     key=state.get('key','')
@@ -697,7 +706,7 @@ def ibuki_single_guest():
     solo=(mode=='single' and waves in (2,3) and len(last)==1
           and last[0][1] in ('saber','archer','lancer','rider','caster','assassin','berserker'))
     return bool(not own and not fixed_party and key and q.get('war',0)>=107
-                and q.get('waves')==waves and (solo or (battery==1 and russia_captain()))
+                and q.get('waves')==waves and (solo or (battery==1 and (russia_captain() or russia_finale()=='golem')))
                 and borrowed_role=='single' and preferences.get('support','auto')=='auto'
                 and borrowed_class=='berserker' and battery is not None
                 and len(borrowed_levels)==3 and borrowed_levels[battery]==10
@@ -803,7 +812,7 @@ def choose(rows, im):
     ibuki = (automatic and desired=='aoe' and can_switch and (_ibuki_group(key) or preferences.get('_batch_aoe',False))
              and _ibuki_ready())
     mixed=russia_mixed() and can_switch and _ibuki_ready()
-    captain=ibuki and russia_captain()
+    captain=(ibuki and russia_captain()) or (automatic and key==retry_stage and finale=='golem' and can_switch and _ibuki_ready())
     lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel) else 0
     if captain and tries<5:desired='single'
     options = []

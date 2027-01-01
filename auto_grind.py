@@ -574,6 +574,11 @@ def choose(im,attack_hint=None):
   result=[p for p in result if p[1]==385 and (danger or wave==3)]+attacks
  else:
   result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
+ if (party_ai.russia_finale()=='golem' and party_ai.ibuki_single_guest()
+     and any(x==523 for _,x,_ in result) and not danger and guest_badge(im,2)):
+  result=[p for p in result if p[1]!=246]
+ if result and ivan_window(im):
+  result=[p for p in result if p[0]=='石兵八阵' and danger]
  if result and not (blocked or played or danger):result=hold_evaded_np(im,result)
  must_protect=False
  if future_team():
@@ -710,6 +715,12 @@ def named_front(im,hp):
 def bright_button(im,x):
  return (im[335:362,x-13:x+13].max(axis=2)>192).mean()>.30
 
+def dispel_window(im):
+ key=party_ai.quest_key
+ if not key or not key.startswith('300'):return False
+ pair=wave_pair(im)
+ return bool(pair and tactics.strip_risk(key,pair[0],tactics.enemy_gauges(im)[0]))
+
 def combo(im,hp,ready,danger,finish=False):
  global pending,master_plan
  now=time.monotonic()
@@ -738,7 +749,10 @@ def combo(im,hp,ready,danger,finish=False):
    if (trigger and now-skill_times.get(x,-999)>35
        and match(im[326:370,x-21:x+21],ref[332:364,x-16:x+16])>.90):
     return cast(x,label)
+ save_attack=(not finish and not {0,2}.intersection(ready) and dispel_window(im)
+              and max(npct[0],npct[2])<70 and not (hp[0] and available(97)))
  for x,name in ((341,'军师的指挥'),(45,'女神的砂糖'),(426,'助战加攻'),(288,'军师的忠言')):
+  if x in (341,45,426) and save_attack:continue
   if x==426 and current not in ('剑王','狂阿周那'):continue
   if available(x):return cast(x,name)
  # Spend party-wide batteries first. Recheck the actual guest before
@@ -1059,7 +1073,8 @@ def split_damage(im,hp,ready,names,available,npct,now):
   info('双输出 第%d/%d波 水伊吹约%d%% %s 目标%s',current,total,npct,title,
        target+1 if target is not None else '全体或自身')
   return [('技能'+title,x,349)]
- if 45 in available:return cast(45,'水伊吹群攻强化')
+ if 45 in available and (0 in ready or 2 in ready or not dispel_window(im)):
+  return cast(45,'水伊吹群攻强化')
  if waver(341):return cast(341,'双输出军师的指挥')
  threat=tactics.enemy_gauges(im)[0]
  captain=party_ai.russia_captain()
@@ -1256,6 +1271,8 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
      skill_times[596]=now
      master_plan=(596,0,now,'charge_only')
      return [('展开御主技能',716,185)]
+ if slot not in ready and dispel_window(im):
+  available.difference_update(buttons[slot][:2])
  step=step or tactics.ibuki_step(slot,available,npct,team=ibuki_front or paired,
                          reinforcements=elite,
                          final=final,danger=danger,support_np=support_np,
@@ -1429,6 +1446,8 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
  ally_damage=(key==borrowed_skills.NAPOLEON and wave==3 and guest==2 and hp[0]
               and 0 in ready and 2 not in ready
               and frontline_names(im)[0].endswith(('太空埃列什基伽勒','伊吹童子')))
+ if 2 not in ready and not ally_damage and dispel_window(im):
+  available.difference_update(s for s,_,kind,_,_ in borrowed_skills.RULES.get(key,()) if kind=='buff')
  step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue,levels=levels,
                            ciel_duel=ciel_duel,sigurd=sigurd,ally_damage=ally_damage)
  if not step:return []
@@ -1532,6 +1551,17 @@ def mash_survival(im,hp,now):
    return [('技能玛修'+title,x,349)]
  return []
 
+def ivan_window(im):
+ if party_ai.russia_finale() not in ('golem','ivan') or wave_pair(im)!=(1,1):return ''
+ if (Path('samples/ivanHUD.png').is_file() and
+     match(im[58:79,149:286],tactics.pic('ivanHUD')[61:75,155:168])>.88):return 'invincible'
+ if 'ocr' not in globals():return ''
+ cells=[cv.resize(im[23:42,l:288],None,fx=4,fy=4,interpolation=cv.INTER_CUBIC) for l in (216,220)]
+ readings=ocr.text_rec(cells)[0] or []
+ hp=[int(s.replace(',','')) for s,c in readings if c>.94 and re.fullmatch(r'[1-9],\d{3}',s)]
+ if len(hp)==2 and hp[0]==hp[1] and hp[0]<9000:return 'chip'
+ return ''
+
 def golem_button(im):
  # In the Ivan fight a bronze diamond replaces the usual blue button.
  area=im[147:223,674:760]
@@ -1549,7 +1579,11 @@ def golem_step(im,phase,hp,ready,danger,now):
  except TacticHandoff:return []
  meters=charge_estimates(im,ready) if phase=='golem' else {}
  attempts={x:skill_times[('golem',x)] for x in tactics.GOLEM if ('golem',x) in skill_times}
+ window=ivan_window(im) if phase=='golem' else ''
  x=tactics.golem_skill(phase,turn,hp,ready,meters,danger,attempts)
+ if window=='invincible' and turn-attempts.get(544,-99)>=3:x=544
+ # Save the dispel for the actual shield rather than the start of turn two.
+ if x==544 and window!='invincible' and Path('samples/ivanHUD.png').is_file():return []
  if x is None or tactics.outfit_slots(im) is not None:return []
  if not golem_button(im):return []
  skill_times[('golem',x)]=turn
@@ -1580,6 +1614,9 @@ def lord_step(im,team,hp,ready,danger,now):
    if x in available or x not in skill_times:continue
    reads=ocr.text_rec([cv.resize(im[348:369,x-22:x+23],(180,84))])[0]
    if reads and reads[0][1]>.86 and (m:=re.fullmatch(r'剩余([1-9])',reads[0][0])):cd[x]=int(m[1])
+ if not {0,2}.intersection(ready) and dispel_window(im):
+  available.discard(97)
+  if team==12:available.discard(478)
  plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
  if team==13 and (final or danger) and (not plan or plan[0] in (150,650)):
   move=borrowed_step(im,hp,ready,danger,waver=False,guest_pct=pct[2],allow_master=False)
@@ -1678,6 +1715,9 @@ def buffs(im):
  if phase in ('survive','golem'):
   step=golem_step(im,phase,hp,ready,danger,now)
   if step:return step
+ if phase in ('golem','ivan') and ivan_window(im):
+  info('雷帝 无敌或不足九千生命，保留输出技能和宝具')
+  return []
  if (low and 544 not in skill_times and Path('samples/association_heal.png').is_file()
      and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82):
   skill_times[544]=now
@@ -2148,7 +2188,15 @@ def main():
  info('识别配置 %s 模式 %s','本机标定' if LOCAL_PROFILE else '通用',cfg['mode'])
  state=session.state
  party_ai.scene_key=party_ai.restored_scene(state)
- if state['activity'] in ('选关','编队','战斗','出战','剧情'):
+ party_ai.retry_stage=party_ai.retry_key(state)
+ if retry:=party_ai.retry_stage:
+  party_ai.quest_key=retry
+  party_ai.waves=party_ai.encounter(party_ai.quest_key).get('waves',0)
+  party_ai.mode,party_ai.enemy=state['mode'],state['enemy']
+  party_ai.borrowed_role=party_ai.borrowed_name=party_ai.borrowed_class=''
+  party_ai.borrowed_levels=()
+  party_ai.own=False
+ elif state['activity'] in ('选关','编队','战斗','出战','剧情'):
   party_ai.mode,party_ai.enemy=state['mode'],state['enemy']
   party_ai.borrowed_role,party_ai.own=state['role'],state['own']
   party_ai.borrowed_name=state.get('support','')
