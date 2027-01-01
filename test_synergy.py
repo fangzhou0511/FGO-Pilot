@@ -2573,3 +2573,26 @@ class Synergy(unittest.TestCase):
         self.assertFalse(g.bright_button(im,150))
         self.assertTrue(g.dantes_wisdom(im))
         self.assertFalse(g.dantes_wisdom(im//2))
+
+    def test_announcement_close_only(self):
+        import logic
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('游戏公告',384,22),('X',747,22),('公告',190,326),('限时推荐召唤',299,397)]
+        self.assertEqual(logic.decide(rows,im,0),[('关闭游戏公告',747,22)])
+        for extra in [[('确认',390,210)],[('购买',310,330)],[('取消',218,250)]]:
+            self.assertFalse(logic.decide(rows+extra,im,0))
+        self.assertFalse(logic.decide(rows[:2],im,0))
+        self.assertFalse(logic.decide(rows[:1]+rows[2:]+[('X',300,150)],im,0))
+
+    def test_guide_needs_both_diagonals(self):
+        import logic
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        rows=[('游玩指引',56,109),('最新情报',57,154),('查找攻略',56,200),('兑换道具',585,82)]
+        for i in range(23):im[13+i,734+i]=255
+        self.assertFalse(logic.decide(rows,im,0))
+        for i in range(23):im[13+i,756-i]=255
+        self.assertEqual(logic.decide(rows,im,0),[('关闭游玩指引',745,24)])
+        self.assertFalse(logic.decide(rows[:2],im,0))
+        self.assertFalse(logic.decide(rows+[('确定',380,300)],im,0))

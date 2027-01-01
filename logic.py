@@ -265,6 +265,18 @@ def decide(rows,im,age):
     crop=im[max(y-13,0):y+14,max(x-38,0):x+39]
     cv.imencode('.png',crop)[1].tofile(str(path))
   return [(label or s,x,y)]
+ if find('游玩指引',30,94,88,122):
+  if (not find('最新情报',30,138,88,169) or not find('查找攻略',30,184,88,216)
+      or has('是否|决定|取消|确认|确定|支付|购买|使用圣晶|续关')):return []
+  cross=im[13:36,734:757].min(axis=2)>170
+  if (cross.shape==(23,23) and cross.mean()<.42 and cross.diagonal().mean()>.70
+      and cross[:,::-1].diagonal().mean()>.70):return [('关闭游玩指引',745,24)]
+  return []
+ if find('游戏公告',350,10,418,34):
+  close=find('[X×✕✖]',735,10,759,33)
+  if (not close or not find('公告|维护|更新|故障',135,309,642,345)
+      or has('是否|决定|取消|确认|确定|支付|购买|使用圣晶|前往|领取|续关')):return []
+  return [('关闭游戏公告',*close[1:])]
  if find('从者资料更新[！!]',337,181,428,216):
   close=find('关闭',225,322,302,356)
   if (not close or not find('确认简介',464,322,544,356) or sum(s=='关闭' for s,_,_ in rows)!=1
