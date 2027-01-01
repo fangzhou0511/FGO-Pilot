@@ -340,6 +340,12 @@ class PublicTests(unittest.TestCase):
 
     def test_chapter_delivery_receipt(self):
         im=np.ones((432,768,3),np.uint8)
+        notice=[('终端',734,18),('通知',66,25),('可以兑换「主线物语虚数大海战',382,136),
+                ('上浮吧鹦鹉螺号」的关卡开放权了。',379,155),('※可免费兑换！',379,194),
+                ('只要完成兑换，就能游玩',385,233),('关闭',384,339)]
+        self.assertEqual(g.decide(notice,im,1),[('关闭主线物语开放说明',384,339)])
+        for word in ('关闭','兑换','使用圣晶石','决定'):
+            self.assertFalse(g.decide(notice+[(word,510,338)],im,1))
         info=[('终端',734,19),('免费条件达成',384,74),('达成免费条件之后，',377,245),
               ('免费兑换。',380,281),('关闭',384,338)]
         self.assertEqual(g.decide(info,im,1),[('关闭免费条件说明',384,338)])
