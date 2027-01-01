@@ -3045,3 +3045,15 @@ class Synergy(unittest.TestCase):
                 self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
             for name in ('夏洛克·福尔摩斯','莱昂纳多·达·芬奇'):
                 self.assertEqual(story_guests.identify(party.quest_key,name),name)
+
+    def test_atlantis_corday(self):
+        import logic
+        rows=[('返回',65,25),('单骑出击',383,27),('队伍确认',696,22),('自动使用',494,400),
+              ('关',531,409),('助战',105,118),('暗匿者',44,128),('战斗开始',700,403)]
+        for x in (200,320,450,570,690):
+            rows.extend([('非编成对象',x,213),('仅限助战',x,228),('可出击',x,243)])
+        with patch.object(party,'quest_key','3000506-1'):
+            self.assertEqual(logic.launch_formation(rows,None),[('开始任务',700,403)])
+            for i in range(len(rows)):
+                self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
+            self.assertFalse(logic.launch_formation(rows+[('圣晶石',320,220)],None))
