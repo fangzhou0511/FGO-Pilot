@@ -1,5 +1,5 @@
 import party_ai
-from session_state import MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO, INDIA_LOCKED
+from session_state import ATLANTIS_DUO, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO, INDIA_LOCKED
 import babylonia_choices
 import re
 from pathlib import Path
@@ -547,13 +547,18 @@ def decide(rows,im,age):
  return []
 
 def locked_pair(rows):
- """Handle the prologue duo only when both guests and all four locks agree."""
+ """Handle fixed duos only when both guests and all four locks agree."""
  from portable_vision import _blocked
- if party_ai.quest_key!='3000007-1' or _blocked(rows):return []
+ if _blocked(rows):return []
+ if party_ai.quest_key=='3000007-1':
+  pair=(('盾兵',44,128),('魔术师',164,126),('40级',54,322),('90级',173,322))
+ elif party_ai.quest_key in ATLANTIS_DUO:
+  pair=(('+助战',99,118),('+助战',220,118),('暗匿者',164,127),('100级',49,322),('45级',174,322))
+ else:return []
  def at(label,x,y):
   return sum(s==label and abs(u-x)<24 and abs(v-y)<11 for s,u,v in rows)==1
  if (not all(at(*r) for r in (('返回',65,25),('双人战',384,27),('队伍确认',695,21),
-               ('盾兵',44,128),('魔术师',164,126),('40级',54,322),('90级',173,322),
+               *pair,
                ('出击成员固定',81,213),('出击成员固定',201,213),
                ('关',531,409),('战斗开始',700,402)))
      or not all(at('只有助战',x,220) and at('可以出击',x,236) for x in (321,449,570,690))

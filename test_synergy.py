@@ -3057,3 +3057,18 @@ class Synergy(unittest.TestCase):
             for i in range(len(rows)):
                 self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
             self.assertFalse(logic.launch_formation(rows+[('圣晶石',320,220)],None))
+
+    def test_atlantis_orion_corday(self):
+        import logic
+        rows=[('返回',65,25),('双人战',385,26),('队伍确认',696,21),('关',531,409),
+              ('+助战',99,118),('+助战',220,117),('暗匿者',164,127),('100级',49,322),
+              ('45级',174,322),('战斗开始',700,403),('出击成员固定',80,212),('出击成员固定',200,212)]
+        for x in (321,449,570,690):
+            rows.extend([('只有助战',x,220),('可以出击',x,236)])
+        for key in logic.ATLANTIS_DUO:
+            with patch.object(party,'quest_key',key):
+                self.assertEqual(logic.launch_formation(rows,None),[('开始任务',700,402)])
+                for i in range(len(rows)):
+                    self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
+        with patch.object(party,'quest_key','3000007-1'):
+            self.assertFalse(logic.launch_formation(rows,None))
