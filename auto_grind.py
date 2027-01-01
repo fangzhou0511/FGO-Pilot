@@ -1630,6 +1630,11 @@ def golem_panel(im,x,phase):
  if x not in available:return [('收起御主技能',716,185)]
  return [('技能御主'+tactics.GOLEM[x][0],x,187)]
 
+def reserve_lord_enabled():
+ if party_ai.fixed_party or not party_ai.quest_key or not party_ai._can_switch():return False
+ if party_ai.own:return party_ai.borrowed_role=='ibuki_castoria'
+ return party_ai.borrowed_role in ('single','aoe') and not party_ai.lord_team()
+
 def lord_reserve(im,hp,ready,danger,now):
  for i,name in enumerate(frontline_names(im)):
   if not hp[i] or not name.endswith('领主洛格雷斯'):continue
@@ -1767,7 +1772,7 @@ def buffs(im):
   skill_times[544]=now
   master_plan=(544,min(low,key=hp.__getitem__),now)
   return [('展开御主技能',716,185)]
- if party_ai.ibuki_single_guest() or (party_ai.own and party_ai.borrowed_role=='ibuki_castoria'):
+ if reserve_lord_enabled() and not wait_opening(im):
   relief=lord_reserve(im,hp,ready,danger,now)
   if relief:return relief
  objective=captain_guard(im)

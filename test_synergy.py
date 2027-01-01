@@ -2472,3 +2472,14 @@ class Synergy(unittest.TestCase):
                 session=Session(root)
                 session.sent('开始任务',party)
                 self.assertEqual(session.state['party'],expected)
+
+    def test_lord_sub_in_standard_party(self):
+        import auto_grind as g
+        with patch.multiple(party,quest_key='3000125-3',borrowed_role='single',borrowed_name='奥斯曼狄斯',
+                            own=False,fixed_party=False),patch.object(party,'_can_switch',return_value=True):
+            self.assertTrue(g.reserve_lord_enabled())
+            party.fixed_party=True
+            self.assertFalse(g.reserve_lord_enabled())
+            party.fixed_party=False
+            with patch.object(party,'lord_team',return_value=13):
+                self.assertFalse(g.reserve_lord_enabled())
