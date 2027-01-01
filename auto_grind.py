@@ -524,6 +524,10 @@ def hand_pending(im,age,ready):
  return any((i in ready or tactics.hand_meter(im,i)) and not np_title(im,x)
             for i,x in enumerate((246,385,523)))
 
+def qin_guest():
+ return (party_ai.quest_key=='3000320-2' and party_ai.borrowed_class=='avenger'
+         and party_ai.norm(party_ai.borrowed_name)=='贞德alter')
+
 def ivan_break(im,cards,read):
  # A second damaging NP cannot hit the next bar. Require both the
  # remaining diamond and a nearly depleted bar, independently of OCR.
@@ -664,6 +668,10 @@ def choose(im,attack_hint=None):
  opener_hp=split_hand_hp(im) if (wave==1 and len(result)==1 and result[0][1]==246
                                 and not (danger or blocked or played or rescue)) else 0
  card_role='prologue_pair' if party_ai.quest_key in PROLOGUE_PAIR and tactics.living(im)==[0,1] else active_role()
+ if (result and not (blocked or played) and qin_guest() and tactics.qin_bar(im)
+     and any(p[1]==523 for p in result) and frontline_names(im)[2].endswith('贞德alter')):
+  result=[p for p in result if p[1]==523]
+  boosted=True
  break_limit=0
  if (result and not (danger or guarded or rescue or blocked or played or must_protect or future_team())
      and 'ocr' in globals() and not party_ai.russia_finale()):
@@ -790,6 +798,15 @@ def combo(im,hp,ready,danger,finish=False):
   pending=None if slot is None else (slot,now)
   info('配合 波次%s NP估计%s %s 目标%s',wave,npct,name,'无指定' if slot is None else slot+1)
   return [('技能'+name,x,349)]
+ if qin_guest() and all(hp) and guest_badge(im,2):
+  bar=tactics.qin_bar(im)
+  if bar and frontline_names(im)[2].endswith('贞德alter'):
+   labels={45:'女神的砂糖',341:'军师的指挥',288:'军师的忠言',97:'兽之驱动',235:'孔明单充',
+           478:'助战·龙之魔女',426:'助战·自我改造',532:'助战·泡影之梦'}
+   for x in tactics.qin_order(bar,2 in ready):
+    if x not in skill_times and (available(x) if x<400 else bright_button(im,x)):
+     return cast(x,labels[x],2 if x==235 else None)
+   return []
  if current in riders:
   ref=tactics.pic(riders[current])
   for slot,label in tactics.rider_skills(riders[current],wave==3,2 in ready,0 in ready,danger):

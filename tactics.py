@@ -1005,3 +1005,13 @@ def break_budget(best,colors,roles,crits,effective,resisted):
                 *dict(R=1.5,B=1,G=.8)[colors[x]]
                 *(1.5 if x in effective else .5 if x in resisted else 1)
                 *(2 if crits[x]==100 else 1) for x in best))
+
+def qin_order(bar,ready):
+ if bar==1:return (45,341,288,478,426)+(() if ready else (235,))
+ if bar==2:return (97,532,235)
+ return ()
+
+def qin_bar(im):
+ b,g,r=im[24:27,202:206].mean((0,1))
+ if b>135 and b>r+20:return 1 if g>55 and r<90 else 2
+ return 0

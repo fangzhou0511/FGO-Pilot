@@ -449,6 +449,8 @@ units = [(norm(n), norm(np), c, r) for n, np, c, r in read_index('units.json',[]
 
 def _identify(detail):
     name, _, np_name = norm(detail.rsplit('从者', 1)[-1]).partition('宝具')
+    if not units and name=='贞德alter' and np_name.startswith('咆哮吧吾之愤怒'):
+        return 'single','avenger'
     # A named character can have multiple roles (e.g. both Castorias).
     names = [u for u in units if u[0] == name]
     by_np = [u for u in units if len(u[1]) >= 3 and np_name.startswith(u[1])]
@@ -861,6 +863,7 @@ def choose(rows, im):
     # page one. Scope the retry to the exact recorded battle and support.
     arts_retry=ibuki and key and key==retry_stage and retry_support=='领主洛格雷斯'
     lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel or arts_retry) else 0
+    qin=(key=='3000320-2' and not fixed_party and target=='ruler' and desired=='single' and tries<8)
     if captain and tries<5:desired='single'
     options = []
     alternate = []
@@ -874,6 +877,11 @@ def choose(rows, im):
         detail = _detail(rows, y)
         kind, cls = _identify(detail)
         name, _, np_name = norm(detail.rsplit('从者',1)[-1]).partition('宝具')
+        if qin:
+            if (lv>=90 and (name,cls,kind)==('贞德alter','avenger','single')
+                    and (power:=re.match('咆哮吧吾之愤怒等级([2-5])(?![0-9])',np_name))):
+                options.append((lv+200+int(power[1])*10,y,kind,detail))
+            continue
         if lord:
             required=('坂田金时','黄金冲击','berserker','single') if lord==13 else ('领主洛格雷斯','如斯誓约胜利之剑','saber','aoe')
             if lv>=90 and (name,cls,kind)==(required[0],required[2],required[3]) and np_name.startswith(required[1]):
@@ -1037,6 +1045,10 @@ def choose(rows, im):
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if qin:
+        if tries==1:return [('筛选克制职阶',tab_x(im,None),77)]
+        if tries==8:return [('筛选狂阶',tab_x(im,'berserker'),77)]
+        return [('翻页找输出',350,351)]
     if lord:
         if tries==1:return [('筛选克制职阶',tab_x(im,'berserker' if lord==13 else 'saber'),77)]
         if tries==2:return [('翻页找输出',350,351)]

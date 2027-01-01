@@ -2958,3 +2958,18 @@ class Synergy(unittest.TestCase):
             party.tries=0
             party.retry_stage=''
             self.assertNotEqual(party.choose([],None),[('查找术呆',257,77)])
+
+    def test_qin_all_tab(self):
+        with patch.multiple(party,quest_key='3000320-2',mode='single',enemy='ruler',preferences={},
+                            fixed_party=False,tries=0,retry_stage=''),patch.object(party,'tab_x',return_value=91), \
+             patch.multiple(party,borrowed_name='',borrowed_class='',borrowed_role='',own=False):
+            self.assertEqual(party.choose([],None),[('筛选克制职阶',91,77)])
+            rows=[('100/102',80,240),('从者贞德〔Alter〕',240,285),('宝具咆哮吧，吾之愤怒等级3',260,311)]
+            self.assertEqual(party.choose(rows,None),[('高等级助战',335,270)])
+            self.assertEqual(party.borrowed_class,'avenger')
+
+    def test_qin_plan(self):
+        self.assertNotIn(235,tactics.qin_order(1,True))
+        self.assertIn(235,tactics.qin_order(1,False))
+        self.assertEqual(tactics.qin_order(2,False),(97,532,235))
+        self.assertEqual(tactics.qin_order(3,True),())
