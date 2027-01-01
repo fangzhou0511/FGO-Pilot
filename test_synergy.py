@@ -2528,3 +2528,48 @@ class Synergy(unittest.TestCase):
                 self.assertFalse(logic.launch_formation(rows+[(text,380,180)],None))
             party.quest_key='3000208-3'
             self.assertFalse(logic.launch_formation(rows,None))
+
+    def test_nordic_solo_burst(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.multiple(g,skill_times={},pending=None,master_plan=None), \
+             patch.object(g,'wave_pair',return_value=(1,2)) as wave, \
+             patch.object(g,'bright_button',return_value=True),patch.object(g,'match',return_value=1), \
+             patch.object(g.tactics,'pic',return_value=im):
+            def act(hp,ready):
+                return g.nordic_solo_step(im,[hp,0,0],ready,100)
+            self.assertEqual(act(1,[])[0][1],97)
+            self.assertFalse(act(1,[0]))
+            self.assertEqual(act(.7,[])[0][1],150)
+            act(.7,[])
+            self.assertEqual(g.master_plan,(544,0,100))
+            wave.return_value=(2,2)
+            self.assertEqual(act(.9,[0])[0][1],45)
+            for x in (650,596):
+                act(.9,[0])
+                self.assertEqual(g.master_plan,(x,0,100))
+            self.assertFalse(act(.9,[0]))
+
+    def test_unknown_guest_and_heal_target(self):
+        import auto_grind as g
+        import numpy as np
+        with patch.multiple(party,quest_key='3000208-2',preferences={},own=False,tries=0,
+                            borrowed_name='',borrowed_role='',borrowed_class=''):
+            rows=[('客将从者',189,138),('从者',163,177),('Unknown',254,175),('宝具',164,199)]
+            self.assertEqual(party.choose(rows,None),[('剧情助战',324,168)])
+            self.assertFalse(party.choose(rows+[('关闭',360,344)],None))
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.multiple(g,pending=(0,100),target_sent_at=0),patch.object(g.time,'monotonic',return_value=103), \
+             patch.object(g,'match',return_value=1),patch.object(g.tactics,'living',return_value=[0]), \
+             patch.object(g.tactics,'target_x',return_value=384),patch.object(g.cv,'imwrite'):
+            self.assertEqual(g.buffs(im),[('技能指定第1位',384,232)])
+
+    def test_dim_wisdom_icon(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[342:355,143:155]=(170,80,160)
+        self.assertFalse(g.bright_button(im,150))
+        self.assertTrue(g.dantes_wisdom(im))
+        self.assertFalse(g.dantes_wisdom(im//2))

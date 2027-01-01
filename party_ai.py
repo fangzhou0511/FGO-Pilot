@@ -781,6 +781,12 @@ def choose(rows, im):
     if not automatic:
         desired = selected
     key = _auto_encounter() if automatic else ''
+    if key=='3000208-2':
+        guests=[y for s,x,y in rows if '客将从者' in s and 140<x<450 and 112<y<369]
+        if (len(guests)!=1 or _detail(rows,guests[0]).partition('宝具')[0].removeprefix('从者').strip()!='Unknown'
+                or any(s in ('确定','取消','关闭','决定','提示') for s,_,_ in rows)):return []
+        tries,own,borrowed_role,borrowed_name,borrowed_class=0,False,'npc','Unknown',''
+        return [('剧情助战',324,guests[0]+30)]
     if napoleon_required():
         y=nordic_archer(rows)
         if y is None:

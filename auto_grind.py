@@ -10,7 +10,7 @@ from farm import Farm
 from portable_skills import PROTECTED as SKILL_RISK
 from functools import lru_cache
 from copy import deepcopy
-from session_state import Session, MASH_SURVIVAL, FIXED_FORMATIONS
+from session_state import Session, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO
 import cv2 as cv,numpy as np
 from rapidocr_onnxruntime import RapidOCR
 cv.setNumThreads(2)
@@ -1684,6 +1684,29 @@ def lord_step(im,team,hp,ready,danger,now):
  info('领主队%d NP%s 技能%s 目标%s',team,pct,title,target)
  return [(label,716,185)] if x>=544 else [(label,x,349)]
 
+def dantes_wisdom(im):
+ # The purple core is dimmer than the normal ready-button threshold.
+ b,g,r=cv.split(im[335:362,137:163].astype(np.int16))
+ return ((r>135)&(b>130)&(g<r-24)&(g<b-24)).sum()>=80
+
+def nordic_solo_step(im,hp,ready,now):
+ global pending,master_plan
+ if not hp[0] or any(hp[1:]):return []
+ pair=wave_pair(im)
+ final=pair==(2,2)
+ for x,label,enabled in ((97,'黄金律',True),(150,'困境的智慧',final or hp[0]<.8),
+                         (45,'钢铁的决意',final and (0 in ready or hp[0]<.5))):
+  if enabled and x not in skill_times and (bright_button(im,x) or x==150 and dantes_wisdom(im)):
+   skill_times[x]=now
+   pending=None
+   return [('技能'+label,x,349)]
+ for x,enabled in ((544,hp[0]<.82),(650,final or hp[0]<.65),(596,final and (0 in ready or hp[0]<.5))):
+  if enabled and x not in skill_times and match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])>.82:
+   skill_times[x]=now
+   master_plan=(x,0,now)
+   return [('展开御主技能',716,185)]
+ return []
+
 def buffs(im):
  global pending,master_plan,target_sent_at,ibuki_front
  now=time.monotonic()
@@ -1752,12 +1775,18 @@ def buffs(im):
   if x==544 and Path('samples/association_heal.png').is_file():
    ref=tactics.pic('association_heal')[170:204,527:561]
    if match(im[161:217,519:569],ref)>.93:
-    pending=None
-    return [('技能御主全体回复',544,187)]
+    # The two green heal icons can be indistinguishable. Preserve the intended
+    # recipient until the target screen or a return to battle resolves the cast.
+    pending=(slot,now)
+    skill_times['heal_prompt']=now
+    return [('技能御主回复',544,187)]
   if match(im[161:217,x-25:x+25],master_icons[x])>.89:
    pending=(slot,now)
    return [('技能御主'+{544:'治疗',596:'瞬间强化',650:'闪避'}[x],x,187)]
   return [('收起御主技能',716,185)]
+ if pending and pending[1]==skill_times.get('heal_prompt') and now-pending[1]>3:
+  pending=None
+ if party_ai.quest_key==NORDIC_SOLO:return nordic_solo_step(im,hp,ready,now)
  team=party_ai.lord_team()
  if team:return lord_step(im,team,hp,ready,danger,now)
  phase=party_ai.russia_finale()
