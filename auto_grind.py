@@ -2238,10 +2238,16 @@ def navigation_limit(history,label):
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
 
 def formation_notice(rows):
- title=any(s.startswith(('编成限制','无法满足编成条件','先发成员不足')) and 280<x<490 and 36<y<82 for s,x,y in rows)
+ guest=any(s in ('助战编制条件','助战编成条件') and 280<x<490 and 36<y<82 for s,x,y in rows)
+ title=guest or any(s.startswith(('编成限制','无法满足编成条件','先发成员不足')) and 280<x<490 and 36<y<82 for s,x,y in rows)
  if not title:return None
  body=''.join(s for s,x,y in rows if 95<x<675 and 90<y<205)
  close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]
+ if guest:
+  if (re.fullmatch('请将支援从者设置为首发队员[。.]?',body) and len(close)==1
+      and not any(re.search('确定|取消|是否|圣晶|支付|购买|决定|确认$|消耗(?!值)',s) and y>40 for s,x,y in rows)):
+   return [('关闭助战首发说明',*close[0])]
+  return []
  if ('不可作为候补队员出击' in body and len(close)==1
      and not any(re.search('确定|取消|圣晶石|支付|购买|决定',s) for s,x,y in rows)):
   return [('关闭候补限制',*close[0])]

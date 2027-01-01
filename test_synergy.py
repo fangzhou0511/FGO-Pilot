@@ -2734,3 +2734,12 @@ class Synergy(unittest.TestCase):
                 cd.return_value=0
                 self.assertEqual(g.master_panel(im,[1,1,1],[],151,g.master_plan),[('收起御主技能',716,185)])
                 self.assertNotIn('cd_refresh',g.skill_times)
+
+    def test_guest_frontline_notice(self):
+        import auto_grind as g
+        rows=[('队伍确认',695,22),('助战编制条件',384,59),('请将支援从者设置为首发队员。',378,150),
+              ('+助战',336,231),('+助战',427,231),('消耗值',51,362),('关闭',384,361)]
+        self.assertEqual(g.formation_notice(rows),[('关闭助战首发说明',384,361)])
+        for case in (rows[:-1],rows[:2]+rows[3:],rows+[('确定',530,360)],rows+[rows[-1]]):
+            self.assertEqual(g.formation_notice(case),[])
+        self.assertIsNone(g.formation_notice([rows[0]]))
