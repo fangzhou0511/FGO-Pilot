@@ -2988,3 +2988,15 @@ class Synergy(unittest.TestCase):
              patch.object(party,'tab_x',return_value=345),patch.object(party.Path,'is_file',return_value=True):
             self.assertEqual(party.lord_route(),13)
             self.assertEqual(party.choose([],None),[('筛选克制职阶',345,77)])
+
+    def test_mayall_caster(self):
+        with patch.multiple(party,quest_key='3000320-4',mode='single',enemy='assassin',preferences={},
+                            fixed_party=False,tries=0,borrowed_name='',borrowed_class='',borrowed_role='',own=False), \
+             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_portraits',return_value=[1,2]), \
+             patch.object(party,'tab_x',side_effect=lambda im,c:c),patch.object(party.Path,'is_file',return_value=True):
+            self.assertEqual(party.choose([],None)[0][1],'caster')
+            rows=[('100/100',80,240),('从者水妃摩根',240,285),('宝具孵化希望夏之水镜等级2',260,311)]
+            self.assertEqual(party.choose(rows,None),[('高等级助战',335,270)])
+            self.assertEqual(party.lord_team(),13)
+            self.assertEqual(party.borrowed_class,'caster')
+            self.assertEqual(party.borrowed_role,'aoe')

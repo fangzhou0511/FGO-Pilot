@@ -617,6 +617,8 @@ def choose(im,attack_hint=None):
   attacks=[p for x in priority for p in result if p[1]==x]
   if team==13 and wave in (1,2) and not (danger or rescue):attacks=[p for p in attacks if p[1]!=523]
   if attacks and wave in (1,2) and not (danger or rescue):attacks=attacks[:1]
+  if party_ai.mayall_caster() and len(attacks)==2 and tactics.qin_bar(im):
+   attacks=[attacks[-1] if tactics.qin_bar(im)==1 else attacks[0]]
   result=[p for p in result if p[1]==385 and (danger or wave==3)]+attacks
  else:
   result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
@@ -1755,6 +1757,17 @@ def lord_step(im,team,hp,ready,danger,now):
  if not {0,2}.intersection(ready) and dispel_window(im):
   available.discard(97)
   if team==12:available.discard(478)
+ if party_ai.mayall_caster():
+  bar=tactics.qin_bar(im)
+  order=(426,478,341,288,97) if bar==1 else (150,45,235) if bar==2 else (532,478,341,288,97,45,235,426)
+  labels={426:'助战·雨之国的妖精',478:'助战·逆境的魅力',532:'助战·最后的度假胜地',
+          341:'军师的指挥',288:'军师的忠言',97:'Rex Miroir',45:'Finis Dracon',150:'Ynys Gutrin',235:'孔明单充'}
+  for x in order:
+   if x not in available or (x==235 and 2 in ready) or (x==45 and 0 in ready):continue
+   pending=(2,now) if x==235 else None
+   skill_times[x]=now
+   return [('技能'+labels[x],x,349)]
+  return []
  plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
  if team==13 and (final or danger) and (not plan or plan[0] in (150,650)):
   move=borrowed_step(im,hp,ready,danger,waver=False,guest_pct=pct[2],allow_master=False)

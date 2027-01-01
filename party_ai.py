@@ -144,7 +144,12 @@ def lord_route():
     number=13 if len(last)==1 and mode=='single' else 12 if len(last)>1 and mode=='aoe' else 0
     return number if number and _portraits(number) else 0
 
+def mayall_caster():
+    return (_auto_encounter()=='3000320-4' and not own and borrowed_class=='caster'
+            and borrowed_role=='aoe' and borrowed_name in ('水妃摩根','雨之魔女梣'))
+
 def lord_team():
+    if mayall_caster():return lord_route()
     if own or borrowed_name not in ('坂田金时','领主洛格雷斯'):return 0
     number=lord_route()
     if number==13 and (borrowed_name,borrowed_class,borrowed_role)==('坂田金时','berserker','single'):return 13
@@ -453,6 +458,8 @@ units = [(norm(n), norm(np), c, r) for n, np, c, r in read_index('units.json',[]
 
 def _identify(detail):
     name, _, np_name = norm(detail.rsplit('从者', 1)[-1]).partition('宝具')
+    if (name,np_name.split('等级')[0]) in (('水妃摩根','孵化希望夏之水镜'),('雨之魔女梣','圣剑遥远梦之遗痕')):
+        return 'aoe','caster'
     if not units and name=='贞德alter' and np_name.startswith('咆哮吧吾之愤怒'):
         return 'single','avenger'
     # A named character can have multiple roles (e.g. both Castorias).
@@ -868,6 +875,8 @@ def choose(rows, im):
     arts_retry=ibuki and key and key==retry_stage and retry_support=='领主洛格雷斯'
     lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel or arts_retry) else 0
     qin=(key=='3000320-2' and not fixed_party and target=='ruler' and desired=='single' and tries<8)
+    mayall=key=='3000320-4' and tries<6 and lord_route()==13
+    if mayall:desired='aoe'
     if captain and tries<5:desired='single'
     options = []
     alternate = []
@@ -881,6 +890,11 @@ def choose(rows, im):
         detail = _detail(rows, y)
         kind, cls = _identify(detail)
         name, _, np_name = norm(detail.rsplit('从者',1)[-1]).partition('宝具')
+        if mayall:
+            if (lv>=100 and name in ('水妃摩根','雨之魔女梣') and cls=='caster' and kind=='aoe'
+                    and re.match(r'(孵化希望夏之水镜|圣剑遥远梦之遗痕)等级[2-5](?!\d)',np_name)):
+                options.append((lv+200,y,kind,detail))
+            continue
         if qin:
             if (lv>=90 and (name,cls,kind)==('贞德alter','avenger','single')
                     and (power:=re.match('咆哮吧吾之愤怒等级([2-5])(?![0-9])',np_name))):
@@ -1049,6 +1063,10 @@ def choose(rows, im):
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if mayall:
+        if tries==1:return [('筛选克制职阶',tab_x(im,'caster'),77)]
+        if tries==6:return [('筛选狂阶',tab_x(im,'berserker'),77)]
+        return [('翻页找输出',350,351)]
     if qin:
         if tries==1:return [('筛选克制职阶',tab_x(im,None),77)]
         if tries==8:return [('筛选狂阶',tab_x(im,'berserker'),77)]
