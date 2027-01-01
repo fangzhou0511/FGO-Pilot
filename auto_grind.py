@@ -478,6 +478,25 @@ def np_title(im,x):
  gold=(r>205)&(g>173)&(b<181)&(b>45)
  return gold.sum()>210 and (r<55).sum()>450
 
+def glint_guest_np(im,names):
+ # A moving highlight can wash out the black strokes. Require a current
+ # full gauge, its digits, the live servant and two exact title readings.
+ if (party_ai.own or party_ai.fixed_party or party_ai.borrowed_role not in ('single','aoe')
+     or 'ocr' not in globals() or not tactics.hand_meter(im,2) or tactics.unable(im,523,124)):return ''
+ b,g,r=cv.split(im[126:176,463:583])
+ if ((r>205)&(g>173)&(b<181)&(b>45)).sum()<=210:return ''
+ actor=party_ai.norm(party_ai.borrowed_name)
+ if not actor or re.split(r'\d+',party_ai.norm(names[2]))[-1]!=actor:return ''
+ titles={np for n,np,cls,role in party_ai.units if n==actor and len(np)>=4
+         and cls==party_ai.borrowed_class and role==party_ai.borrowed_role}
+ if (actor,party_ai.borrowed_class,party_ai.borrowed_role)==('坂田金时','berserker','single'):
+  titles.add('黄金冲击')
+ if len(titles)!=1 or not 100<=charge_digits(im,[2]).get(2,0)<=300:return ''
+ windows=[im[142:170,470:576],im[139:171,465:581]]
+ reads=ocr.text_rec([cv.resize(c,None,fx=3,fy=3,interpolation=cv.INTER_CUBIC) for c in windows])[0]
+ if not reads or len(reads)!=2 or not all(score>=.92 and party_ai.norm(s) in titles for s,score in reads):return ''
+ return next(iter(titles))
+
 def hand_pending(im,age,ready):
  # Both corner controls appear before any cards. Take an earlier look
  # only when the faces have arrived. Never infer a tap from a full gauge.
@@ -508,15 +527,22 @@ def choose(im,attack_hint=None):
   for x in (246,385,523):
    if x in held or any(abs(x-p[1])<60 for p in result):continue
    if match(im[107:199,x-65:x+65],t)>.74:
-    if save and not (rescue and x==523):held.add(x)
+    if save and wave!=3 and not (rescue and x==523):held.add(x)
     else:result.append((name,x,113))
     break
+ names=None
  for i,x in enumerate((246,385,523)):
   if x in held or any(abs(x-p[1])<60 for p in result):continue
   if match(im[103:195,x-67:x+67],melu)>.78:
    result.append(('尚未知晓的无垢湖光',x,113))
   elif (i in charged or tactics.hand_meter(im,i)) and np_title(im,x):
    result.append(('就绪宝具',x,113))
+  elif i==2 and not party_ai.own and tactics.hand_meter(im,2) and 'ocr' in globals():
+   names=frontline_names(im)
+   title=glint_guest_np(im,names)
+   if title:
+    result.append((title,x,113))
+    info('宝具亮光复核 读数、助战和宝具名一致 %s',title)
  if match(im[109:197,180:315],beast_np)>.70:
   result=[('兽冠',246,113)]+[p for p in result if p[1]!=246]
  if (danger or result) and Path('samples/waver_combo.png').is_file():
@@ -561,7 +587,17 @@ def choose(im,attack_hint=None):
  prepare_single=(wave==3 and not party_ai.own and party_ai.mode=='single'
                  and active_role()=='single' and not danger)
  orion_duel=party_ai.borrowed_role=='crit' and party_ai.quest_key in ('1000630-1','1000631-2')
- boosted=must_protect or guarded or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
+ burst=(wave==3 and not (party_ai.own or party_ai.fixed_party or blocked or played)
+        and active_role()=='single' and any(x==523 and name!='石兵八阵' for name,x,_ in result))
+ dual=False
+ if burst:
+  names=names or frontline_names(im)
+  # A backup entering the guest's old position cannot inherit NP priority.
+  actor=party_ai.norm(party_ai.borrowed_name)
+  burst=bool(actor and re.split(r'\d+',names[2])[-1]==actor)
+  dual=(burst and (actor,party_ai.borrowed_class)==borrowed_skills.KINTOKI
+        and names[0].endswith('伊吹童子') and names[1].endswith('诸葛孔明'))
+ boosted=must_protect or guarded or burst or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
  cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
           and hold_for_boss(im,wave,danger,rescue))
  drain=(danger and not (blocked or played or rescue or party_ai.own)
@@ -573,7 +609,7 @@ def choose(im,attack_hint=None):
                                 and not (danger or blocked or played or rescue)) else 0
  card_role='prologue_pair' if party_ai.quest_key in PROLOGUE_PAIR and tactics.living(im)==[0,1] else active_role()
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,card_role,boosted,blocked,played,
-                           ibuki_team=ibuki_front and party_ai.own,
+                           ibuki_team=ibuki_front and party_ai.own,dual=dual,
                            defensive_arts=bool(must_protect or guarded or (future_team() and skill_times.get('future_turn') in (2,3))),
                            cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp,opener_hp=opener_hp)
  if opener_hp and not result:info('双输出 首波单敌%d HP，金时克制三连，保留水伊吹宝具',opener_hp)

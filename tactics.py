@@ -390,6 +390,31 @@ def weighted(values,roles):
  # Heuristic attack and buff estimates. Unknown servants keep neutral weights.
  return {x:v*{'attacker':1.18,'helper':.73}.get(roles.get(x),1) for x,v in values.items()}
 
+def dual_np_values(im,values,owners,roles):
+ # Caller has verified Ibuki, Waver and an attacking guest. No guess if
+ # the three portraits overlap or the only known group is the guest's.
+ baseline=weighted(values,roles)
+ groups=set(owners.values())
+ if len(groups)!=2 or 'attacker' in roles.values():return baseline
+ helpers={owners[x] for x in XS if roles[x]=='helper'}
+ if not helpers:
+  # Public build without portrait templates. The blue hair and Waver's
+  # dark fringe + orange coat must agree within both complete groups.
+  light=set()
+  for x in XS:
+   h,s,v=cv.split(cv.cvtColor(im[249:303,x-31:x+31],cv.COLOR_BGR2HSV))
+   dark=((h>=69)&(h<=114)&(s<130)&(v<100)).mean()
+   gold=((h>9)&(h<27)&(s>100)&(v>150)).mean()
+   blue=((h>83)&(h<122)&(s>90)&(v>130)).mean()
+   if dark>.34 and gold>.09:helpers.add(owners[x])
+   elif blue>.18 and dark<.06 and gold<.05:light.add(owners[x])
+   else:return baseline
+  if len(light)!=1 or light&helpers:return baseline
+ if len(helpers)!=1:return baseline
+ # Prefer a verified second damage dealer over a close support hit.
+ # A 100% Arts crit from Waver (2*.73) can still beat an unstarred Arts.
+ return {x:v*(.73 if owners[x] in helpers else 1.35) for x,v in values.items()}
+
 def card_color(a, x):
     # The colored cross/circle on each card survives differences in portraits.
     h, s, v = cv.split(cv.cvtColor(a[314:370, x-47:x+48], cv.COLOR_BGR2HSV))
@@ -577,14 +602,14 @@ def after_np(title,same,xs,values,roles,owners):
   # stronger crit. Compare every matching face before fixing the pair.
   if len(same)==2 and set(xs[:2])<=set(same):return xs
   pool=same
- elif (any(roles.values()) or title in ('兽冠','就绪宝具','尚未知晓的无垢湖光','伊吹御灵·八脉怒涛')
+ elif (any(roles.values()) or title in ('兽冠','就绪宝具','黄金冲击','尚未知晓的无垢湖光','伊吹御灵·八脉怒涛')
        or (owners[xs[0]]!=owners[xs[1]] and title in ('群攻宝具','五行山','誓约胜利之剑','摩根宝具'))):
   pool=XS
  else:
   return xs
  return sorted(sorted(pool,key=values.get,reverse=True)[:2],key=values.get)
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0,defensive_arts=False):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0,defensive_arts=False,dual=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -605,7 +630,7 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
      and len({owners[x] for x in XS if roles[x]=='helper'})==2):
   # Both helpers and all three portraits were identified on this hand.
   roles={x:roles[x] or 'attacker' for x in XS}
- values=weighted(values,roles)
+ values=dual_np_values(im,values,owners,roles) if dual else weighted(values,roles)
  if blocked or played:return restricted_hand(result,values,owners,crits,colors,roles,blocked,played)
  if defensive_arts and role=='ibuki_castoria' and (ibuki_team or not result):
   same=np_cards(im,523,owners) if result else ()

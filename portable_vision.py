@@ -14,7 +14,7 @@ import numpy as np
 
 from tactics import WAIT_ENEMY_NP, XS, faces, np_cards, select, pending_reinforcements, early_np, enemy_gauges, hand_meter, charge_chain
 from tactics import card_color as _color
-from tactics import card_roles, weighted, unable, locked_cards, played_cards, restricted_hand, rescue_single, hold_burst, drain_pair
+from tactics import card_roles, weighted, dual_np_values, unable, locked_cards, played_cards, restricted_hand, rescue_single, hold_burst, drain_pair
 
 NP_X = (246, 385, 523)
 UNSAFE = re.compile(
@@ -158,6 +158,16 @@ def inspect_cards(rows, im, templates=None):
     return cards
 
 
+def _gold_spark(rows):
+    """Confirm the slot, class and current charge even when the title glints."""
+    digits = [s for s,x,y in rows if 513<x<575 and 391<y<410 and s.endswith('%')]
+    return (len(digits)==1 and re.fullmatch(r'(?:[12][0-9]{2}|300)%',digits[0]) is not None
+            and any(s=='黄金冲击' and abs(x-523)<29 and 142<y<175 for s,x,y in rows)
+            and any(s in ('助战','+助战') and 530<x<589 and 56<y<89 for s,x,y in rows)
+            and any(s.endswith('坂田金时') and 447<x<565 and y>412 for s,x,y in rows)
+            and any(s=='狂战士' and 395<x<442 and y>412 for s,x,y in rows))
+
+
 def np_slots(rows, im, ready=None, templates=None):
     """Zero-based indices of visible NP cards. A full meter alone never causes a tap."""
     a = normalize(im)
@@ -172,7 +182,8 @@ def np_slots(rows, im, ready=None, templates=None):
         text = any(abs(u-x) < 61 and 122 <= y < 183 and len(s) >= 2
                    and s not in ('目标', '点击', '助战') for s, u, y in rows)
         charged = (ready is not None and i in ready) or hand_meter(a,i)
-        if gold >= 175 and ink >= 200 and (text or charged) and not unable(a,x,124,rows):
+        glint = i==2 and gold>210 and hand_meter(a,i) and _gold_spark(rows)
+        if (glint or (gold >= 175 and ink >= 200 and (text or charged))) and not unable(a,x,124,rows):
             slots.append(i)
     return slots
 
@@ -198,22 +209,31 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
     crits = {c.x: c.critical for c in cards}
     colors = {c.x: c.color for c in cards}
     roles = card_roles(a,owners,role,rows)
-    values = weighted(values,roles)
+    raw = values
+    values = weighted(raw,roles)
     blocked,played=locked_cards(a,rows),played_cards(a,rows)
     hand = select(values, owners, crits, colors, roles=roles, bonuses=not (blocked or played))
     chain = (not blocked and not played and roles[hand[0]]!='helper' and len({owners[x] for x in hand}) == 1
              and all(crits[x] == 100 for x in hand))
     threat=enemy_gauges(a)[0]
-    wave = next((int(s[0]) for s,x,y in rows if re.fullmatch('[12]/[23]0?',s)
-                 and s[0] < s[2] and 518 < x < 578 and y < 31), 0)
+    # On an illuminated card screen the thin slash sometimes reads as 1.
+    # Only interpret this inside the wave counter, never in the turn or HP.
+    counters={(int(s[0]),int(s[2])) for s,x,y in rows
+              if 518<x<578 and y<31 and re.fullmatch('[123][/1][123]0?',s) and s[0]<=s[2]}
+    current,total=next(iter(counters)) if len(counters)==1 else (0,0)
+    wave=current if current<total else 0
     early_wave = bool(wave)
     if not wave and any(pending_reinforcements(s) and 517 < x < 595 and 29 < y < 47
                         for s,x,y in rows):
         wave=1
     rescue = bool(wave and rescue_single(a, own, role))
     from party_ai import goetia_opening, wait_on_russia_hud
+    gold = not own and role=='single' and _gold_spark(rows)
+    final = not wave and current==total and total>0
+    burst = (final and not own and role=='single'
+             and any(s in ('助战','+助战') and 530<x<589 and 56<y<89 for s,x,y in rows))
     skip_np = (goetia_opening(quest) or wait_on_russia_hud(quest,rows)
-               or (chain and not (threat or rescue)))
+               or (chain and not (threat or rescue or burst)))
     slots = [] if skip_np else np_slots(rows, a, ready, templates)
     slots=[i for i in slots if NP_X[i] not in played]
     if slots:
@@ -224,7 +244,8 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
             supports=[]
         # Only a visible, usable and unplayed borrowed attack NP can break the chain.
         rescue = rescue and 2 in slots and 2 not in supports
-        if chain and not (rescue or (threat and supports)):
+        burst = burst and 2 in slots and 2 not in supports
+        if chain and not (burst or rescue or (threat and supports)):
             return [('普通指令卡', x, 300) for x in hand]
         if (threat and not (rescue or blocked or played) and 2 in slots and 2 not in supports
                 and hold_burst(a,wave,own,role,rows=rows)):
@@ -247,6 +268,10 @@ def decide(rows, im, ready=None, templates=None, *, role='', own=False, quest=''
         nps,normal=restricted_hand(nps,values,owners,crits,colors,roles,blocked,played)
         return nps+[('普通指令卡', x, 300) for x in normal]
     if slots:
+        if (gold and burst and 2 in slots and 2 not in supports
+                and any(s.endswith('伊吹童子') and 60<x<185 and y>412 for s,x,y in rows)
+                and any(s.endswith('诸葛孔明') and 251<x<372 and y>412 for s,x,y in rows)):
+            values=dual_np_values(a,raw,owners,roles)
         remaining = 3 - len(slots)
         same = np_cards(a, NP_X[slots[0]], owners) if len(slots) == 1 else []
         pool = (same if len(same) >= 2 and slots[0] not in supports

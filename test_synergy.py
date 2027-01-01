@@ -2172,3 +2172,112 @@ class Synergy(unittest.TestCase):
             self.assertFalse(logic.same_lesson(im,bad,747,20))
             self.assertFalse(logic.decide(rows+inset,bad,6))
         self.assertIsNone(logic.battle_lesson(inset,np.zeros_like(im)))
+
+    def test_bright_borrowed_np_rechecks_current_gauge_actor_and_title(self):
+        import auto_grind as g
+        import numpy as np
+        from unittest.mock import Mock
+        im=np.full((432,768,3),222,np.uint8)
+        im[133:171,476:573]=(80,219,249)
+        im[408,551:560]=(47,83,123)
+        self.assertFalse(g.np_title(im,523))
+        names=('等级90伊吹童子','等级90诸葛孔明','等级120坂田金时')
+        ocr=Mock()
+        def recognize(title='黄金冲击',score=.998,percent=116,party_names=names):
+            ocr.text_rec.return_value=([('黄金冲击',.99),(title,score)],None)
+            with patch.object(g,'charge_digits',return_value={2:percent}):
+                return g.glint_guest_np(im,party_names)
+        with patch.multiple(party,own=False,fixed_party=False,borrowed_name='坂田金时',
+                            borrowed_class='berserker',borrowed_role='single'), \
+             patch.object(g,'ocr',ocr,create=True):
+            self.assertEqual(recognize(),'黄金冲击')
+            self.assertFalse(recognize('黄金冲'))
+            self.assertFalse(recognize('夜狼死九·黄金疾走'))
+            self.assertFalse(recognize(score=.78))
+            self.assertFalse(recognize(percent=99))
+            self.assertFalse(recognize(party_names=(*names[:2],'等级90诸葛孔明')))
+            for key,value in (('borrowed_class','rider'),('own',True),('fixed_party',True),('borrowed_role','support')):
+                with patch.object(party,key,value):
+                    self.assertFalse(recognize())
+            with patch.object(tactics,'unable',return_value=True):
+                self.assertFalse(recognize())
+            with patch.object(tactics,'hand_meter',return_value=False):
+                self.assertFalse(recognize())
+            im[133:171,476:573]=220
+            self.assertFalse(recognize())
+
+    def test_two_attackers_after_gold_spark(self):
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        owners=dict(zip(tactics.XS,[77,77,384,384,77]))
+        roles=dict(zip(tactics.XS,['','','helper','helper','']))
+        raw=dict(zip(tactics.XS,[1.,1.5*1.3,1.8,1.8,.8*1.1]))
+        def play():
+            scores=tactics.dual_np_values(im,raw,owners,roles)
+            return tactics.after_np('黄金冲击',(),list(tactics.XS),scores,roles,owners)
+        self.assertEqual(play(),[77,231])
+        # Keep superior affinity, guaranteed criticals and genuine guest chains.
+        with patch.dict(raw,{77:.5,231:1.3,384:2.}):
+            self.assertEqual(play(),[384,231])
+        with patch.dict(raw,{384:2.}):
+            self.assertEqual(play(),[384,231])
+        with patch.dict(roles,{x:'' for x in tactics.XS}):
+            self.assertEqual(tactics.dual_np_values(im,raw,owners,roles),raw)
+        with patch.dict(owners,{77:7}):
+            self.assertEqual(tactics.dual_np_values(im,raw,owners,roles),tactics.weighted(raw,roles))
+        scores=tactics.dual_np_values(im,raw,owners,roles)
+        self.assertCountEqual(tactics.after_np('黄金冲击',[77,691],[231,384],scores,roles,owners),[77,691])
+
+    def test_portable_golden_spark_checks_badge_gauge_seals_and_wave(self):
+        from test_portable import sample_hand
+        import portable_vision as v
+        im,rows=sample_hand()
+        im[125:181,461:584]=220
+        im[142:169,478:568]=(80,219,249)
+        im[408,551:560]=(47,83,123)
+        proof=[('黄金冲击',524,158),('+助战',559,75),('等级120坂田金时',487,423),
+               ('狂战士',420,424),('116%',540,401)]
+        def read(extra=(),base=rows):
+            return v.decide(base+proof+list(extra),im,role='single')
+        self.assertEqual(v.np_slots(rows+proof,im),[2])
+        self.assertEqual(read()[0][1:],(523,113))
+        for counter in ('1/3','113','2/3','213'):
+            early=[(s.replace('3/3',counter),x,y) for s,x,y in rows]
+            self.assertTrue(all(y==300 for _,_,y in read(base=early)))
+        for counter in ('1/1','2/2','212','3/3'):
+            boss=[(s.replace('3/3',counter),x,y) for s,x,y in rows]
+            self.assertEqual(read(base=boss)[0][1:],(523,113))
+        for i in range(len(proof)):
+            self.assertFalse(v.np_slots(rows+proof[:i]+proof[i+1:],im))
+        for text,x,y in (('宝具封印',523,124),('无法行动',523,124),('圣晶石',270,155)):
+            self.assertFalse(v.np_slots(rows+proof+[(text,x,y)],im))
+        self.assertTrue(all(y==300 for _,_,y in read([('还剩8名',554,37)])))
+        with patch.object(v,'played_cards',return_value={523:1}):
+            self.assertFalse(any(y==113 for _,_,y in read()))
+        im[408,551:560]=235
+        self.assertFalse(v.np_slots(rows+proof,im))
+
+    def test_two_attackers_without_private_portraits(self):
+        from test_portable import sample_hand
+        import portable_vision as v
+        im,rows=sample_hand()
+        rows=rows[:3]+[('黄金冲击',524,158),('+助战',559,75),('等级120坂田金时',487,423),
+                       ('狂战士',420,424),('116%',540,401),('等级90诸葛孔明',298,423),
+                       ('等级90伊吹童子',106,423)]
+        im[125:181,461:584]=220
+        im[142:169,478:568]=(80,219,249)
+        im[408,551:560]=(47,83,123)
+        cards=[]
+        for x,c,r,o in zip(v.XS,'BRBBG',(0,30,80,80,10),(77,77,384,384,77)):
+            cards.append(v.Card(x,c,r,o,1.9))
+            if o==77:im[249:303,x-31:x+31]=(220,160,63)
+            else:
+                im[249:303,x-31:x+31]=(58,67,42)
+                im[289:303,x-31:x+31]=(12,173,221)
+        with patch.object(v,'inspect_cards',return_value=cards),patch.object(v,'np_cards',return_value=[]):
+            def pick(extra=rows):
+                return [x for _,x,_ in v.decide(extra,im,role='single')]
+            self.assertEqual(pick(),[523,77,231])
+            self.assertEqual(pick(rows[:-1]),[523,384,231])
+            im[249:303,46:108]=211
+            self.assertEqual(pick(),[523,384,231])
