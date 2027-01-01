@@ -629,7 +629,7 @@ def after_np(title,same,xs,values,roles,owners):
   return xs
  return sorted(sorted(pool,key=values.get,reverse=True)[:2],key=values.get)
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0,defensive_arts=False,dual=False):
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0,defensive_arts=False,dual=False,break_limit=0,break_log=None):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -664,6 +664,10 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
  # independent color evidence for a new Quick or Mighty bonus.
  bonuses=not result and all(card_color(im,x)==colors[x] for x in XS)
  best=select(values,owners,crits,colors,roles=roles,bonuses=bonuses)
+ if result and break_limit:
+  estimate=break_budget(best,colors,roles,crits,effective,resisted)
+  if break_log:break_log('多血条 HP%d 普攻估算%d %s',break_limit,estimate,'留宝具' if estimate>=break_limit else '继续爆发')
+  if estimate>=break_limit:return [],best
  if (ibuki_team and role=='ibuki_castoria' and not result and not cleanup and not finish_hp
      and not any(enemy_gauges(im)) and sum(1 for _ in _enemy_bars(im))>=2
      and not any(hand_meter(im,i) for i in range(3))):
@@ -976,3 +980,28 @@ _STRIP_REACTION = frozenset("""
 def strip_risk(key, wave, charged):
  marker=f'{key}:{wave}'
  return marker in _STRIP_SKILL or marker in _STRIP_REACTION or (charged and marker in _STRIP_NP)
+
+def break_hp(im,read):
+ bars=list(_enemy_bars(im))
+ if len(bars)!=1:return 0
+ x,_,red,_=bars[0]
+ if red is not None:return 0
+ # Next-bar diamond and visible change to the underlying bar within 25%.
+ b,g,r=im[36:39,x-47:x-44].mean((0,1))
+ if not (b>125 and r>90 and g<70):return 0
+ b,g,r=im[24:27,x-26:x-23].mean((0,1))
+ if not (r>120 and b<85 and g<65):return 0
+ hits=read([cv.resize(im[23:42,x-l:x+41],None,fx=4,fy=4,interpolation=cv.INTER_CUBIC) for l in (39,35)])[0]
+ if len(hits)!=2 or hits[0][0]!=hits[1][0] or min(h[1] for h in hits)<.91:return 0
+ s=hits[0][0]
+ if not re.fullmatch(r'[1-9]\d{0,2}|[1-9]\d?,\d{3}',s):return 0
+ hp=int(s.replace(',',''))
+ return hp if hp<=30000 else 0
+
+def break_budget(best,colors,roles,crits,effective,resisted):
+ # Discount uncertain crits completely. No bonus for buffs, Extra or overkill.
+ if not any(roles[x]=='attacker' for x in best):return 0
+ return int(sum((1750 if roles[x]=='attacker' else 850)
+                *dict(R=1.5,B=1,G=.8)[colors[x]]
+                *(1.5 if x in effective else .5 if x in resisted else 1)
+                *(2 if crits[x]==100 else 1) for x in best))

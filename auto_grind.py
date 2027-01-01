@@ -664,7 +664,18 @@ def choose(im,attack_hint=None):
  opener_hp=split_hand_hp(im) if (wave==1 and len(result)==1 and result[0][1]==246
                                 and not (danger or blocked or played or rescue)) else 0
  card_role='prologue_pair' if party_ai.quest_key in PROLOGUE_PAIR and tactics.living(im)==[0,1] else active_role()
+ break_limit=0
+ if (result and not (danger or guarded or rescue or blocked or played or must_protect or future_team())
+     and 'ocr' in globals() and not party_ai.russia_finale()):
+  break_limit=tactics.break_hp(im,ocr.text_rec)
+ if break_limit:
+  names=names or frontline_names(im)
+  if not all(x in (246,385,523) and names[(x-246)//139].endswith(
+      ('领主洛格雷斯','伊吹童子','坂田金时','迦摩','弗拉德三世','太空埃列什基伽勒','斯卡哈','摩根','莉莉丝','拿破仑'))
+      for _,x,_ in result):
+   break_limit=0
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,card_role,boosted,blocked,played,
+                           break_limit=break_limit,break_log=info,
                            ibuki_team=ibuki_front and party_ai.own,dual=dual,
                            defensive_arts=bool(must_protect or guarded or (future_team() and skill_times.get('future_turn') in (2,3))),
                            cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp,opener_hp=opener_hp)
@@ -2258,9 +2269,11 @@ def local_actions(im,waiting,age,attack_hint=None,last_action=''):
   if 'master_strip' not in skill_times:
    cd=None
    if 'ocr' in globals():
-    hits=ocr.text_rec([cv.resize(im[y:y+16,681:741],(240,64)) for y in (222,223)])[0]
-    if len(hits)==2 and hits[0][0]==hits[1][0] and min(h[1] for h in hits)>.85:
-     cd=mystic.cooldowns(hits[0][0])
+    hits=ocr.text_rec([cv.resize(im[y:y+16,l:r],((r-l)*4,64))
+                       for y,l,r in ((206,679,756),(207,679,756),(222,681,741),(223,681,741))])[0]
+    readings={mystic.cooldowns(a) for (a,c),(b,d) in zip(hits[::2],hits[1::2])
+              if a==b and min(c,d)>.85 and mystic.cooldowns(a)}
+    if len(readings)==1:cd=readings.pop()
    skill_times['master_strip']=cd
    if cd:info('御主剩余回合 %s',cd)
   if mystic.needs_panel(master_plan[0],skill_times['master_strip'],skill_times.get('master_available')):

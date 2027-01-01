@@ -2924,3 +2924,26 @@ class Synergy(unittest.TestCase):
         with patch.object(g,'ocr',reader,create=True),patch.object(g,'master_plan',None),patch.object(g,'skill_times',{}),patch.object(g,'plan_actions',plan),patch.object(g,'info'):
             self.assertEqual(g.local_actions(im,False,0)[0][0][0],'攻击')
             reader.text_rec.assert_called_once()
+
+    def test_break_budget(self):
+        xs=tactics.XS[:3]
+        colors=dict.fromkeys(xs,'R')
+        roles=dict.fromkeys(xs,'attacker')
+        crits=dict.fromkeys(xs,100)
+        estimate=tactics.break_budget(xs,colors,roles,crits,set(xs),set())
+        self.assertGreater(estimate,22000)
+        self.assertLess(tactics.break_budget(xs,colors,roles,dict.fromkeys(xs,50),set(),set()),22000)
+        self.assertEqual(tactics.break_budget(xs,colors,dict.fromkeys(xs,'helper'),crits,set(xs),set()),0)
+
+    def test_break_hp_evidence(self):
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        im[23:30,351:435]=(20,10,200)
+        im[23:30,351:361]=(200,28,145)
+        read=lambda cells:([('8,200',.99)]*2,0)
+        self.assertFalse(tactics.break_hp(im,read))
+        im[36:39,351:354]=(200,28,145)
+        self.assertEqual(tactics.break_hp(im,read),8200)
+        self.assertFalse(tactics.break_hp(im,lambda cells:([('8,200',.99),('8,209',.99)],0)))
+        im[23:30,200:284]=(20,10,200)
+        self.assertFalse(tactics.break_hp(im,read))
