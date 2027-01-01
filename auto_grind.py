@@ -11,7 +11,7 @@ from farm import Farm
 from portable_skills import PROTECTED as SKILL_RISK
 from functools import lru_cache
 from copy import deepcopy
-from session_state import Session, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO
+from session_state import Session, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO
 import cv2 as cv,numpy as np
 from rapidocr_onnxruntime import RapidOCR
 cv.setNumThreads(2)
@@ -2290,6 +2290,13 @@ def navigation_limit(history,label):
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
 
 def formation_notice(rows):
+ if party_ai.quest_key in SIN_DUO and any(s in ('编成条件','编成限制') and 280<x<490 and 36<y<82 for s,x,y in rows):
+  body=''.join(s for s,x,y in sorted(rows,key=lambda r:r[2]) if 355<x<415 and 90<y<280)
+  close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]
+  if (len(close)==1 and body.rstrip('。.') in ('请将玛修设置为首发队员','要进行本关卡请从持有从者中选择1骑并从支援从者中选择1骑进行编队')
+      and not any(re.search('确定|取消|是否|圣晶|支付|购买|决定',s) for s,_,_ in rows)):
+   return [('关闭双人战说明',*close[0])]
+  return []
  guest=any(s in ('助战编制条件','助战编成条件') and 280<x<490 and 36<y<82 for s,x,y in rows)
  title=guest or any(s.startswith(('编成限制','无法满足编成条件','先发成员不足')) and 280<x<490 and 36<y<82 for s,x,y in rows)
  if not title:return None

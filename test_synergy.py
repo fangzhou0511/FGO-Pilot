@@ -2787,3 +2787,22 @@ class Synergy(unittest.TestCase):
             self.assertFalse(g.waiting_for_skill('技能指定第3位',9))
         with patch.object(party,'quest_key','3000213-3'):
             self.assertFalse(g.waiting_for_skill('确认技能',9))
+
+    def test_sin_mash_duo_locks_and_notices(self):
+        import auto_grind as g
+        import logic
+        rows=[('返回',65,25),('双人战',384,27),('队伍确认',695,21),('盾兵',44,128),
+              ('枪兵',164,126),('关',531,409),('开始任务',700,403)]
+        for x in (321,449,570,690):
+            rows.extend([('限定2骑',x,220),('出击',x,235)])
+        with patch.multiple(party,quest_key='3000305-2',borrowed_name='莲偶'):
+            for title,body in [('编成限制','请将玛修设置为首发队员。'),
+                               ('编成条件','要进行本关卡请从持有从者中选择1骑并从支援从者中选择1骑进行编队')]:
+                dlg=[(title,384,57),(body,384,150),('限定2骑',323,220),('出击',321,236),('关闭',384,360)]
+                self.assertEqual(g.formation_notice(dlg),[('关闭双人战说明',384,360)])
+                self.assertFalse(g.formation_notice(dlg+[('确定',500,350)]))
+                self.assertFalse(logic.launch_formation(rows+dlg,None))
+            self.assertEqual(logic.launch_formation(rows,None),[('开始任务',700,403)])
+            self.assertFalse(logic.launch_formation(rows[:-1],None))
+            with patch.object(party,'borrowed_name','孔明'):
+                self.assertFalse(logic.launch_formation(rows,None))
