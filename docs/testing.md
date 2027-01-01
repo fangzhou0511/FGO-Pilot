@@ -1,5 +1,9 @@
 # 发布前验证
 
+## 0.1.165 · 马亚尔红卡
+
+[关卡资料](https://fgo.gamepress.gg/quest/section-16-crimson-beauty-under-moon-44)。回归覆盖有第 XIII 队时优先红卡，缺队伍模板时不强制术呆。
+
 ## 0.1.164 · 马亚尔重试
 
 仅限同关暗匿者、金时失败、自动单体和可核验的 XV 队。

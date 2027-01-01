@@ -131,6 +131,10 @@ def _can_switch():
 def lord_route():
     key=_auto_encounter()
     q=BOSSES.get(key,{})
+    if (key=='3000320-4' and mode=='single' and enemy=='assassin' and not fixed_party
+            and preferences.get('support','auto')=='auto' and _can_switch()
+            and (ROOT/'samples/lord_ready').is_file() and len(_portraits(13))==2):
+        return 13
     if (not key or fixed_party or preferences.get('support','auto')!='auto'
             or not _can_switch() or q.get('war',0)<301 or q.get('waves') not in (2,3)
             or russia_mixed() or russia_finale() or napoleon_required() or sigurd_duel() or shuffled_guest()
@@ -791,9 +795,8 @@ def choose(rows, im):
     if not automatic:
         desired = selected
     key = _auto_encounter() if automatic else ''
-    sin_switch=(key,target,retry_support) in {
-        ('3000320-2','ruler','莉莉丝'),('3000320-4','assassin','坂田金时')}
-    if (sin_switch and key==retry_stage and not fixed_party and desired=='single'
+    if (key=='3000320-2' and key==retry_stage and retry_support=='莉莉丝'
+            and not fixed_party and target=='ruler' and desired=='single'
             and _can_switch() and len(_portraits(15))==2):
         desired='castoria'
     if key=='3000208-2':

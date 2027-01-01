@@ -2974,13 +2974,17 @@ class Synergy(unittest.TestCase):
         self.assertEqual(tactics.qin_order(2,False),(97,532,235))
         self.assertEqual(tactics.qin_order(3,True),())
 
-    def test_sin_tree_retry(self):
-        key='3000320-4'
-        with patch.multiple(party,quest_key=key,mode='single',enemy='assassin',preferences={},
-                            fixed_party=False,tries=0,retry_support='坂田金时',retry_stage=key), \
-             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_portraits',return_value=[1,2]), \
+    def test_sin_tree_no_forced_arts_retry(self):
+        with patch.multiple(party,quest_key='3000320-4',mode='single',enemy='assassin',preferences={},
+                            fixed_party=False,tries=0,retry_support='坂田金时',retry_stage='3000320-4'), \
+             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_portraits',return_value=[]), \
              patch.object(party,'tab_x',return_value=257):
-            self.assertEqual(party.choose([],None),[('查找术呆',257,77)])
-            party.tries=0
-            party.retry_stage=''
             self.assertNotEqual(party.choose([],None),[('查找术呆',257,77)])
+
+    def test_mayall_red(self):
+        with patch.multiple(party,quest_key='3000320-4',mode='single',enemy='assassin',preferences={},
+                            fixed_party=False,tries=0,retry_support='坂田金时',retry_stage='3000320-4'), \
+             patch.object(party,'_can_switch',return_value=True),patch.object(party,'_portraits',return_value=[1,2]), \
+             patch.object(party,'tab_x',return_value=345),patch.object(party.Path,'is_file',return_value=True):
+            self.assertEqual(party.lord_route(),13)
+            self.assertEqual(party.choose([],None),[('筛选克制职阶',345,77)])
