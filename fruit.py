@@ -53,3 +53,20 @@ def fruit(rows):
    return [(s,x,y) for s,x,y in rows if s in ('恢复行动力','恢复AP','前往恢复') and y>180][:1]
   return []
  return []
+
+def apple_list(rows):
+ """Only the anchored, unscrolled item picker can propose an apple tap."""
+ def one(pattern,x,y,dx=32):
+  return sum(abs(u-x)<dx and abs(v-y)<10 and re.fullmatch(pattern,s) is not None
+             for s,u,v in rows)==1
+ if any(re.search('确认|是否|决定|取消|使用|支付|购买|复活|召唤|续关|充值|消耗数|回复后|兑换(?!青铜树苗)',s)
+        for s,_,_ in rows):return []
+ if (not one('行动力回复',384,32) or not one('消耗道具回复行动力',384,49)
+     or not one('关闭',384,371) or not one('圣晶石',300,88)
+     or sum(bool(re.search('圣[晶品]|聖晶|晶石',s)) for s,_,_ in rows)!=1):return []
+ for name,y,rate in [('圣晶石',88,100),('黄金果实',177,100),('白银果实',266,50)]:
+  if (not one(name,305,y) or not one(r'\d+个持有',545,y)
+      or not one(fr'消耗1个[，,]回复行动力{rate}%[（(]\+\d+[）)]',384,y+36)):return []
+ for name,y in [('白银果实',266),('黄金果实',177)]:
+  if name in permitted and one(r'[1-9]\d*个持有',545,y):return [('补体力'+name,309,y)]
+ return []

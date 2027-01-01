@@ -2318,3 +2318,18 @@ class Synergy(unittest.TestCase):
                 self.assertEqual(party.lord_team(),12)
                 party.BOSSES['3000204-4']['end'].append(('y','archer',12345))
                 self.assertFalse(party.lord_team())
+
+    def test_apple_item_picker_never_targets_quartz(self):
+        import fruit
+        rows=[('行动力回复',384,32),('消耗道具回复行动力',384,49),('关闭',384,371)]
+        for name,y,rate in [('圣晶石',88,100),('黄金果实',177,100),('白银果实',266,50)]:
+            rows.extend([(name,309,y),('3个持有',545,y),(f'消耗1个，回复行动力{rate}%（+60）',384,y+36)])
+        with patch.object(fruit,'permitted',set(fruit.NAMES)):
+            self.assertEqual(fruit.apple_list(rows),[('补体力白银果实',309,266)])
+            for i in range(len(rows)):self.assertFalse(fruit.apple_list(rows[:i]+rows[i+1:]))
+            for word in ('购买','决定','确认','圣晶石','使用圣晶石','是否执行','支付'):
+                self.assertFalse(fruit.apple_list(rows+[(word,309,266)]))
+            fruit.permitted.remove('白银果实')
+            self.assertEqual(fruit.apple_list(rows),[('补体力黄金果实',309,177)])
+            fruit.permitted.clear()
+            self.assertFalse(fruit.apple_list(rows))

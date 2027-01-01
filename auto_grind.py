@@ -2291,6 +2291,10 @@ def main():
      party_ai.quest_key=party_ai.scene_key=party_ai.borrowed_role=party_ai.borrowed_name=party_ai.borrowed_class=''
      party_ai.own=False
      party_ai.tries=party_ai.waves=0
+   if reason=='圣晶石保护' and not exclusive and not acts and recovery_moves is None:
+    apples_only=fruit.apple_list(rows)
+    if apples_only:
+     acts,modal,reason=apples_only,True,''
    support_snapshot=party_ai.support_state() if any('助战选择' in s for s,_,_ in rows) else None
    roll=(not reason and not exclusive and recovery_moves is None and not acts
          and credits.observe(state,rows,im,now))
