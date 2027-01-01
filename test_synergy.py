@@ -2080,3 +2080,55 @@ class Synergy(unittest.TestCase):
             session.sent('高等级助战',party)
             session.sent('主线任务',party)
             self.assertEqual(Session(root).state['support_levels'],[])
+
+    def test_only_the_matching_story_archer_is_selected(self):
+        def line(name,np,y,split=False):
+            anchor=[('客将从者',190,y)]
+            if split:
+                return anchor+[('从者',165,y+42),(name,280,y+41),('宝具',165,y+62),(np+'等级4A',298,y+63)]
+            return anchor+[('从者'+name,250,y+41),('宝具'+np+'等级4',282,y+67)]
+        valk=line('布伦希尔德','直至死亡拆散两人',118)
+        guest=line('拿破仑','高歌凯旋之虹弓',252,True)
+        cases=[('3000207-4',6,4,[('saber',307450)]),
+               ('3000213-4',12,4,[('lancer',124072),('saber',167700)]),
+               ('3000213-5',12,5,[('saber',237575)])]
+        for key,section,phase,foes in cases:
+            q=dict(war=302,waves=1,section=section,phase=phase,end=[['',c,h] for c,h in foes])
+            with patch.multiple(party,quest_key=key,mode='single' if len(foes)==1 else 'aoe',
+                    waves=1,enemy='saber',fixed_party=False,preferences={},own=False,BOSSES={key:q},
+                    tries=0,borrowed_role='',borrowed_name='',borrowed_class='',borrowed_levels=()):
+                self.assertTrue(party.napoleon_required())
+                for bad in (valk,guest[:-1],line('拿破仑','黄金冲击',138),guest+line('拿破仑','高歌凯旋之虹弓',118),
+                            [('120/120',69,118)]+guest,[('取消',380,340)]+guest):
+                    self.assertEqual(party.choose(bad,None),[])
+                    self.assertEqual(party.support_state(),(0,False,'','','',()))
+                good=guest if section==6 else valk+guest
+                self.assertEqual(party.choose(good,None),[('剧情助战',324,282)])
+                self.assertEqual(party.support_state()[1:5],(False,'aoe','拿破仑','archer'))
+                self.assertEqual(party.choose(line('拿破仑','高歌凯旋之虹弓',137),None),[('剧情助战',324,167)])
+                for change in [dict(BOSSES={key:dict(q,war=301)}),dict(BOSSES={key:dict(q,phase=3)}),
+                               dict(BOSSES={key:dict(q,end=[])}),dict(waves=3),dict(quest_key='3000207-3'),
+                               dict(preferences={'mode':'farm'}),dict(preferences={'support':'single'})]:
+                    with patch.multiple(party,**change):
+                        self.assertFalse(party.napoleon_required())
+
+    def test_napoleon_checks_team_np_and_charge_separately(self):
+        key=b.identify('拿破仑','archer','弓兵等级80拿破仑')
+        self.assertEqual(key,('拿破仑','archer'))
+        self.assertIsNone(b.identify('拿破仑','archer','枪兵等级80布伦希尔德'))
+        step=lambda pct,slots,ready=(),wave=3:b.plan(key,'aoe',wave,ready,pct,slots,levels=(10,10,8),ally_damage=True)
+        self.assertEqual(b.charge_amount(key,3,'可能性之光',20,(10,10,8)),27)
+        self.assertTrue(b.waver_target(key,'aoe',3,[],43,{3},levels=(10,10,8)))
+        self.assertFalse(b.waver_target(key,'aoe',3,[],42,{3},levels=(10,10,8)))
+        self.assertIsNone(step(72,{1,2,3}))
+        self.assertEqual(step(73,{1,2,3},[0]),(3,b.PREFIX+'可能性之光'))
+        self.assertEqual(step(100,{1,2,3},[2]),(1,b.PREFIX+'凯旋的魅力'))
+        self.assertIsNone(step(100,{3},[2]))
+        self.assertIsNone(step(35,{1,2,3},[1]))
+        self.assertIsNone(b.plan(key,'aoe',3,[0],35,{1,2,3}))
+        self.assertIsNone(step(35,{1,2,3},[0],1))
+        self.assertEqual(step(35,{1,2,3},[0])[0],1)
+        label=step(35,{2,3},[0])[1]
+        for title in ('火力支援（炮） B+','宏伟军团 A'):
+            self.assertTrue(b.matches(label,[(title+' 等级10',330,150),('充能时间5',550,151)]))
+        self.assertFalse(b.matches(label,[('火力支援 B+',330,150),('充能时间5',550,151)]))

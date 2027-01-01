@@ -41,6 +41,7 @@ ARCHER_ARTORIA = ('阿尔托莉雅·潘德拉贡', 'archer')
 KINTOKI = ('坂田金时', 'berserker')
 EURYALE = ('尤瑞艾莉', 'archer')
 ORION = ('俄里翁', 'archer')
+NAPOLEON = ('拿破仑','archer')
 KAMA = ('迦摩', 'assassin')
 KAMA_OC = PREFIX+'女神的恩惠'
 LILITH = ('莉莉丝', 'berserker')
@@ -57,7 +58,7 @@ def kintoki_waver(percent, self_ready):
 # Only use a level curve checked for this skill. Other skills retain their
 # reviewed floor, even if the name or class looks similar.
 _CURVES = {
-    '地球心律': 1, '吻魔': 2,
+    '地球心律': 1, '吻魔': 2, '可能性之光': 1,
     '如丑陋之恋': 2,
     '动物会话': 2, '沙滩启示录': 2, '渴望的魅力': 1, '龙之心': 1,
     '千里眼（超越）': 1, '闪耀之路': 1, '天魔波旬': 2, '民之睿智': 2,
@@ -203,7 +204,7 @@ def master_bridge(key, role, wave, ready, percent, available, *, levels=(), wave
 
 
 def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=False, levels=(),
-         ciel_duel=False, sigurd=False):
+         ciel_duel=False, sigurd=False, ally_damage=False):
     """Use the same wave policy as card selection. Re-read NP after each tap."""
     if not may_fire(key,role,wave,ready,danger,rescue):
         return None
@@ -252,6 +253,13 @@ def plan(key, role, wave, ready, percent, available, danger=False, *, rescue=Fal
                 continue
             priority = (kind != 'mixed', amount)
         candidates.append((priority, slot, titles))
+    # The first damage dealer can use Napoleon's team ATK and NP buffs
+    # even when the guest can't fire. A ready Waver alone isn't a burst.
+    if (not candidates and key==NAPOLEON and wave==3 and role=='aoe'
+            and ally_damage and 0 in ready and not full):
+        for slot,titles,kind,_,_ in RULES[key]:
+            if kind=='buff' and slot in available:
+                return slot,PREFIX+'/'.join(titles)
     if not candidates:
         return None
     _, slot, _ = min(candidates, key=lambda row: row[0])

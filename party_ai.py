@@ -470,6 +470,48 @@ SIGURD_DUELS={
 }
 
 
+# These three Nordic battles lock the support list. 6-4 also needs the
+# player's Ortinax Mash in front, checked separately from NPC selection.
+NORDIC_GUESTS={
+    '3000207-4':(6,4,[('saber',307450)]),
+    '3000213-4':(12,4,[('lancer',124072),('saber',167700)]),
+    '3000213-5':(12,5,[('saber',237575)]),
+}
+
+
+def napoleon_required():
+    key=_auto_encounter()
+    if key not in NORDIC_GUESTS or preferences.get('support','auto')!='auto':
+        return False
+    section,phase,foes=NORDIC_GUESTS[key]
+    q=BOSSES.get(key,{})
+    return (q.get('war')==302 and q.get('section')==section and q.get('phase')==phase
+            and q.get('waves')==waves==1 and enemy=='saber'
+            and mode==('single' if len(foes)==1 else 'aoe')
+            and sorted((c,hp) for _,c,hp in q.get('end',[]))==foes)
+
+
+def nordic_archer(rows):
+    """Read both the name and NP in one NPC row. Never infer the order."""
+    if any((x<135 and 112<y<390 and re.search(r'\d{2,3}[/／]\d+',s))
+           or s in ('决定','取消','确定','关闭','好友申请','提示') for s,x,y in rows):
+        return None
+    anchors=[y for s,x,y in rows if s=='客将从者' and 140<x<450 and 110<y<395]
+    if not 1<=len(anchors)<=2 or max(anchors)-min(anchors)<89*(len(anchors)-1):
+        return None
+    matches=[]
+    for y in anchors:
+        if not 112<y<335:
+            continue
+        def line(low,high):
+            return norm(''.join(s for s,x,v in sorted(rows,key=lambda r:r[1])
+                                if 140<x<500 and low<=v-y<=high))
+        if (line(32,53)=='从者拿破仑' and
+                re.fullmatch('宝具高歌凯旋之虹弓(?:等级4[a-z]?)?',line(54,84))):
+            matches.append(y)
+    return matches[0] if len(matches)==1 else None
+
+
 def sigurd_duel():
     key=_auto_encounter()
     if (key not in SIGURD_DUELS or fixed_party or own or mode!='single'
@@ -703,6 +745,13 @@ def choose(rows, im):
     if not automatic:
         desired = selected
     key = _auto_encounter() if automatic else ''
+    if napoleon_required():
+        y=nordic_archer(rows)
+        if y is None:
+            return []
+        tries,own,borrowed_role,borrowed_name,borrowed_class=0,False,'aoe','拿破仑','archer'
+        info('限定助战 依据从者和宝具选择拿破仑')
+        return [('剧情助战',324,y+30)]
     priority = CAMELOT_CLASSES.get(key, ())
     strict_duel=((key in SOLOMON_DUELS or any(key==r[0] for r in RUSSIA_BRANCHES.values()))
                  and desired=='single' and not fixed_party

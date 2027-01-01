@@ -1381,8 +1381,11 @@ def borrowed_step(im,hp,ready,danger,*,waver=False,guest_pct=None,allow_master=F
   master_plan=(596,guest,now,'charge_only')
   info('联合充能 %s NP约%d%% 核验灵子转让后再计算',key[0],pct)
   return [('展开御主技能',716,185)]
+ ally_damage=(key==borrowed_skills.NAPOLEON and wave==3 and guest==2 and hp[0]
+              and 0 in ready and 2 not in ready
+              and frontline_names(im)[0].endswith(('太空埃列什基伽勒','伊吹童子')))
  step=borrowed_skills.plan(key,role,wave,ready,pct,available,danger,rescue=rescue,levels=levels,
-                           ciel_duel=ciel_duel,sigurd=sigurd)
+                           ciel_duel=ciel_duel,sigurd=sigurd,ally_damage=ally_damage)
  if not step:return []
  slot,label=step
  x=buttons[slot-1]
@@ -2296,7 +2299,7 @@ def main():
         label=='确认魔力棱镜兑换呼符' and ticket_changed(im,after) or
         label=='关闭无法使用宝具' and not card_notice(after) or
         checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or
-        label=='高等级助战' and support_levels.changed(im,after,y-30) or
+        label in ('高等级助战','剧情助战') and support_levels.changed(im,after,y-30) or
         label in ('开始任务','开始战斗') and recheck_formation(fresh,after)!=acts or
         label in ('确认技能','取消未发起技能') and skill_changed(im,after)):
      plan=restore_skills(before_skills)
@@ -2356,6 +2359,10 @@ def main():
       party_ai.own=False
      if last_action in ('指定关卡','高等级助战','剧情助战','退出失效助战'):
       party_ai.borrowed_levels=()
+      if (last_action=='剧情助战' and party_ai.napoleon_required()
+          and party_ai.borrowed_name=='拿破仑' and party_ai.nordic_archer(rows)==action[2]-30):
+       party_ai.borrowed_levels=(10,10,8)
+       info('限定剧情拿破仑 按关卡配置估算自充，施放后复读实际NP')
       if last_action=='高等级助战' and action[2]<404:
        party_ai.borrowed_levels=support_levels.read_levels(a,rows,action[2]-30,ocr.text_rec)
        info('所选助战技能等级 %s（0 为未知）',party_ai.borrowed_levels)

@@ -59,6 +59,11 @@ RULES = {
         (2, ('雷神之显',), 'mixed', 3, 20),
         (2, ('魔力放出（雷）',), 'buff', 1, 0),
     ],
+    ('拿破仑', 'archer'): [
+        (1, ('凯旋的魅力',), 'buff', 3, 0),
+        (2, ('火力支援（炮）','宏伟军团'), 'buff', 1, 0),
+        (3, ('可能性之光',), 'charge', 1, 20),
+    ],
     ('阿拉什', 'archer'): [
         # 箭矢制作 itself has no sacrifice. The NP must be gated separately.
         (3, ('箭矢制作',), 'charge', 1, 20),
