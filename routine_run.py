@@ -7,13 +7,14 @@ from event_guides import window
 from farm import Farm, START
 from routine import day, steps, follow_up
 from routine_rewards import Rewards
+from store_ap import StoreAP
 from routine_routes import Route
 from session_state import Session, save
 from settings import LOCAL
 
 DONE='指定刷本次数已完成'
 NAMES={'login':'登录奖励','daily':'每日任务','weekly':'每周任务','friend':'免费友情十连',
-       'tickets':'每月呼符','home':'返回终端'}
+       'tickets':'每月呼符','store_ap':'存蓝苹果','home':'返回终端'}
 
 
 def new_session(folder=LOCAL):
@@ -67,7 +68,7 @@ class Batch(Farm):
             if isinstance(item,str):
                 self.active=item
                 kind=item.removeprefix('check_')
-                self.reward=Rewards(kind,self.folder)
+                self.reward=StoreAP(self.options,self.folder) if kind=="store_ap" else Rewards(kind,self.folder)
                 self.session.state.update(key='routine/'+item,quest=NAMES[kind])
             else:
                 if not item.get('available_today',True):

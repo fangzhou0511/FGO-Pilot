@@ -85,7 +85,10 @@ def run():
         field("daily").checked=true;
         await batchAction("preview");
         check(batchProof&&$("planList").textContent.includes("宝物库"),"batch preview");
+        field("store_ap").checked=true;
+        field("store_limit").value="0";
         await batchAction("routine_save");
+        check(state.routine.store_ap&&state.routine.store_limit===0,"store until AP insufficient");
         check(state.routine.runs===2&&state.routine.daily,"batch profile");
         $("guideExample").click();
         await batchAction("guide_preview");

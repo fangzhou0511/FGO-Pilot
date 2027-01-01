@@ -47,6 +47,8 @@
 !/event_guides.py
 !/routine.py
 !/routine_run.py
+!/store_ap.py
+!/test_store_ap.py
 !/routine_routes.py
 !/routine_rewards.py
 !/routine_planner.py

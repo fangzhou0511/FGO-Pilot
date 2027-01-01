@@ -491,7 +491,7 @@ async function poll() {
   if (!demo) setTimeout(poll,document.hidden?7000:2200);
 }
 // Batches have a separate, finite execution budget and an independent draft.
-const flagLabels={launch:'启动游戏',login:'登录奖励',daily:'每日任务',weekly:'每周任务',tickets:'每月呼符',friend:'免费友情十连'};
+const flagLabels={launch:'启动游戏',login:'登录奖励',daily:'每日任务',weekly:'每周任务',tickets:'每月呼符',friend:'免费友情十连',store_ap:'存蓝苹果'};
 const field=k=>$('r-'+k);
 let initialized=false, guideCache=[], loadedCatalog=false, guideProof='', batchProof='', reportSig='';
 const blockedLive=new Set(['device','device_reset','launch','routine_start','schedule']);
@@ -544,6 +544,10 @@ function batchState(){
 function readBatch(){
   const kind=field('kind').value, r={kind,limit:Number(field('limit').value)};
   for(const k of Object.keys(flagLabels))r[k]=field(k).checked;
+  if(r.store_ap){
+    r.store_limit=Number(field('store_limit').value);
+    r.store_reserve=r.store_limit?Number(field('store_reserve').value):0;
+  }
   if(kind==='event'){
     r.event=field('event').value;
     r.stage=field('stage').value;
