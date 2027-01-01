@@ -132,6 +132,15 @@ def locate(rows, im, kind, *, expected_spot=''):
             if any(left < u < right and -16 < v-y < 46 and CHAPTER.search(s)
                    for s, u, v in rows):
                 points.append((535, y+34))
+    if kind=='map' and re.search(r'由伽|刹多罗|LostbeltNo[.]?4',title,re.I):
+        # During the node reveal the terrain can be the only gold wedge.
+        tags=[(x,y) for s,x,y in rows if s=='下一个']
+        if tags:
+            points=[(x,y) for x,y in points if len(tags)==1
+                    and abs(x-tags[0][0])<=12 and 64<=y-tags[0][1]<=83]
+        else:
+            points=[(x,y) for x,y in points if any(abs(x-u)<=12 and 23<=v-y<=78
+                    and re.fullmatch('[一-龥]{2,10}',s) and v<340 for s,u,v in rows)]
     if kind=='map' and len(points)>1:
         # Bright terrain can also form a gold wedge. Require one matching caption.
         tags=[(x,y) for s,x,y in rows if s=='下一个']

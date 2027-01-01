@@ -18,6 +18,10 @@ def test_map():
     assert locate(rows, im, 'map') is None
     marker(im, 384, 112)
     assert locate(rows, im, 'map') == (384, 172)
+    india=rows[:2]+[('由伽',600,16)]
+    assert locate(india,im,'map') is None
+    assert locate(india+[('乡下街道',384,208)],im,'map') == (384,172)
+    assert locate(india+[('下一个',540,101)],im,'map') is None
     for kind in ('terminal', 'quest', 'other'):
         assert locate(rows, im, kind) is None
     assert locate(rows, im//2, 'map') is None
