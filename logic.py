@@ -242,6 +242,15 @@ def loading_page(rows):
             or (s.startswith('加载中') and 500<x<680 and y>385)
             for s,x,y in rows)
 
+def enemy_wipe_dialogue(rows):
+ # Exclude only a clean story frame. A fourth line may be a revive prompt.
+ rows=[(s,x,y) for s,x,y in rows if not (s in ('记录','自动') and x>710 and 320<y<395)]
+ return (len(rows)==3 and any(s=='跳过' and 680<x<755 and 8<y<45 for s,x,y in rows)
+         and any(s=='玛修' and 20<x<100 and 300<y<330 for s,x,y in rows)
+         and any(re.fullmatch('敌人全灭[。.]暂时能确保安全了[。.]?',re.sub(r'\s+','',s))
+                 and 90<x<400 and 340<y<395 for s,x,y in rows))
+
+
 def decide(rows,im,age):
  global quest
  from fruit import fruit
@@ -416,6 +425,7 @@ def decide(rows,im,age):
   return hit(find('关闭',240,240,530,390),'关闭攻略提示')
  if has('是否开始关卡') and has('战斗前进行编队'):
   return hit(find('开始',380,190),'剧情前开始')
+ if enemy_wipe_dialogue(rows):return hit(find('跳过',680,8,755,45),'剧情跳过')
  if has('全灭|战败|战斗失败|挑战未成功|是否.*续关|是否.*继续战斗|确认撤退|确定.*撤退|挑战失败'):
   return []  # Defeat is handed off before navigation or resource spending.
  if has('购买|消耗圣晶石|恢复体力|恢复AP|灵基变还|出售确认|召唤确认|是否使用|替换存档|引继|删除账号|圣晶石复活|使用令咒'):

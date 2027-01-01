@@ -2869,3 +2869,12 @@ class Synergy(unittest.TestCase):
             party.tries=0
             party.retry_stage='3000313-2'
             self.assertNotEqual(party.choose([],None),[('查找术呆',257,77)])
+
+    def test_enemy_wipe_is_story_only_with_clean_dialogue(self):
+        import auto_grind as g
+        import numpy as np
+        rows=[('跳过',715,24),('玛修',44,314),('敌人全灭。 暂时能确保安全了。',200,362),('自动',735,382)]
+        self.assertFalse(g.danger_reason(rows))
+        self.assertEqual(g.decide(rows,np.zeros((432,768,3),np.uint8),0),[('剧情跳过',715,24)])
+        for bad in (rows[1:],rows+[('是否使用1个圣晶石续关？',384,133)],rows+[('我方全灭',735,382)]):
+            self.assertEqual(g.danger_reason(bad),'战败')

@@ -2411,7 +2411,7 @@ def danger_reason(rows):
              or (140<x<630 and 160<y<292) for t,x,y in rows)
      and not re.search(r'是否|购买|支付|确认|取消|放弃|决定|退出|重试|确定|^续关$|[|]续关(?:[|]|$)',text)):
   return '等待加载小贴士'
- if re.search('全灭|战败|战斗失败|挑战未成功|是否[^|]*续关|是否[^|]*继续战斗|挑战失败|放弃续关|复活所有从者|使用令咒复活|^续关$|[|]续关[|]',text):
+ if not enemy_wipe_dialogue(rows) and re.search('全灭|战败|战斗失败|挑战未成功|是否[^|]*续关|是否[^|]*继续战斗|挑战失败|放弃续关|复活所有从者|使用令咒复活|^续关$|[|]续关[|]',text):
   return '战败'
  if '清除缓存' in text and '区服选择' in text and ('ios' not in text.lower() or '安卓' in text):
   return '核对iOS区服'
@@ -2906,7 +2906,7 @@ def main():
   info('请接手 %s %s',session.reason,state['key'])
   (session.folder/'HANDOFF').write_text(session.run+' '+session.reason+' '+state['key'],encoding='utf8')
  info('已退出')
-from logic import EndingCredits,Navigation,decide,loading_page,lesson_layout,battle_lesson,same_lesson,LESSON_LABELS
+from logic import EndingCredits,Navigation,decide,enemy_wipe_dialogue,loading_page,lesson_layout,battle_lesson,same_lesson,LESSON_LABELS
 if __name__=='__main__':main()
 
 
