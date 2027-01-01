@@ -511,6 +511,16 @@ def hand_pending(im,age,ready):
  return any((i in ready or tactics.hand_meter(im,i)) and not np_title(im,x)
             for i,x in enumerate((246,385,523)))
 
+def ivan_opening(cards,dual,danger,now):
+ # The support badge disappears when the cards expand. Use either the
+ # freshly verified attack screen or all three names on the card screen.
+ if (not danger and {246,523}.issubset({x for _,x,_ in cards})
+     and party_ai.russia_finale()=='golem' and party_ai.ibuki_single_guest()
+     and skill_times.get('ivan_turn')==1
+     and (dual or 0<=now-skill_times.get('ivan_pair',-100)<10)):
+  return [p for p in cards if p[1]!=246]
+ return cards
+
 def choose(im,attack_hint=None):
  if not hand_visible(im):return []
  if card_notice(im):return []
@@ -574,9 +584,6 @@ def choose(im,attack_hint=None):
   result=[p for p in result if p[1]==385 and (danger or wave==3)]+attacks
  else:
   result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
- if (party_ai.russia_finale()=='golem' and party_ai.ibuki_single_guest()
-     and any(x==523 for _,x,_ in result) and not danger and guest_badge(im,2)):
-  result=[p for p in result if p[1]!=246]
  if result and ivan_window(im):
   result=[p for p in result if p[0]=='石兵八阵' and danger]
  if result and not (blocked or played or danger):result=hold_evaded_np(im,result)
@@ -611,6 +618,8 @@ def choose(im,attack_hint=None):
   burst=bool(actor and re.split(r'\d+',names[2])[-1]==actor)
   dual=(burst and (actor,party_ai.borrowed_class)==borrowed_skills.KINTOKI
         and names[0].endswith('伊吹童子') and names[1].endswith('诸葛孔明'))
+ if not blocked and not played:
+  result=ivan_opening(result,dual,danger,time.monotonic())
  boosted=must_protect or guarded or burst or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
  cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
           and hold_for_boss(im,wave,danger,rescue))
@@ -1087,6 +1096,7 @@ def split_damage(im,hp,ready,names,available,npct,now):
   step=borrowed_step(im,hp,ready,threat,waver=waver(235),allow_master=596 not in skill_times)
   if step:return step
   if boss and 2 in ready:
+   if party_ai.russia_finale()=='golem':skill_times['ivan_pair']=now
    if 97 in available and guest==borrowed_skills.KINTOKI:return cast(97,'水伊吹蓝红强化',2)
    return []
  if 150 in available and npct<100:return cast(150,'水伊吹自充')
@@ -1575,8 +1585,10 @@ def golem_step(im,phase,hp,ready,danger,now):
  # heal on a three-skill outfit that has no ally selector at all.
  for x in tactics.GOLEM:skill_times.setdefault(x,now)
  if wave_pair(im)!=(1,1) or not any(hp) or np_obscured(im):return []
+ skill_times.pop('ivan_turn',None)
  try:turn=future_turn(im,'雷帝')
  except TacticHandoff:return []
+ if phase=='golem':skill_times['ivan_turn']=turn
  meters=charge_estimates(im,ready) if phase=='golem' else {}
  attempts={x:skill_times[('golem',x)] for x in tactics.GOLEM if ('golem',x) in skill_times}
  window=ivan_window(im) if phase=='golem' else ''

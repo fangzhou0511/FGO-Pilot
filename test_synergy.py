@@ -2382,3 +2382,14 @@ class Synergy(unittest.TestCase):
             self.assertTrue(party.ibuki_single_guest())
             party.borrowed_levels=(10,9,10)
             self.assertFalse(party.ibuki_single_guest())
+
+    def test_ivan_opener_without_hand_badge(self):
+        import auto_grind as g
+        cards=[('伊吹',246,113),('金时',523,113)]
+        with patch.object(party,'russia_finale',return_value='golem'),patch.object(party,'ibuki_single_guest',return_value=True), \
+             patch.object(g,'skill_times',{'ivan_turn':1,'ivan_pair':100}):
+            self.assertEqual(g.ivan_opening(cards,False,False,103),cards[1:])
+            self.assertEqual(g.ivan_opening(cards,False,False,114),cards)
+            self.assertEqual(g.ivan_opening(cards,True,True,104),cards)
+            g.skill_times['ivan_turn']=2
+            self.assertEqual(g.ivan_opening(cards,True,False,104),cards)
