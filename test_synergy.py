@@ -2493,3 +2493,23 @@ class Synergy(unittest.TestCase):
         self.assertEqual(logic.decide(rows,im,0),[('关闭章节奖励提示',384,338)])
         self.assertFalse(logic.decide(rows[:2]+rows[3:],im,0))
         self.assertFalse(logic.decide(rows+[('领取',460,338)],im,0))
+
+    def test_nordic_mash_front_only(self):
+        import auto_grind as g
+        rows=[('编成限制',384,57),('限制对象从者不可作为候补队员出击',384,150),('关闭',384,360)]
+        self.assertEqual(g.formation_notice(rows),[('关闭候补限制',384,360)])
+        self.assertEqual(g.formation_notice(rows+[('取消',265,360)]),[])
+        self.assertEqual(g.formation_notice([('无法满足编成条件。',384,57)]),[])
+        self.assertIsNone(g.formation_notice([('队伍确认',690,25)]))
+        with patch.multiple(party,BOSSES={'3000207-4':dict(war=302,section=6,phase=4,waves=1,
+                            end=[('test','saber',307450)])},quest_key='3000207-4',enemy='saber',waves=1,mode='single',
+                            preferences={},borrowed_name='拿破仑',own=False,borrowed_role='single'), \
+             patch.object(party,'_can_switch',return_value=True), \
+             patch.object(party,'_portraits',return_value=(1,2)) as refs, \
+             patch.object(party,'_selected',return_value=False):
+            self.assertEqual(party.formation(None),[('切换玛修队',429,30)])
+            refs.return_value=()
+            self.assertEqual(party.formation(None),[])
+            party.quest_key=''
+            refs.return_value=(1,2)
+            self.assertEqual(party.formation(None),[('切换群攻队',279,30)])

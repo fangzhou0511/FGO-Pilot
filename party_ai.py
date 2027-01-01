@@ -110,7 +110,7 @@ def _load_portraits(path, number, modified):
 
 
 def _portraits(number):
-    names={1:'frame522.png',12:'lordXII.png',13:'lordXIII.png',14:'ibuki_party.png',15:'frame521.png'}
+    names={1:'frame522.png',11:'nordicXI.png',12:'lordXII.png',13:'lordXIII.png',14:'ibuki_party.png',15:'frame521.png'}
     path=ROOT/'samples'/names[number]
     try:
         return _load_portraits(path,number,path.stat().st_mtime_ns)
@@ -161,11 +161,14 @@ def formation(im):
         return saved_party(im,requested)
     number = 14 if (ibuki and own) or ibuki_single_guest() else 15 if own else 1
     number=lord_team() or number
+    if _auto_encounter()=='3000207-4' and napoleon_required():
+        if borrowed_name!='拿破仑':return []
+        number=11
     refs = _portraits(number)
     if not refs:
         return []
     if not _selected(im,number):
-        label = {12:'切换双领主队',13:'切换领主金时队',14:'切换水伊吹队',15:'切换大公队',1:'切换群攻队'}[number]
+        label = {11:'切换玛修队',12:'切换双领主队',13:'切换领主金时队',14:'切换水伊吹队',15:'切换大公队',1:'切换群攻队'}[number]
         return [(label,279+15*(number-1),30)]
     for x, ref in zip((80, 200), refs):
         region = im[121:206, x-47:x+47]

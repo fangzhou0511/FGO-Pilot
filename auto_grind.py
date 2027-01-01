@@ -2082,12 +2082,22 @@ def revoke_prompt(plan):
 def navigation_limit(history,label):
  if label in ('开始任务','开始战斗','剧情跳过','战斗结算','攻击','下一步'):
   history.clear()
- if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换大公队','切换群攻队','切换水伊吹队','切换领主金时队','切换双领主队','重试','重新连接','再试一次'):
+ if label in ('关闭空任务面板','退出未识别关卡面板','退出自由关卡','返回终端重新定位主线','进入主线章节','主线地图','主线任务','重试关卡','超时安全返回','切换玛修队','切换大公队','切换群攻队','切换水伊吹队','切换领主金时队','切换双领主队','重试','重新连接','再试一次'):
   history.append(label)
  if label in ('取消遗留目标','取消未发起技能','取消技能目标不明确'):
   history.append(label)
   if history.count(label)>2:return True
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
+
+def formation_notice(rows):
+ title=any(s.startswith(('编成限制','无法满足编成条件','先发成员不足')) and 280<x<490 and 36<y<82 for s,x,y in rows)
+ if not title:return None
+ body=''.join(s for s,x,y in rows if 95<x<675 and 90<y<205)
+ close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]
+ if ('不可作为候补队员出击' in body and len(close)==1
+     and not any(re.search('确定|取消|圣晶石|支付|购买|决定',s) for s,x,y in rows)):
+  return [('关闭候补限制',*close[0])]
+ return []
 
 def story_skip_prompt(rows):
  # Only this complete story prompt may override a conflicting modal.
@@ -2427,6 +2437,11 @@ def main():
     acts=[('确认跳过',x,y) for s,x,y in rows if s=='是']
     modal=True
    if not exclusive and not acts and not reason and recovery_moves is None and not loading_page(rows):
+    notice=formation_notice(rows)
+    if notice is not None:
+     modal=True
+     acts=notice
+     if not acts:reason='编成条件需要核对先发成员'
     page=battle_lesson(rows,im) if not modal else None
     if page is not None:
      acts,modal=page,True
