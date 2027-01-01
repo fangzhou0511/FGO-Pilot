@@ -2411,9 +2411,16 @@ def formation_notice(rows):
 
 def story_skip_prompt(rows):
  # Only this complete story prompt may override a conflicting modal.
- positions={'跳过':(715,24),'是否跳过该段剧情？':(380,191),'否':(272,336),'是':(497,336),'自动':(735,380)}
- return (len(rows)==len(positions) and {s for s,x,y in rows}==positions.keys()
-         and all(abs(x-positions[s][0])<22 and abs(y-positions[s][1])<15 for s,x,y in rows))
+ positions={'跳过':(715,24),'是否跳过该段剧情？':(380,191),'否':(272,336),'是':(497,336),
+            '自动':(735,380),'记录':(734,344)}
+ seen=set()
+ for s,x,y in rows:
+  if s not in positions:
+   if (x<105 and 350<y<418 and not re.search('圣晶|购买|使用|支付|恢复|确定|确认|消耗|决定|取消',s)):continue
+   return False
+  if s in seen or abs(x-positions[s][0])>=22 or abs(y-positions[s][1])>=15:return False
+  seen.add(s)
+ return {'跳过','是否跳过该段剧情？','否','是'}<=seen and bool(seen & {'自动','记录'})
 
 def skill_dialog(acts,rows,last_action,elapsed):
  # On a restart the actor and target are lost. Dismissing a portrait chooser

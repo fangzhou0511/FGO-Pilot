@@ -2464,6 +2464,10 @@ class Synergy(unittest.TestCase):
         import auto_grind as g
         rows=[('跳过',715,24),('是否跳过该段剧情？',380,191),('否',272,336),('是',497,336),('自动',735,380)]
         self.assertTrue(g.story_skip_prompt(rows))
+        background=rows[:4]+[('记录',734,344),('背景对白',81,362),('另一行',101,396)]
+        self.assertTrue(g.story_skip_prompt(background))
+        for extra in [('是',50,365),('使用圣晶石',101,396),('提示',370,250)]:
+            self.assertFalse(g.story_skip_prompt(background+[extra]))
         self.assertFalse(g.story_skip_prompt(rows+[('使用',350,310)]))
         self.assertFalse(g.story_skip_prompt(rows[:3]+[('是',272,336),rows[-1]]))
         for number,expected in ((12,'XII'),(13,'XIII')):
