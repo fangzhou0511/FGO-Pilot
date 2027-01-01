@@ -791,8 +791,9 @@ def choose(rows, im):
     if not automatic:
         desired = selected
     key = _auto_encounter() if automatic else ''
-    if (key=='3000320-2' and key==retry_stage and retry_support=='莉莉丝'
-            and not fixed_party and target=='ruler' and desired=='single'
+    sin_switch=(key,target,retry_support) in {
+        ('3000320-2','ruler','莉莉丝'),('3000320-4','assassin','坂田金时')}
+    if (sin_switch and key==retry_stage and not fixed_party and desired=='single'
             and _can_switch() and len(_portraits(15))==2):
         desired='castoria'
     if key=='3000208-2':
