@@ -685,7 +685,7 @@ def choose(im,attack_hint=None):
       for _,x,_ in result):
    break_limit=0
  result,xs=tactics.optimize(im,result,xs,red,blue,advantage,prepare_single,orion_duel,card_role,boosted,blocked,played,
-                           break_limit=break_limit,break_log=info,
+                           break_limit=break_limit,break_log=info,india=party_ai.quest_key=='3000420-4' and not danger,
                            ibuki_team=ibuki_front and party_ai.own,dual=dual,
                            defensive_arts=bool(must_protect or guarded or (future_team() and skill_times.get('future_turn') in (2,3))),
                            cleanup=cleanup,drain_read=ocr.text_rec if drain else None,finish_hp=finish_hp,opener_hp=opener_hp)

@@ -629,7 +629,16 @@ def after_np(title,same,xs,values,roles,owners):
   return xs
  return sorted(sorted(pool,key=values.get,reverse=True)[:2],key=values.get)
 
-def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0,defensive_arts=False,dual=False,break_limit=0,break_log=None):
+def india_refund(nps,same,colors,crits):
+ # In 19-4 use the divine burst and an Arts finisher for the next bar.
+ spear=[p for p in nps if p[0]=='贯穿死翔之枪']
+ if len(spear)!=1:return None
+ good=[x for x in same if crits[x]>=70]
+ if len(good)<2:return None
+ order=sorted(good,key=lambda x:('BRG'.index(colors[x]),-crits[x]))
+ return spear,[order[1],order[0]]
+
+def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=False,role='',boosted=False,blocked=(),played=(),*,cleanup=False,drain_read=None,finish_hp=0,ibuki_team=False,opener_hp=0,defensive_arts=False,dual=False,break_limit=0,break_log=None,india=False):
  owners=faces(im)
  crits={x:rate(im,x) for x in XS}
  colors={}
@@ -668,6 +677,14 @@ def optimize(im,result,xs,red,blue,advantage,charge_single=False,orion_duel=Fals
   estimate=break_budget(best,colors,roles,crits,effective,resisted)
   if break_log:break_log('多血条 HP%d 普攻估算%d %s',break_limit,estimate,'留宝具' if estimate>=break_limit else '继续爆发')
   if estimate>=break_limit:return [],best
+ if india and not break_limit:
+  for name,x,_ in result:
+   if name!='贯穿死翔之枪':continue
+   same=[u for u in np_cards(im,x,owners) if u not in resisted and card_color(im,u)==colors[u]]
+   chain=india_refund(result,same,colors,crits)
+   if chain:
+    if break_log:break_log('阿周那 斯卡哈宝具接同人高暴击，优先蓝卡回收')
+    return chain
  if (ibuki_team and role=='ibuki_castoria' and not result and not cleanup and not finish_hp
      and not any(enemy_gauges(im)) and sum(1 for _ in _enemy_bars(im))>=2
      and not any(hand_meter(im,i) for i in range(3))):

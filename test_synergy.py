@@ -3018,3 +3018,14 @@ class Synergy(unittest.TestCase):
             edit=fixed[-3:]+[('盾兵',45,127),('编成限制',384,21),('只可选择玛修',384,48),('取消',85,408),('决定',700,402)]
             self.assertEqual(g.formation_notice(edit),[('印度限定队确认',700,402)])
             self.assertFalse(g.formation_notice(edit[:-1]))
+
+    def test_india_scathach_refund(self):
+        nps=[('兽冠',246,113),('贯穿死翔之枪',523,113)]
+        colors={77:'G',231:'B',384:'R'}
+        crits={77:100,231:100,384:100}
+        pick=tactics.india_refund
+        self.assertEqual(pick(nps,[77,231],colors,crits),([nps[1]],[77,231]))
+        self.assertEqual(pick(nps,[231,384],colors,crits),([nps[1]],[384,231]))
+        self.assertFalse(pick(nps,[77],colors,crits))
+        self.assertFalse(pick(nps[:1],[77,231],colors,crits))
+        self.assertFalse(pick(nps,[77,231],colors,{77:10,231:20}))
