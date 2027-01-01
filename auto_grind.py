@@ -2084,6 +2084,12 @@ def navigation_limit(history,label):
   if history.count(label)>2:return True
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
 
+def story_skip_prompt(rows):
+ # Only this complete story prompt may override a conflicting modal.
+ positions={'跳过':(715,24),'是否跳过该段剧情？':(380,191),'否':(272,336),'是':(497,336),'自动':(735,380)}
+ return (len(rows)==len(positions) and {s for s,x,y in rows}==positions.keys()
+         and all(abs(x-positions[s][0])<22 and abs(y-positions[s][1])<15 for s,x,y in rows))
+
 def skill_dialog(acts,rows,last_action,elapsed):
  # On a restart the actor and target are lost. Dismissing a portrait chooser
  # returns to the previous skill dialog, which must also be cancelled.
@@ -2411,6 +2417,10 @@ def main():
      report=now
     stop.wait(1.5)
     continue
+   if (native and not exclusive and not reason and recovery_moves is None
+       and state['activity'] in ('出战','剧情') and story_skip_prompt(rows)):
+    acts=[('确认跳过',x,y) for s,x,y in rows if s=='是']
+    modal=True
    if not exclusive and not acts and not reason and recovery_moves is None and not loading_page(rows):
     page=battle_lesson(rows,im) if not modal else None
     if page is not None:

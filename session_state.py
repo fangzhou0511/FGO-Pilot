@@ -148,7 +148,8 @@ class Session:
                 number=cfg.get('party',1)
                 custom=getattr(party,'fixed_party',False) or number!=1 or not cfg.get('auto_party',True)
                 mixed=hasattr(party,'ibuki_single_guest') and party.ibuki_single_guest()
-                number = str(number) if custom else ('XIV' if mixed or party.own and s['role']=='ibuki_castoria'
+                lord=party.lord_team() if not custom and hasattr(party,'lord_team') else 0
+                number = str(number) if custom else ('XII' if lord==12 else 'XIII' if lord==13 else 'XIV' if mixed or party.own and s['role']=='ibuki_castoria'
                                                       else 'XV' if party.own else 'I')
                 self._deploy('剧情固定队' if s['key'] in FIXED_FORMATIONS else number,'出战')
         elif label=='退出失效助战':

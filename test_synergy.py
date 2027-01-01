@@ -2459,3 +2459,16 @@ class Synergy(unittest.TestCase):
         self.assertEqual(logic.battle_lesson(rows,changed),[('关闭战斗教程',747,20)])
         self.assertFalse(logic.battle_lesson(rows[0:4],changed))
         self.assertFalse(logic.battle_lesson(rows+[('确认',530,280)],changed))
+
+    def test_skip_dialog_and_lord_reporting(self):
+        import auto_grind as g
+        rows=[('跳过',715,24),('是否跳过该段剧情？',380,191),('否',272,336),('是',497,336),('自动',735,380)]
+        self.assertTrue(g.story_skip_prompt(rows))
+        self.assertFalse(g.story_skip_prompt(rows+[('使用',350,310)]))
+        self.assertFalse(g.story_skip_prompt(rows[:3]+[('是',272,336),rows[-1]]))
+        for number,expected in ((12,'XII'),(13,'XIII')):
+            with tempfile.TemporaryDirectory() as root,patch.object(party,'lord_team',return_value=number), \
+                 patch.multiple(party,preferences={},fixed_party=False,own=False):
+                session=Session(root)
+                session.sent('开始任务',party)
+                self.assertEqual(session.state['party'],expected)
