@@ -2333,3 +2333,13 @@ class Synergy(unittest.TestCase):
             self.assertEqual(fruit.apple_list(rows),[('补体力黄金果实',309,177)])
             fruit.permitted.clear()
             self.assertFalse(fruit.apple_list(rows))
+
+    def test_golem_uses_its_own_diamond(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        sample=np.random.default_rng(23).integers(0,256,im.shape,dtype=np.uint8)
+        with patch('pathlib.Path.is_file',return_value=True),patch.object(tactics,'pic',return_value=sample):
+            self.assertFalse(g.golem_button(im))
+            im[167:205,699:735]=sample[167:205,699:735]
+            self.assertTrue(g.golem_button(im))

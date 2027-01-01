@@ -1532,6 +1532,13 @@ def mash_survival(im,hp,now):
    return [('技能玛修'+title,x,349)]
  return []
 
+def golem_button(im):
+ # In the Ivan fight a bronze diamond replaces the usual blue button.
+ area=im[147:223,674:760]
+ if Path('samples/ivanHUD.png').is_file():
+  return match(area,tactics.pic('ivanHUD')[167:205,699:735])>.91
+ return match(area,tactics.pic('frame235')[168:200,698:734])>.82
+
 def golem_step(im,phase,hp,ready,danger,now):
  global pending,master_plan
  # Do not queue a targeted Spiritron Transfer, an evade or a normal
@@ -1544,7 +1551,7 @@ def golem_step(im,phase,hp,ready,danger,now):
  attempts={x:skill_times[('golem',x)] for x in tactics.GOLEM if ('golem',x) in skill_times}
  x=tactics.golem_skill(phase,turn,hp,ready,meters,danger,attempts)
  if x is None or tactics.outfit_slots(im) is not None:return []
- if match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])<=.82:return []
+ if not golem_button(im):return []
  skill_times[('golem',x)]=turn
  master_plan=(x,None,now,'golem')
  pending=None
