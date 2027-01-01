@@ -523,6 +523,10 @@ class Rewards:
         complete=((daily_done if self.tab=='daily' else summary=='7/7')
                   and not active and not p.matches('可领取|未完成|待领取',360,147,765,430)
                   and cards and all(re.search('已自动领取|已获取|已领取|领取完毕',s) for _,s,_ in cards))
+        if (not cards and not active and summary and not self.claim
+                and p.one('可领取',668,116,751,141) and p.one('未找到对应目标',465,255,630,345)):
+            self.empty_filter=True
+            return self._done(name+'可领取列表暂时为空 '+summary)
         if not cards and not re.search('全部任务已完成|全部已领取|暂无任务|没有任务',p.text):
             return self._stop('未能核实任务文字和进度条，未追加刷本')
         for key,line,_ in cards:

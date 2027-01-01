@@ -217,7 +217,7 @@ class StoryClaims:
         from routine_rewards import periods
         keys=periods()
         return [k for k in ('daily','weekly') if self.data.get(k)!=keys[k] and
-                (self.data.get('seen_'+k)!=keys[k] or wins>=self.wins+3)]
+                (self.data.get('seen_'+k)!=keys[k] or wins>=self.wins+(1 if k=='daily' and self.data.get('empty_daily')==keys[k] else 3))]
 
     @staticmethod
     def map_ready(rows):
@@ -248,6 +248,8 @@ class StoryClaims:
             if d.status=='done':
                 kind=self.queue.pop(0)
                 self.data['seen_'+kind]=self.reward.period
+                if kind=='daily':
+                    self.data['empty_daily']=self.reward.period if getattr(self.reward,'empty_filter',False) else ''
                 if d.all_done:self.data[kind]=self.reward.period
                 save(self.file,self.data)
                 self.log('主线领取 %s',d.reason)
