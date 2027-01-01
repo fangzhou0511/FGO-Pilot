@@ -489,6 +489,15 @@ class Story(Isolated):
         self.assertFalse(self.batch.exists())
         self.start.assert_not_called()
 
+    def test_empty_completed_filter(self):
+        self.assertTrue(self.claims.begin(MAP,5))
+        self.step((MAP,IM),'主线查看御主任务')
+        d=panel('daily',[],'3/3')
+        d[0].extend([('可领取',707,128),('未找到对应目标',544,298)])
+        self.step(d,'查看日常任务')
+        self.step(d)
+        self.assertNotIn('daily',self.claims.due(8))
+
     def test_empty_claim_filter(self):
         self.assertTrue(self.claims.begin(MAP,4))
         self.step((MAP,IM),'主线查看御主任务')

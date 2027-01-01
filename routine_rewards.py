@@ -525,6 +525,8 @@ class Rewards:
                   and cards and all(re.search('已自动领取|已获取|已领取|领取完毕',s) for _,s,_ in cards))
         if (not cards and not active and summary and not self.claim
                 and p.one('可领取',668,116,751,141) and p.one('未找到对应目标',465,255,630,345)):
+            if summary==f'{target}/{target}' and p.one('已完成任务',355,115,465,142):
+                return self._done(name+'进度已满且无待领取奖励 '+summary,all_done=True)
             self.empty_filter=True
             return self._done(name+'可领取列表暂时为空 '+summary)
         if not cards and not re.search('全部任务已完成|全部已领取|暂无任务|没有任务',p.text):
