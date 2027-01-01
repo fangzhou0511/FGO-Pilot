@@ -2806,3 +2806,17 @@ class Synergy(unittest.TestCase):
             self.assertFalse(logic.launch_formation(rows[:-1],None))
             with patch.object(party,'borrowed_name','孔明'):
                 self.assertFalse(logic.launch_formation(rows,None))
+
+    def test_map_marker_behind_open_quest_panel(self):
+        import logic
+        import numpy as np
+        rows=[('人智统合真国SIN',650,16),('关闭',66,26),('任务进行度',574,114),
+              ('第4节',418,135),('异境的魔兽',496,86),('AP12',489,131)]
+        im=np.zeros((432,768,3),np.uint8)
+        with patch.object(logic.Path,'is_file',return_value=True), patch.object(logic.cv,'imread',return_value=im[:36,:58]), \
+             patch.object(logic.cv,'minMaxLoc',return_value=(0,.89,(0,0),(298,179))), \
+             patch.object(party,'plan') as plan, patch('portable_map.locate',return_value=(418,79)) as locate:
+            self.assertEqual(logic.route(rows,im),[('主线任务',503,101)])
+            plan.assert_called_once_with(rows,im,(418,79))
+            locate.return_value=None
+            self.assertFalse(logic.route(rows,im))

@@ -585,7 +585,8 @@ def route(rows,im,age=0):
    return [('主线任务',pt[0]+85,pt[1]+22)]
  if chapter and '关闭' in text:
   pt=locate('next')
-  if not pt:
+  # The dimmed map can still have a stronger NEXT match behind the panel.
+  if not pt or not (365<pt[0]<475 and pt[1]<380):
    from portable_map import locate as locate_map
    pt=locate_map(rows,im,'quest')
   if pt and 365<pt[0]<475 and pt[1]<380 and any(451<x<710 and abs(y-pt[1])<70 and re.search('AP|进行度|推荐|消耗|主线|MainQuest',s,re.I) for s,x,y in rows):
