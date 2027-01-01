@@ -4,21 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>星轨 · FGO Pilot</title>
+  <title>FGO 脚本</title>
+  <link rel="icon" type="image/svg+xml" href="crest.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
 </head>
 <body>
 <aside>
-  <div class="brand">
-    <svg width="46" height="46" viewBox="-24 -24 48 48" aria-hidden="true">
-      <circle r="15" fill="none" stroke="#97c7fa" stroke-width="1.4"/>
-      <ellipse rx="24" ry="7" transform="rotate(-38)" fill="none" stroke="#97c7fa" stroke-width="1.5"/>
-      <path fill="#fff" d="M0 -15 3 -3 11 0 3 3 0 15 -3 3 -11 0 -3 -3Z"/>
-      <circle cx="16" cy="-14" r="3.2" fill="#ffca70"/>
-    </svg>
-    <div>星轨<small>FGO PILOT</small></div>
-  </div>
+  <a class="brand" href="#home"><img width="42" height="42" src="crest.svg" alt="">FGO 脚本</a>
   <nav aria-label="控制台页面">
     <a href="#home" data-icon="home">运行总览</a>
     <a href="#task" data-icon="compass">任务配置</a>
@@ -30,7 +23,8 @@
     <a href="#safe" data-icon="shield">资源保护</a>
     <a href="#log" data-icon="logs">运行日志</a>
   </nav>
-  <div class="local"><p data-icon="device">本地控制台</p>MuMu 12 · 国服 FGO</div>
+  <img class="companions" width="200" height="200" src="companions.webp" alt="" aria-hidden="true">
+  <div class="local"><span data-icon="device">本地控制台</span></div>
 </aside>
 <main>
   <header>
@@ -76,7 +70,7 @@
     </div>
     <article class="card preview">
       <div class="bar"><h2>模拟器画面</h2><button id="togglePreview" disabled>显示截图</button></div>
-      <p id="previewHint">截图默认隐藏，以免显示账号信息。</p>
+      <p id="previewHint">等待模拟器画面。</p>
       <img id="preview" hidden alt="最近一帧模拟器画面">
     </article>
   </section>

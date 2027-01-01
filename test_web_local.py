@@ -19,7 +19,7 @@ def run():
         for name in ("server", "settings", "farm", "session_state", "roster", "routine", "routine_planner", "event_guides", "emulator_profiles", "support_directory", "support_book"):
             shutil.copyfile(project/(name+".py"), root/(name+".py"))
         (root/"web").mkdir()
-        for filename in ("index.html", "app.js", "orbit.svg", "style.css"):
+        for filename in ("index.html", "app.js", "crest.svg", "companions.webp", "avalon.webp", "style.css"):
             shutil.copyfile(project/"web"/filename,root/"web"/filename)
         sys.path.insert(0, str(root))
         import server
@@ -51,9 +51,11 @@ def run():
         for(let i=0;i<50&&!online;i++) await new Promise(r=>setTimeout(r,100));
         check(online&&!readOnly()&&state.roster.length===1,"state");
         check(getComputedStyle(document.querySelector("aside")).position==="fixed","css");
-        const img=new Image();
-        img.src="/orbit.svg";
-        await img.decode();
+        for(const art of ['crest.svg','companions.webp','avalon.webp']){
+          const img=new Image();
+          await new Promise((done,fail)=>{img.onload=done;img.onerror=fail;img.src='/'+art});
+          check(img.naturalWidth>0,art);
+        }
         document.querySelector("[value=farm]").click();
         byField("quest").value="fake quest";
         byField("quest").dispatchEvent(new Event("input"));

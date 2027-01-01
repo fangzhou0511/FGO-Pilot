@@ -21,7 +21,8 @@ from roster import Roster
 
 ROOT = settings.ROOT
 LOCAL = settings.LOCAL
-STATIC = {'index.html':'text/html', 'app.js':'text/javascript', 'style.css':'text/css', 'orbit.svg':'image/svg+xml'}
+STATIC = {'index.html':'text/html', 'app.js':'text/javascript', 'style.css':'text/css', 'crest.svg':'image/svg+xml',
+          'companions.webp':'image/webp', 'avalon.webp':'image/webp'}
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
 worker = None
@@ -85,10 +86,14 @@ def snapshot():
         directory=dict(Book(LOCAL).public(),stopStamp=stop_stamp(ROOT))
     except (OSError,ValueError,ImportError):
         directory=None
-    return dict(status=status, config=cfg, directory=directory,
+    try:
+        preview_at=(ROOT/'preview.jpg').stat().st_mtime
+    except OSError:
+        preview_at=None
+    return dict(status=status, config=cfg, directory=directory,previewAt=preview_at,
                 routine=routine.profile(LOCAL),report=read(LOCAL/'routine_report.json'),
                 schedule={**schedule,'paused':(LOCAL/'schedule-paused').exists() or (ROOT/'STOP').exists() or (ROOT/'HANDOFF').exists()}, roster=Roster(LOCAL).entries(), token=TOKEN,
-                logs=tail(ROOT/'grind.log'), events=events, preview=(ROOT/'preview.jpg').is_file())
+                logs=tail(ROOT/'grind.log'), events=events, preview=preview_at is not None)
 
 
 def _start(args):

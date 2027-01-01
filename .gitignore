@@ -86,7 +86,10 @@
 !/test_frontend.mjs
 !/web/app.js
 !/web/index.html
-!/web/orbit.svg
+!/web/crest.svg
+!/web/companions.webp
+!/web/avalon.webp
+!/docs/images/supports.png
 !/web/style.css
 !/docs/calibration.md
 !/docs/frontend.md

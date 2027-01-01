@@ -65,6 +65,7 @@ const sample = () => ({
 
 let state = {config:defaults, roster:[], status:{}, logs:[], events:[]};
 let draft = structuredClone(defaults), baseline='', online=false, dirty=false, conflict=false, pending='', page=0;
+let previewWanted=true, renderedFrame=0;
 let editId='', frozen=false, noticeTimer, request=0, lastPreview=0, lastLog='', current='home';
 const readOnly = () => demo || Boolean(state.demo);
 const selected = id => state.roster.find(x=>String(x.id)===id);
@@ -87,7 +88,13 @@ function navigation() {
   for (const a of all('nav a')) a===link?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
   for (const section of all('main > section')) section.hidden=section.id!==current;
   put('title',link.textContent);
-  document.title=link.textContent+' · 星轨 FGO Pilot';
+  const nav=link.parentElement;
+  const bounds=nav.getBoundingClientRect(), tab=link.getBoundingClientRect();
+  if(tab.left<bounds.left||tab.right>bounds.right){
+    nav.scrollLeft+=(tab.left+tab.right-bounds.left-bounds.right)/2;
+  }
+  if(current!=='home') hidePreview();
+  else if(online && previewWanted && !document.hidden) loadPreview();
   window.scrollTo(0,0);
   if (current==='log') showLog(true);
   if(online)batchState();
@@ -139,7 +146,7 @@ function dashboard() {
     $('segments').replaceChildren(...Array.from({length:pieces},(_,i)=>node('i',null,!job&&i===complete?'current':i<complete?'passed':'')));
     put('step',job?'已完成 '+step+' / '+total+' 次':'第 '+step+' / '+total+' 段');
   }
-  put('detail',[s.last && '最近动作 · '+s.last,s.updated && clock(s.updated)+' 更新',readOnly() && '演示数据'].filter(Boolean).join('　'));
+  put('detail',[s.last && '最近动作 · '+s.last,s.updated && clock(s.updated)+' 更新'].filter(Boolean).join('　'));
   $('reason').hidden=!s.reason;
   put('reason',s.reason);
   put('wins',metric(s.settlements));
@@ -161,24 +168,44 @@ function dashboard() {
   $('latest').replaceChildren(...list.length?list:[node('li','暂无操作记录','empty')]);
   $('togglePreview').disabled=!state.preview||readOnly()||!online;
   if ($('togglePreview').disabled) hidePreview();
-  if (!$('preview').hidden && current==='home' && Date.now()-lastPreview>=3000) loadPreview();
+  if (previewWanted && current==='home' && !document.hidden){
+    if ($('preview').hidden || (Date.now()-lastPreview>=3000 && renderedFrame!==state.previewAt)) loadPreview();
+    else previewCaption();
+  }
 }
 function hidePreview() {
+  renderedFrame=0;
+  $('previewHint').dataset.stale='no';
   $('preview').hidden=true;
   $('preview').removeAttribute('src');
   put('togglePreview','显示截图');
-  put('previewHint',state.preview && !readOnly()?'截图默认隐藏，以免显示账号信息。':'暂无可用截图。');
+  put('previewHint',readOnly()?'演示模式下不会读取模拟器画面。':!online?'连接恢复后再读取画面。':
+    !state.preview?'等待模拟器画面。':previewWanted?'正在获取新画面。':'已隐藏本机画面。');
+}
+function previewCaption(){
+  const age=renderedFrame ? Date.now()/1000-renderedFrame : Infinity;
+  const stale=!state.status.running || age>30;
+  $('previewHint').dataset.stale=stale?'yes':'no';
+  const stamp=renderedFrame ? new Date(renderedFrame*1000).toLocaleString('zh-CN',{hour12:false}):'时间未知';
+  put('previewHint',(stale?'历史截图 · ':'截图时间 · ')+stamp+'　'+(stale?'请以模拟器当前画面为准。':'本机原图可能包含昵称，分享前请检查。'));
 }
 function loadPreview() {
-  if (!state.preview||readOnly()||!online) return;
+  if (!state.preview||readOnly()||!online||current!=='home') return;
   lastPreview=Date.now();
+  renderedFrame=state.previewAt||0;
   $('preview').src='/preview.jpg?t='+lastPreview;
   $('preview').hidden=false;
   put('togglePreview','隐藏截图');
-  put('previewHint','最近保存的截图可能滞后，请以模拟器画面为准。');
+  previewCaption();
 }
-$('togglePreview').onclick=()=>$('preview').hidden?loadPreview():hidePreview();
+$('togglePreview').onclick=()=>{
+  previewWanted=$('preview').hidden;
+  if(previewWanted)loadPreview();else hidePreview();
+};
 $('preview').onerror=hidePreview;
+document.addEventListener('visibilitychange',()=>{
+  if (!document.hidden && current==='home' && online && !pending && !readOnly()) refresh();
+});
 function showLog(force=false) {
   if (current!=='log'||(frozen&&!force)) return;
   const query=$('logQuery').value.toLowerCase();
@@ -691,9 +718,22 @@ field('stage').onchange=stageDetails;
 // Recruitment IDs are public. No live nickname, login or user identifier
 // is needed for the static directory, and the demo never calls the backend.
 let picks=null, savedPicks='', pickDevice='', pickDirty=false, lastCards='';
-const demoPicks=Array.from({length:6},(_,i)=>'00000000000'+i);
-const demoBook={offers:demoPicks.map((id,i)=>({id,title:['蓝卡辅助','单体输出','群体输出','红卡辅助','绿卡辅助','充能辅助'][i],
-  offer:'示例配置 · 不对应实际御主',usage:'演示名单，仅供预览。'})),defaults:demoPicks.slice(0,4),
+const exampleOffers=[
+  ['摩根与术呆','摩根、术呆、奥伯龙','混合职阶清场，或给蓝卡主力充能。'],
+  ['太空伊什塔尔','太空伊什塔尔、埃列什基伽勒','适合多波敌人，按辅助调整宝具颜色。'],
+  ['蓝卡辅助','术呆、孔明','搭配自有水伊吹，用群充和指定充能衔接宝具。'],
+  ['单体输出','坂田金时、斯卡哈','对单优先。先凑齐充能，再开增伤。'],
+  ['红卡辅助','光之高扬斯卡娅、奥伯龙','给红卡主力充能，留出关底爆发。'],
+  ['绿卡辅助','斯卡蒂、斯卡哈','绿卡主力需要充能或增伤时选择。'],
+  ['弓阶单体','俄里翁','对剑阶男性敌人。'],['弓阶群体','吉尔伽美什','多名剑阶敌人。'],
+  ['剑阶群体','阿尔托莉雅','清理枪阶小怪。'],['术阶辅助','孔明','按充能缺口选技能。'],
+  ['狂阶群体','水伊吹','混合职阶多波敌人。'],['骑阶单体','拉美西斯二世','对术阶首领。'],
+  ['杀阶单体','迦摩','对骑阶首领。'],['枪阶单体','斯卡哈','神性敌人优先。'],
+  ['狂阶单体','弗拉德三世','配合术呆连续释放宝具。']
+];
+const demoPicks=exampleOffers.map((_,i)=>String(i+1).padStart(12,'0'));
+const demoBook={offers:demoPicks.map((id,i)=>({id,title:exampleOffers[i][0],observed:exampleOffers[i][1],
+  offer:'示例配置 · 不对应实际御主',usage:exampleOffers[i][2]})),defaults:demoPicks.slice(0,4),
   selected:demoPicks.slice(0,4),statuses:{},device:'demo',slots:[3,10]};
 function directory(){return readOnly()?demoBook:state.directory;}
 function supportView(){
@@ -713,7 +753,7 @@ function supportView(){
   if(!conflict)pickDirty=JSON.stringify(picks)!==saved;
   const checked=data.slots, available=checked?checked[1]-checked[0]:null;
   put('supportCapacity',checked?checked.join(' / '):'未核对');
-  put('supportChecked',data.checked?new Date(data.checked*1000).toLocaleString('zh-CN'):'首次设置时读取');
+  put('supportChecked',readOnly()?'演示数据':data.checked?new Date(data.checked*1000).toLocaleString('zh-CN'):'首次设置时读取');
   put('pickCount','已选 '+picks.length+' / 10');
   const source=$('offerSource');
   source.hidden=!data.source;
@@ -753,7 +793,7 @@ function supportView(){
     const line=node('span',null,'offerLine'),receipt=data.statuses[item.id];
     line.append(node('code',item.id),node('span',inList?'优先级 '+(picks.indexOf(item.id)+1):''));
     label.append(head,line,node('span',item.offer,'offerOld'));
-    if(item.observed)label.append(node('span','实查 · '+item.observed,'offerSeen'));
+    if(item.observed)label.append(node('span',(readOnly()?'示例 · ':'实查 · ')+item.observed,'offerSeen'));
     label.append(node('span',item.usage,'offerUse'));
     if(receipt?.state){
       const result={existing:'原已关注',followed:'已新增关注',uncertain:'反馈待核实'}[receipt.state]||'待核实';
