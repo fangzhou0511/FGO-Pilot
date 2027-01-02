@@ -3278,6 +3278,17 @@ class SupportRouting(unittest.TestCase):
         detail=head+[('究极宣言 EX',340,160),('核能设施 B',340,230)]
         self.assertTrue(g.olga_row(rows,120))
         self.assertFalse(g.olga_row(rows,240))
+        page=rows+[(s,x,v+120) for s,x,v in rows[1:]]
+        with (patch.object(party,'olga_team',return_value=True) as enabled,
+              patch.object(g,'capture',return_value=None),
+              patch.object(g,'same_olga_row',return_value=True) as same,
+              patch.object(g,'inspect_olga',side_effect=['support','attack','support','support','support','support'])):
+            self.assertEqual(g.select_olga(None,page,120),(240,'attack'))
+            self.assertEqual(g.select_olga(None,page,120),(120,'support'))
+            same.return_value=False
+            self.assertIsNone(g.select_olga(None,page,120))
+            enabled.return_value=False
+            self.assertEqual(g.select_olga(None,page,120),(120,'support'))
         self.assertFalse(g.olga_detail(detail+[('天衣无缝 EX',330,290)]))
         self.assertFalse(g.olga_detail(detail[:-1]))
         self.assertFalse(g.olga_detail(detail+[('是否',200,200)]))
@@ -3293,6 +3304,30 @@ class SupportRouting(unittest.TestCase):
             self.assertEqual([c.args[0][0] for c in tap.call_args_list],['查看所长助战详情','查看持有技能','返回助战列表'])
             cap.side_effect=[im,im,swap,swap]
             self.assertIsNone(g.inspect_olga(im,rows,120))
+
+    def test_olga_three_waves(self):
+        buttons={45,97,150,235,288,341,426,478,532}
+        spent={'olga_form':'attack'}
+        def step(w,ready,pct):
+            return tactics.olga_order(w==3,buttons,ready,pct,[1]*3,False,spent,wave=w)
+        self.assertEqual(step(1,[0],[100,0,0])[0],45)
+        for x in (45,97,341,288,235):
+            move=step(1,[],[70,20,20])
+            self.assertEqual(move[0],x)
+            if x==235:self.assertEqual(move[2],0)
+            spent[x]=1
+        self.assertIsNone(step(1,[0],[100,20,20]))
+        self.assertEqual(step(2,[],[70,40,40])[0],478)
+        spent[478]=1
+        self.assertEqual(step(2,[2],[70,40,100])[0],426)
+        spent[426]=1
+        self.assertEqual(step(3,[0,2],[100,40,100])[0],150)
+        spent[150]=1
+        self.assertIsNone(step(3,[0,2],[100,40,100]))
+        hand=[('np',x,113) for x in (385,246,523)]
+        for w,xs in enumerate(([246],[523],[523,246]),1):
+            self.assertEqual([p[1] for p in tactics.olga_chain(hand,w)],xs)
+        self.assertEqual(tactics.olga_chain(hand[1:2],3),hand[1:2])
 
     def test_olga_forms(self):
         import auto_grind as g

@@ -618,16 +618,21 @@ def choose(im,attack_hint=None):
  guarded=(ibuki_front and party_ai.own and active_role()=='ibuki_castoria' and guard_key
           and guard_key==party_ai.quest_key and 0<=time.monotonic()-guard_time<10
           and any(p[1]==523 for p in result))
+ plan_wave=0
  team=party_ai.lord_team()
  if team and result and all(frontline_names(im)[i].endswith(party_ai.norm(name)) for i,name in enumerate(('领主洛格雷斯','诸葛孔明',party_ai.borrowed_name))):
   # NP charge granted after a hit cannot unlock a second NP on this hand.
-  priority=(523,246) if party_ai.olga_team() and skill_times.get('olga_form',party_ai.borrowed_form)=='attack' and wave in (1,2) else (246,523)  # Lord grants ATK and overcharge to the following NP.
-  attacks=[p for x in priority for p in result if p[1]==x]
-  if team==13 and wave in (1,2) and not (danger or rescue):attacks=[p for p in attacks if p[1]!=523]
-  if attacks and wave in (1,2) and not (danger or rescue):attacks=attacks[:1]
-  if party_ai.mayall_caster() and len(attacks)==2 and tactics.qin_bar(im):
-   attacks=[attacks[-1] if tactics.qin_bar(im)==1 else attacks[0]]
-  result=[p for p in result if p[1]==385 and (danger or wave==3)]+attacks
+  plan_wave=olga_wave(im,wave) if party_ai.olga_team() else 0
+  if plan_wave:
+   result=tactics.olga_chain(result,plan_wave)
+  else:
+   priority=(523,246) if party_ai.olga_team() and skill_times.get('olga_form',party_ai.borrowed_form)=='attack' and wave in (1,2) else (246,523)  # Lord grants ATK and overcharge to the following NP.
+   attacks=[p for x in priority for p in result if p[1]==x]
+   if team==13 and wave in (1,2) and not (danger or rescue):attacks=[p for p in attacks if p[1]!=523]
+   if attacks and wave in (1,2) and not (danger or rescue):attacks=attacks[:1]
+   if party_ai.mayall_caster() and len(attacks)==2 and tactics.qin_bar(im):
+    attacks=[attacks[-1] if tactics.qin_bar(im)==1 else attacks[0]]
+   result=[p for p in result if p[1]==385 and (danger or wave==3)]+attacks
  else:
   result=reserve_np(result,wave,party_ai.own,active_role(),danger or guarded,intact=intact,rescue=rescue)
  if result and ivan_window(im):
@@ -667,8 +672,8 @@ def choose(im,attack_hint=None):
  if not blocked and not played:
   result=ivan_opening(result,dual,danger,time.monotonic())
   if not danger and 'ocr' in globals():result=ivan_break(im,result,ocr.text_rec)
- boosted=must_protect or guarded or burst or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
- cleanup=(not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
+ boosted=bool(plan_wave) or must_protect or guarded or burst or (any(p[1]==523 for p in result) and (rescue or time.monotonic()-skill_times.get('borrowed_np',-999)<60))
+ cleanup=(not plan_wave and not blocked and not played and any(x==523 and name!='石兵八阵' for name,x,_ in result)
           and hold_for_boss(im,wave,danger,rescue))
  drain=(danger and not (blocked or played or rescue or party_ai.own)
         and active_role()=='single' and wave in (1,2) and 'ocr' in globals()
@@ -1863,12 +1868,20 @@ def lord_reserve(im,hp,ready,danger,now):
     return [('技能'+title,x,349)]
  return []
 
+def olga_wave(im,hint):
+ current,total=wave_pair(im)
+ if total==3 and current in (1,2,3):return current
+ if not total and party_ai.waves==3 and hint in (1,2,3):return hint
+ return 0
+
+
 def lord_step(im,team,hp,ready,danger,now):
  global pending,master_plan
  names=frontline_names(im)
  if (not all(hp) or not names[0].endswith('领主洛格雷斯') or not names[1].endswith('诸葛孔明')
      or not names[2].endswith(party_ai.norm(party_ai.borrowed_name)) or not guest_badge(im,2)):return []
- final=tactical_wave(im)==3
+ wave=tactical_wave(im)
+ final=wave==3
  pct=charge_estimates(im,ready)
  available={x for x in (45,97,150,235,288,341,426,478,532)
             if now-skill_times.get(x,-999)>28 and bright_button(im,x)}
@@ -1895,7 +1908,7 @@ def lord_step(im,team,hp,ready,danger,now):
  if party_ai.olga_team():
   if party_ai.borrowed_form in tactics.OLGA_SKILLS:
    skill_times.setdefault('olga_form',party_ai.borrowed_form)
-  plan=tactics.olga_order(final,available,ready,pct,hp,danger,skill_times)
+  plan=tactics.olga_order(final,available,ready,pct,hp,danger,skill_times,wave=olga_wave(im,wave))
  else:
   plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
  if team==13 and (final or danger) and (not plan or plan[0] in (150,650)):
@@ -2623,14 +2636,36 @@ def inspect_olga(before,rows,y):
   if form!='tab':break
  if stop.wait(1.2) or not focus() or Path('STOP').exists():return None
  frame=capture()
- if not olga_row(read(frame),y):return None
+ return form if same_olga_row(before,frame,y) else None
+
+
+def same_olga_row(before,frame,y):
+ if not olga_row(read(frame),y):return False
  # Recheck the same visible player, portrait, CE and levels after closing details.
  for current in (small(frame),small(capture())):
   if support_levels.changed(before,current,y):return None
   for left,right,top,bottom in ((32,119,y+8,y+88),(142,430,y-6,y+22),(490,572,y+65,y+86)):
    diff=cv.absdiff(before[top:bottom,left:right],current[top:bottom,left:right])
    if diff.mean()>7 or (diff.max(axis=2)>50).sum()>85:return None
- return form
+ return True
+
+
+def select_olga(before,rows,y):
+ # Keep the original rating as tie-breaker. Do not override CE-based farming.
+ candidates=[y]
+ if party_ai.olga_team():
+  for s,x,v in rows:
+   if x>=135 or v in candidates or not olga_row(rows,v):continue
+   m=re.search(r'(\d{2,3})/',unicodedata.normalize('NFKC',s))
+   if m and 90<=int(m[1])<=120 and party_ai._identify(party_ai._detail(rows,v))==('aoe','unBeastOlgaMarie'):
+    candidates.append(v)
+ for v in candidates:
+  if v!=y and not same_olga_row(before,capture(),v):return None
+  form=inspect_olga(before,rows,v)
+  if not form:return None
+  if form=='attack':return v,form
+ if len(candidates)>1 and not same_olga_row(before,capture(),y):return None
+ return y,'support'
 
 
 def confirmed_olga_form(label,rows):
@@ -3111,11 +3146,13 @@ def main():
    if acts and (repeats<3 or (acts[0][0] in ('战斗结算','翻页找输出','剧情跳过') and repeats<6)):
     inspected_form=''
     if acts[0][0]=='高等级助战' and party_ai.borrowed_class=='unBeastOlgaMarie':
-     form=inspect_olga(im,rows,acts[0][2]-30)
-     if not form:
+     chosen=select_olga(im,rows,acts[0][2]-30)
+     if not chosen:
       if support_snapshot is not None:party_ai.restore_support(support_snapshot)
       exit_reason='借用前未能核实所长形态或助战行已变化，未选择'
       break
+     y,form=chosen
+     acts=[('高等级助战',335,y+30)]
      inspected_form=form
      info('借用前核对所长形态 %s','辅助' if form=='support' else '攻击')
     if not card_attempts(hand_attempts,acts):

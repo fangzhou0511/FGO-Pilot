@@ -951,13 +951,34 @@ OLGA_SKILLS = {
 }
 
 
-def olga_order(final,available,ready,pct,hp,danger,spent):
+def olga_chain(hand,wave):
+ # Only order executable cards. Save the other damage NP for its own wave.
+ order={1:(246,),2:(523,),3:(523,246)}[wave]
+ return [card for x in order for card in hand if card[1]==x]
+
+
+def olga_order(final,available,ready,pct,hp,danger,spent,*,wave=0):
  """Logres/Waver/Olga. Never drain the only charged attacker or assume a refund."""
  def can(x):return x in available and x not in spent
  form=spent.get('olga_form')
  def cast(x):
   titles=[skills[x] for key,skills in OLGA_SKILLS.items() if form is None or form==key]
   return x,'助战·'+'/'.join(titles),None
+ if wave in (1,2,3):
+  if can(45):return 45,'Finis Dracon',None
+  if can(97):return 97,'Rex Miroir',None
+  if form=='support' and can(426):return cast(426)
+  if wave!=1:
+   if 2 not in ready and can(478) and (form=='support' or min(hp)>.30):return cast(478)
+   if 2 in ready and can(426):return cast(426)
+  for x,title in ((341,'军师的指挥'),(288,'军师的忠言')):
+   if can(x):return x,title,None
+  if wave==3 and can(150):return 150,'Ynys Gutrin',None
+  for i in {1:(0,),2:(2,),3:(0,2)}[wave]:
+   if i in ready:continue
+   if can(235) and 50<=pct[i]<100:return 235,'领主单充',i
+   if 596 not in spent and 80<=pct[i]<100:return 596,'充能',i
+  return
  if form is None:
   # Both forms share the NP. Identify via an independently validated skill title.
   if 2 not in ready and can(478) and min(hp)>.30:return cast(478)
