@@ -621,7 +621,7 @@ def choose(im,attack_hint=None):
  team=party_ai.lord_team()
  if team and result and all(frontline_names(im)[i].endswith(party_ai.norm(name)) for i,name in enumerate(('领主洛格雷斯','诸葛孔明',party_ai.borrowed_name))):
   # NP charge granted after a hit cannot unlock a second NP on this hand.
-  priority=(523,246) if party_ai.olga_team() and wave in (1,2) else (246,523)  # Lord grants ATK and overcharge to the following NP.
+  priority=(523,246) if party_ai.olga_team() and skill_times.get('olga_form')=='attack' and wave in (1,2) else (246,523)  # Lord grants ATK and overcharge to the following NP.
   attacks=[p for x in priority for p in result if p[1]==x]
   if team==13 and wave in (1,2) and not (danger or rescue):attacks=[p for p in attacks if p[1]!=523]
   if attacks and wave in (1,2) and not (danger or rescue):attacks=attacks[:1]
@@ -2582,6 +2582,17 @@ def story_skip_prompt(rows):
   seen.add(s)
  return {'跳过','是否跳过该段剧情？','否','是'}<=seen and bool(seen & {'自动','记录'})
 
+def confirmed_olga_form(label,rows):
+ # Called only after a successful confirmation tap, never by speculative OCR or cache checks.
+ for x in (426,478,532):
+  titles=[skills[x] for skills in tactics.OLGA_SKILLS.values()]
+  if label not in [borrowed_skills.PREFIX+t for t in (*titles,'/'.join(titles))]:continue
+  for form,skills in tactics.OLGA_SKILLS.items():
+   if skills[x] in label and borrowed_skills.matches(borrowed_skills.PREFIX+skills[x],rows):
+    return form
+ return None
+
+
 def skill_dialog(acts,rows,last_action,elapsed):
  # On a restart the actor and target are lost. Dismissing a portrait chooser
  # returns to the previous skill dialog, which must also be cancelled.
@@ -3081,7 +3092,11 @@ def main():
       if support_snapshot is not None:party_ai.restore_support(support_snapshot)
       break
      last_sent=time.monotonic()
-     if action[0]=='确认技能' and last_action.startswith(borrowed_skills.PREFIX):skill_times['borrowed_np']=last_sent
+     if action[0]=='确认技能' and last_action.startswith(borrowed_skills.PREFIX):
+      skill_times['borrowed_np']=last_sent
+      if party_ai.olga_team() and (form:=confirmed_olga_form(last_action,rows)):
+       skill_times['olga_form']=form
+       info('所长形态已核验 %s','辅助' if form=='support' else '攻击')
      if action[2] in (113,300):skill_times.pop('borrowed_np',None)
      if action[0]=='确认技能' and last_action=='技能御主Order Change' and skill_times.get('master_script')=='swap':
       skill_times.update(swap_phase=0,swap_time=last_sent)

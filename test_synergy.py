@@ -3268,9 +3268,29 @@ class SupportRouting(unittest.TestCase):
             party.tries=0
             self.assertNotEqual(party.choose(rows[:-1],None)[0][0],'高等级助战')
 
+    def test_olga_forms(self):
+        import auto_grind as g
+        def plan(form,ready,available=(426,478,532),final=False):
+            return tactics.olga_order(final,set(available),ready,[70,15,100],[1]*3,False,
+                                      {'olga_form':form} if form else {})
+        self.assertFalse(plan(None,[2],[532]))
+        self.assertEqual(plan(None,[2])[0],426)
+        self.assertEqual(plan(None,[])[0],478)
+        self.assertEqual(plan('support',[2])[1],'助战·核能设施')
+        self.assertEqual(plan('support',[0,2])[1],'助战·终极U')
+        self.assertNotEqual(plan('support',[0,2],final=True)[0],532)
+        self.assertEqual(plan('attack',[0,2])[1],'助战·天衣无缝')
+        for form,skills in tactics.OLGA_SKILLS.items():
+            for x,title in skills.items():
+                label=b.PREFIX+'/'.join(v[x] for v in tactics.OLGA_SKILLS.values())
+                rows=[(title+' EX 等级10',330,150),('充能时间',548,150)]
+                self.assertEqual(g.confirmed_olga_form(label,rows),form)
+                self.assertIsNone(g.confirmed_olga_form(label,rows[:1]))
+                self.assertIsNone(g.confirmed_olga_form(b.PREFIX+'未知',rows))
+
     def test_olga_charge_guards(self):
         def plan(available,ready,hp=1):
-            return tactics.olga_order(False,set(available),ready,[72,18,55],[1,1,hp],False,{})
+            return tactics.olga_order(False,set(available),ready,[72,18,55],[1,1,hp],False,{'olga_form':'attack'})
         self.assertEqual(plan([478,532],[2])[0],532)
         self.assertEqual(plan([478,532],[])[0],478)
         self.assertFalse(plan([532],[2]))

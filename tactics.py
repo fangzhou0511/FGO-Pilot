@@ -945,19 +945,38 @@ def _agreed_hp(digits):
   values.add(int(text.replace(',','')))
  return values.pop() if len(values)==1 else 0
 
+OLGA_SKILLS = {
+ 'attack': {426:'空前绝后',478:'惊天动地',532:'天衣无缝'},
+ 'support': {426:'究极宣言',478:'核能设施',532:'终极U'},
+}
+
+
 def olga_order(final,available,ready,pct,hp,danger,spent):
  """Logres/Waver/Olga. Never drain the only charged attacker or assume a refund."""
  def can(x):return x in available and x not in spent
- if 2 in ready and can(532) and can(478) and min(hp)>.30:
-  return 532,'助战·天衣无缝',None
- if 2 not in ready and can(478) and min(hp)>.30:
-  return 478,'助战·惊天动地',None
+ form=spent.get('olga_form')
+ def cast(x):
+  titles=[skills[x] for key,skills in OLGA_SKILLS.items() if form is None or form==key]
+  return x,'助战·'+'/'.join(titles),None
+ if form is None:
+  # Both forms share the NP. Identify via an independently validated skill title.
+  if 2 not in ready and can(478) and min(hp)>.30:return cast(478)
+  if can(426):return cast(426)
+ elif form=='attack':
+  if 2 in ready and can(532) and can(478) and min(hp)>.30:return cast(532)
+  if 2 not in ready and can(478) and min(hp)>.30:return cast(478)
+  if can(426) and (2 in ready or danger):return cast(426)
+ elif form=='support':
+  # Spend NP only for an immediately available Logres burst, never expecting a full refill.
+  if 2 in ready and 0 in ready and can(532) and not final and not danger:return cast(532)
+  if can(478) and (0 not in ready or 2 not in ready):return cast(478)
+  if can(426):return cast(426)
  for x,title in ((341,'军师的指挥'),(288,'军师的忠言')):
   if can(x):return x,title,None
  if can(235):
   for i in (0,2):
    if i not in ready and 70<=pct[i]<100:return 235,'领主单充',i
- if not final and not danger and 2 in ready:return
+ if not final and not danger and 2 in ready and form!='support':return
  if can(45) and 0 not in ready:return 45,'Finis Dracon',None
  if can(97) and (0 in ready or 2 in ready):return 97,'Rex Miroir',None
  if can(150) and (danger or hp[0]<.35):return 150,'Ynys Gutrin',None
