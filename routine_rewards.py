@@ -404,6 +404,13 @@ class Rewards:
         if p.modal():return self._stop('未核实的弹窗，停止操作')
         if re.search(r'支付|充值|确认购买|使用圣|消耗圣|需要圣|确认使用|付费购买|购买圣晶石',text):
             return self._stop('检测到付费或资源消耗')
+        if self.kind=='friend' and p.one('友情点召唤',335,200,440,260) and p.one('友情点召唤',340,386,447,428):
+            return self._friend_banner(p,im)
+        if (self.kind=='friend' and p.one('友情点召唤',110,390,650,428)
+                and p.one('关闭|返回',0,0,115,55) and p.one('召唤|英灵召唤',550,0,767,56)
+                and not p.matches('友情点召唤',120,70,650,266)):
+            if self.scans>=8:return self._stop('未能切换到友情点卡池')
+            return self._tap('切换召唤卡池',p.one('友情点召唤',110,390,650,428))
         nav=self._navigate(p)
         if nav is not None:return nav
         if self.kind in QUESTS and p.one(r'御主任务|御主的任务',480,0,766,58):
@@ -553,6 +560,36 @@ class Rewards:
             return self._mission(p,im,now)
         if complete:return self._done(name+'任务已全部领取 '+summary,all_done=True)
         return self._done(('' if enough else '仅识别部分'+name+'任务，')+'已读取可核实的任务进度')
+
+    def _friend_banner(self,p,im):
+        # The bottom carousel lists other pools even on the free banner.
+        btn=p.one('免费召唤10次',355,290,425,330)
+        cost=p.one('消耗友情点0?',325,335,405,372)
+        body=p.area(0,0,767,382)
+        if not btn and re.search('今日已免费召唤|免费召唤次数已用完',body):
+            return self._done('今日免费次数已使用')
+        if not btn and cost and p.one('(?:召唤)?10次(?:召唤)?',330,285,445,335) and '免费' not in body:
+            return self._done('当前只有普通十连，跳过友情召唤')
+        if (not btn or not cost or not 32<=cost[2]-btn[2]<=50
+                or PAID.search(p.text) or p.modal()
+                or re.search('福袋|推荐召唤|剧情召唤|限定召唤|呼符|再次|非免费|不免费|已用|结束|剩余|使用|需要|额外|第[二2]次',body)
+                or p.text.count('消耗')!=1 or p.text.count('免费')!=1
+                or re.search(r'\d',p.area(110,265,650,386).replace('免费召唤10次','').replace('消耗友情点0','').replace('|0','',1).strip('|'))):
+            return self._stop('友情点免费十连或消耗不明确')
+        x,y=btn[1]+56,cost[2]
+        b,g,r=im[y-13:y+14,x-32:x+32].transpose(2,0,1)
+        yy,xx=np.where((r>145)&(g>120)&(b<120))
+        if not xx.size:return self._stop('未识别到黄色零点价格')
+        w,h=np.ptp(xx)+1,np.ptp(yy)+1
+        mask=np.zeros((h,w),bool)
+        mask[yy-yy.min(),xx-xx.min()]=True
+        mid=mask[h//3:2*h//3]
+        if (not 7<=w<=12 or not 10<=h<=16 or abs(xx.mean()-32)>9
+                or not mid[:,:3].any(1).all() or not mid[:,-3:].any(1).all()
+                or mid[:,w//2-1:w//2+1].any() or not mask[:3,w//2].any()
+                or not mask[-3:,w//2-1:w//2+2].any()):
+            return self._stop('友情点价格不是单个零')
+        return self._tap(FREE[0],btn)
 
     def _friend(self,p):
         if re.search(r'是否|确认|取消|决定|付费|有偿|充值|支付|购买|消耗|使用.{0,8}友情点',p.text):

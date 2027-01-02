@@ -8,7 +8,7 @@ from event_guides import CN, Guides
 from settings import LOCAL
 from session_state import save
 
-FLAGS=('launch','login','daily','weekly','tickets','friend','store_ap')
+FLAGS=('launch','login','friend','daily','weekly','tickets','store_ap')
 KINDS=('none','resource','servant','event')
 FIELDS={'kind','resource','servant','level','target_level','skills','target_skills','inventory',
         'runs','difficulty','class_name','event','stage','version','limit','amount','ascension','max_war','store_limit','store_reserve',*FLAGS}
@@ -121,11 +121,11 @@ def steps(batch):
     cfg=batch['config']
     work=[]
     if cfg['login']:work.append('login')
+    if cfg['friend']:work.append('friend')
     work+=batch['tasks']
     if cfg['weekly']:work.append('weekly')
     if cfg['daily']:work.append('daily')
     if cfg['tickets']:work.append('tickets')
-    if cfg['friend']:work.append('friend')
     if cfg.get('store_ap'):work.append('store_ap')
     return work
 

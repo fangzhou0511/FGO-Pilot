@@ -715,7 +715,10 @@ async function batchAction(action,device){
   }catch(e){notify(e.message,true);}
 }
 for(const b of all('[data-batch]'))b.onclick=()=>batchAction(b.dataset.batch);
-$('routine').oninput=()=>{batchFields();invalidate();};
+$('routine').oninput=e=>{
+  if(e.target===field('login') && field('login').checked)field('friend').checked=true;
+  batchFields();invalidate();
+};
 field('event').onchange=()=>stages();
 field('stage').onchange=stageDetails;
 

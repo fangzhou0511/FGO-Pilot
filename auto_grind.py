@@ -2868,6 +2868,7 @@ def main():
     expired=label=='确认技能' and not requested_skill(last_action,time.monotonic()-last_sent)
     if (expired or stale(im,after,x,y) or (check_bars and (np_obscured(after) or np_changing(im,after))) or
         label=='确认魔力棱镜兑换呼符' and ticket_changed(im,after) or
+        label=='免费友情十连' and cv.absdiff(im[330:378,315:475],after[330:378,315:475]).reshape(6,8,20,8,3).mean(axis=(1,3,4)).max()>32 or
         label in LESSON_LABELS and not same_lesson(im,after,x,y) or
         label=='关闭无法使用宝具' and not card_notice(after) or
         checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or

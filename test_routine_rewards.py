@@ -119,6 +119,21 @@ class RewardTests(unittest.TestCase):
         self.assertEqual(self.decide(r,rows).status,'blocked')
         self.tap(r,ITEMS,'选择呼符')
 
+    def test_free_banner_price(self):
+        rows=[('友情点召唤',392,239),('免费召唤10次',391,318),('消耗友情点',375,360),
+              ('剧情召唤',284,412),('友情点召唤',409,412),('福袋召唤',518,419)]
+        im=IM.copy()
+        im[353:366,443:451]=(0,230,250)
+        im[355:364,445:449]=0
+        r=self.start('friend')
+        self.assertFalse(r.decide(rows,im,1).action)
+        self.assertEqual(r.decide(rows,im,3).action,(FREE[0],391,318))
+        for i,word in enumerate(['圣晶石','2000','再次召唤','福袋召唤','呼符']):
+            self.assertEqual(r.decide(rows+[(word,444,347)],im,5+i).status,'blocked')
+        im[353:366,430:436]=(0,230,250)
+        self.assertEqual(r.decide(rows,im,13).status,'blocked')
+        self.assertEqual(r.decide(rows,IM,15).status,'blocked')
+
     def test_friend_free_only(self):
         r=self.start('friend')
         other=[BACK,('召唤',642,21),('召唤详情',70,364),('推荐召唤',420,164)]
