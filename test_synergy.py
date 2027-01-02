@@ -2535,6 +2535,10 @@ class Synergy(unittest.TestCase):
         im=np.zeros((432,768,3),np.uint8)
         rows=[('灵衣开放',384,58),('「玛修·基列莱特」的灵衣，',380,107),('「奥特瑙斯」已经开放。',382,134),('关闭',384,361)]
         self.assertEqual(logic.decide(rows,im,0),[('关闭灵衣开放提示',384,361)])
+        rows[1:3]=[('「玛修·基列莱特」的灵衣，',380,130),('「奥特瑙斯（改建型）」已经开放。',382,156)]
+        self.assertEqual(logic.decide(rows,im,0),[('关闭灵衣开放提示',384,361)])
+        for i in (1,2,3):
+            self.assertFalse(logic.decide(rows[:i]+rows[i+1:],im,0))
         for label in ('关闭','是否使用圣晶石','决定'):
             self.assertFalse(logic.decide(rows+[(label,530,360)],im,0))
 

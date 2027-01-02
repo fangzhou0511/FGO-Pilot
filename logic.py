@@ -430,7 +430,9 @@ def decide(rows,im,age):
   close=find('关闭',346,316,422,361)
   return [('关闭免费条件说明',*close[1:])] if close else []
  if find('灵衣开放',330,40,438,78):
-  if (not find('.*的灵衣[，,]?',270,87,490,121) or not find('.+已经开放[。！!]?',270,122,490,152)
+  owner=find('.+的灵衣[，,]?',270,87,490,140)
+  opened=find('.+已经开放[。！!]?',270,122,490,170)
+  if (not owner or not opened or not 17<=opened[2]-owner[2]<=42
       or has('是否|支付|购买|圣晶石|取消|确认|确定|决定|消耗|领取|前往|召唤')
       or sum(s=='关闭' for s,x,y in rows)!=1):return []
   return hit(find('关闭',345,340,423,380),'关闭灵衣开放提示')
