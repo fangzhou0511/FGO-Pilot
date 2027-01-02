@@ -2461,6 +2461,23 @@ def navigation_limit(history,label):
  return len(history)>12 or history.count('返回终端重新定位主线')>2 or history.count('退出自由关卡')>2
 
 def formation_notice(rows):
+ if any(s=='无法变更支援从者的配置' and abs(x-384)<20 and abs(y-48)<12 for s,x,y in rows):
+  if any(re.search('圣晶|购买|付费|支付|是否|超过',s) for s,_,_ in rows):return []
+  cost=[re.fullmatch(r'(\d{1,3})/(\d{1,3})',s) for s,x,y in rows if 550<x<632 and 405<y<430 and '/' in s]
+  if len(cost)!=1 or not cost[0] or not 0<int(cost[0][1])<=int(cost[0][2]):return []
+  if (all(any(t==s and abs(u-x)<16 and abs(v-y)<10 for t,u,v in rows)
+          for s,x,y in [('编成限制',384,21),('队伍编制',695,22),('出击成员固定',200,213),
+                        ('出击成员固定',321,213),('决定',700,402),('取消',85,408)])
+      and sum(s=='出击成员固定' for s,_,_ in rows)==2):
+   return [('确认双固定支援编队',700,402)]
+  return []
+ if any('自动编成执行确认' in s for s,_,_ in rows):
+  if any(re.search('圣晶|购买|付费|消耗|支付|决定|取消',s) for s,_,_ in rows):return []
+  required=[('自动编成执行确认',384,50),('不进行自动编成',212,362),('详细设定',384,362),('自动编成',557,362)]
+  if party_ai.quest_key not in INDIA_LOCKED:
+   required.extend([('该关卡为不使用通常编队设置',384,92),('的特殊关卡。',360,112),('是否进行自动编队？',380,190)])
+  if not all(sum(t==s and abs(u-x)<18 and abs(v-y)<12 for t,u,v in rows)==1 for s,x,y in required):return []
+  return [('印度限定自动编成' if party_ai.quest_key in INDIA_LOCKED else '特殊关卡自动编成',556,362)]
  if any(s=='编制限制' and 280<x<490 and 36<y<82 for s,x,y in rows):
   close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]
   if (party_ai.quest_key=='3000505-3' and len(close)==1
@@ -2478,10 +2495,6 @@ def formation_notice(rows):
   if at('编成条件',384,59):
    if all(at(*r) for r in [('要进行本关卡',384,192),('需要设置3骑从者',384,216),('作为首发队员',384,239),('关闭',384,360)]):
     return [('关闭印度编成条件',384,360)]
-   return []
-  if at('自动编成执行确认',384,50):
-   if at('不进行自动编成',211,362) and at('详细设定',384,362) and at('自动编成',556,362):
-    return [('印度限定自动编成',556,362)]
    return []
   if at('编成限制',384,24) and at('只可选择玛修',384,48) and at('决定',701,402) and at('取消',83,407) and at('盾兵',44,126) and all(at('出击成员固定',x,213) for x in (200,320,450)):
    return [('印度限定队确认',700,402)]

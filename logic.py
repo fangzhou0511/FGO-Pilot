@@ -590,6 +590,14 @@ def locked_mash(rows):
 
 
 def launch_formation(rows,im):
+ if party_ai.quest_key=='3000607-1':
+  required=[('受限',384,27),('队伍确认',695,21),('返回',65,25),('关',531,409),
+            ('剑士',164,127),('枪兵',284,128),('出击成员固定',200,213),
+            ('出击成员固定',321,213),('战斗开始',700,403)]
+  if (all(sum(t==s and abs(u-x)<16 and abs(v-y)<10 for t,u,v in rows)==1 for s,x,y in required)
+      and not any(re.search('圣晶|是否|取消|确定|决定|关闭|恢复|条件|限制|攻略提示',t) for t,_,_ in rows)):
+   return [('开始任务',700,402)]
+  return []
  if party_ai.quest_key=='3000505-3':
   def at(s,x,y):
    return sum(t==s and abs(u-x)<20 and abs(v-y)<11 for t,u,v in rows)==1

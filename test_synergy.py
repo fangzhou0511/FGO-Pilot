@@ -3243,6 +3243,32 @@ class SupportRouting(unittest.TestCase):
             for t,skill in [(100,'第五势'),(105,'天眼'),(110,'无空')]:
                 self.assertEqual(g.story_step(im,[0,0,1],[2],t==110,t)[0][0],b.PREFIX+skill)
 
+    def test_olympus_launch(self):
+        import logic
+        rows=[('受限',384,27),('队伍确认',695,21),('返回',65,25),('关',531,409),
+              ('剑士',164,127),('枪兵',284,128),('出击成员固定',200,213),
+              ('出击成员固定',321,213),('战斗开始',700,403)]
+        with patch.object(party,'quest_key','3000607-1'):
+            self.assertEqual(logic.launch_formation(rows,None),[('开始任务',700,402)])
+            for row in rows:
+                self.assertFalse(logic.launch_formation([r for r in rows if r!=row],None))
+
+    def test_dual_guest_cost(self):
+        import auto_grind as g
+        rows=[('无法变更支援从者的配置',384,48),('编成限制',384,21),('队伍编制',695,22),
+              ('出击成员固定',200,213),('出击成员固定',321,213),('决定',700,402),('取消',85,408)]
+        self.assertFalse(g.formation_notice(rows+[('109/108',594,416)]))
+        self.assertEqual(g.formation_notice(rows+[('105/108',594,416)]),[('确认双固定支援编队',700,402)])
+
+    def test_special_party_overlay(self):
+        import auto_grind as g
+        rows=[('自动编成执行确认',384,50),('不进行自动编成',212,362),('详细设定',384,362),
+              ('自动编成',557,362),('该关卡为不使用通常编队设置',384,92),('的特殊关卡。',360,112),('是否进行自动编队？',380,190)]
+        with patch.object(party,'quest_key','3000607-1'):
+            self.assertEqual(g.formation_notice(rows),[('特殊关卡自动编成',556,362)])
+            self.assertEqual(g.formation_notice(rows[:-1]),[])
+            self.assertEqual(g.formation_notice(rows+[('消耗圣晶石',380,215)]),[])
+
     def test_stage_ocr_suffix(self):
         if not party.QUESTS:self.skipTest('requires local quest database')
         self.assertEqual(party._candidates('汝乃躬耕星辰之丰饶川qulest',306,6,5),['3000606-5'])
