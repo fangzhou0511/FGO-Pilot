@@ -91,7 +91,11 @@ const testCode=async function(){
       assert($('console').textContent.includes('<script>')&&!$('console').querySelector('script'),'unsafe logs');
       current='home';
       assert(!document.querySelector('[data-command=start]').disabled,'start initially enabled');
-      const add=$('roster').querySelector('td:last-child button');
+      const left=$('roster').querySelector('input[aria-label$="羁绊差值"]');
+      left.value='3000';
+      left.dispatchEvent(new Event('change'));
+      assert(draft.bond_goals['demo-1'].left===3000,'bond goal');
+      const add=$('roster').querySelector('td:nth-child(7) button');
       add.click();
       assert(draft.team[0]==='demo-1' && !draft.auto_party,'team');
       const radio=document.querySelector('[value=farm]');

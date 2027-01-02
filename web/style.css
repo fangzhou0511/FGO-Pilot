@@ -238,3 +238,7 @@ label.offer{position:relative;display:flex;flex-flow:column;align-items:stretch;
 .offerSeen{color:#125752;background:#ecf8f5;padding:7px 10px;border-radius:7px;line-height:1.6}
 .offerResult{border-top:1px solid var(--border);margin-top:auto;padding-top:8px;font-weight:600;color:#194f88}
 @media(max-width:680px){.supportCount,.supportTools .primary{width:100%}.supportFilters{grid-template-columns:1fr}.supportTools strong{width:100%}.supportIntro h2{font-size:18px}.supportTools .actions{gap:8px}}
+
+#roster td:nth-child(8){min-width:144px}
+#roster td:nth-child(8) input,#roster td:nth-child(8) select{display:block;width:100%;margin:3px 0}
+#bondResult button{margin:4px}

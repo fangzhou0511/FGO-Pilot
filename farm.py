@@ -176,7 +176,7 @@ class Farm:
         if not self.enabled:return
         if label=='指定关卡':self.job['phase']='selected'
         elif label in START and self.job['phase']=='selected':
-            self.job.update(phase='starting',start_party=self._party,retried=False)
+            self.job.update(phase='starting',start_party=self._party,bond_party=self._party,retried=False)
             self._started=time.monotonic() if now is None else now
             self._stable=None
         elif label in START and self.awaiting_start and self._retry:
@@ -186,8 +186,12 @@ class Farm:
         elif label=='退出失效助战' and self.job['phase'] in ('starting','battle'):
             return self._support_again()
         elif label=='下一步' and self.job['phase']=='battle':
+            party=self.job.pop('bond_party',None)
             self.job['done']+=1
             self.job.pop('support_returns',None)
             self._finish_wait('list')
         else:return
         save(self.path,self.job)
+        if label=='下一步' and party and self.cfg.get('bond_goals'):
+            import bond
+            bond.credit(getattr(self,'folder',self.path.parent),self.cfg,party)

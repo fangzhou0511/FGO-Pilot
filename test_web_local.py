@@ -16,7 +16,7 @@ def run():
     chrome = str(Path(chrome).resolve())
     with tempfile.TemporaryDirectory(prefix="pilot-qa-") as tmp:
         root = Path(tmp)
-        for name in ("server", "settings", "farm", "session_state", "roster", "routine", "routine_planner", "event_guides", "emulator_profiles", "support_directory", "support_book"):
+        for name in ("server", "settings", "bond", "farm", "session_state", "roster", "routine", "routine_planner", "event_guides", "emulator_profiles", "support_directory", "support_book"):
             shutil.copyfile(project/(name+".py"), root/(name+".py"))
         (root/"web").mkdir()
         for filename in ("index.html", "app.js", "crest.svg", "companions.webp", "avalon.webp", "style.css"):

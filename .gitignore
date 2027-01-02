@@ -13,6 +13,7 @@
 !/README.md
 !/auto_grind.py
 !/overflow.py
+!/bond.py
 !/borrowed_catalog.py
 !/borrowed_skills.py
 !/story_guests.py

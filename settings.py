@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parent
 LOCAL=ROOT/'local'
 CONFIG=LOCAL/'settings.json'
 APPLES={'gold':'黄金果实','silver':'白银果实','bronze':'青铜果实','copper':'赤铜果实'}
-DEFAULT=dict(overflow='stop',burn_count=5,story_claims=False,mode='story',quest='',runs=1,party=1,auto_party=True,team=[],allow=[],deny=[],
+DEFAULT=dict(bond_goals={},bond_rate=500,bond_budget=60,overflow='stop',burn_count=5,story_claims=False,mode='story',quest='',runs=1,party=1,auto_party=True,team=[],allow=[],deny=[],
              locked=True,apples=[],auto_train=False,level_cap=80,skill_cap=6,
              np_cap=10,support='auto',enemy='',target='aoe',train_ids=[])
 
@@ -20,7 +20,9 @@ def validate(raw):
                              target=('aoe','single')).items():
         if cfg[name] not in choices:
             raise ValueError('选项无效 '+name)
-    for name,limit in [('burn_count',10),('runs',999),('party',15),('level_cap',120),('skill_cap',6),('np_cap',10)]:
+    import bond
+    bond.validate(cfg)
+    for name,limit in [('bond_rate',100000),('bond_budget',999),('burn_count',10),('runs',999),('party',15),('level_cap',120),('skill_cap',6),('np_cap',10)]:
         if type(cfg[name])!=int or not 1<=cfg[name]<=limit:
             raise ValueError(f'{name} 必须是 1 到 {limit} 的整数')
     for key in ('locked','auto_party','auto_train','story_claims'):

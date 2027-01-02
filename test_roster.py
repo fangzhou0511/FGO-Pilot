@@ -231,3 +231,40 @@ class Images(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class BondPlanTests(unittest.TestCase):
+    def test_budget_priority_and_credit(self):
+        import bond,settings,json
+        from session_state import save
+        roster=Roster()
+        for i,cost in enumerate([16,16,12,7,4,4,4,4]):
+            roster.add(str(i),'成员'+str(min(i,6)),'aoe','saber',30,50,cost)
+        cfg=settings.validate(dict(mode='farm',quest='练习',runs=3,auto_party=False,
+            team=['0','1'],deny=['5'],bond_rate=600,bond_budget=48,
+            bond_goals={str(i):dict(left=i*300,base=0,priority=3 if i==2 else 1)
+                        for i in range(2,8)}))
+        plan=bond.plan(roster,cfg,{})
+        self.assertEqual(plan['team'],['0','1','3','4','6'])
+        self.assertEqual(plan['runs'],2)
+        self.assertEqual(plan['cost'],47)
+        cfg['bond_budget']=60
+        plan=bond.plan(roster,cfg,{})
+        self.assertEqual(plan['team'],['0','1','2','3','4'])
+        cfg['team']=plan['team']
+        with tempfile.TemporaryDirectory() as path:
+            root=Path(path)
+            save(root/'formation.json',dict(party=1,ids=cfg['team']))
+            totals=root/'bond_totals.json'
+            bond.credit(root,cfg,2)
+            self.assertFalse(totals.exists())
+            farm=Farm(cfg,root)
+            farm.job=dict(done=0,phase='battle',bond_party=1)
+            farm.sent('下一步')
+            farm.sent('下一步')
+            points=json.loads(totals.read_text('utf8'))
+            self.assertEqual(points,{'2':600,'3':600,'4':600})
+            self.assertNotIn('2',bond.plan(roster,cfg,points)['team'])
+            cfg['bond_goals']['2']['base']=600
+            self.assertIn('2',bond.plan(roster,cfg,points)['team'])
+        for bad in [dict(bond_rate=0),dict(bond_goals={'x':{}}),dict(bond_budget=True)]:
+            with self.assertRaises(ValueError):settings.validate(bad)

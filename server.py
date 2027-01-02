@@ -90,7 +90,7 @@ def snapshot():
         preview_at=(ROOT/'preview.jpg').stat().st_mtime
     except OSError:
         preview_at=None
-    return dict(status=status, config=cfg, directory=directory,previewAt=preview_at,
+    return dict(status=status, bondTotals=read(LOCAL/'bond_totals.json'), config=cfg, directory=directory,previewAt=preview_at,
                 routine=routine.profile(LOCAL),report=read(LOCAL/'routine_report.json'),
                 schedule={**schedule,'paused':(LOCAL/'schedule-paused').exists() or (ROOT/'STOP').exists() or (ROOT/'HANDOFF').exists()}, roster=Roster(LOCAL).entries(), token=TOKEN,
                 logs=tail(ROOT/'grind.log'), events=events, preview=preview_at is not None)
@@ -145,6 +145,10 @@ def command(body):
         return dict(message='已发送急停，请等待进程退出')
     with LOCK:
         roster=Roster(LOCAL)
+        if action=='bond_plan':
+            import bond
+            cfg=settings.validate(body['config'])
+            return dict(bondPlan=bond.plan(roster,cfg,read(LOCAL/'bond_totals.json')),message='羁绊计划已生成')
         if action=='catalog':
             from routine_planner import catalog
             data=catalog()

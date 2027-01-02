@@ -221,6 +221,17 @@
       <div id="recommended" hidden></div>
     </article>
     <article class="card fields">
+      <div class="bar"><h2>羁绊周回</h2><button id="bondPlan">规划后排</button></div>
+      <p>扫描仓库后，先加入两名前排，再在下表给想培养的从者填写距目标还差的点数。优先填满后排，再按优先级和预计达标时间选择。第三位留给助战。</p>
+      <div class="pair">
+        <label>每场羁绊估值<input type="number" data-field="bond_rate" min="1" max="100000"></label>
+        <label>自有从者总 COST（先扣除礼装）<input type="number" data-field="bond_budget" min="1" max="999"></label>
+      </div>
+      <p id="bondSummary"></p>
+      <p>按自定义队伍的刷本和日常结算估算，主线不计。请按关卡修正估值。重新填写差值会校准进度，清空则移除目标。</p>
+      <div id="bondResult" hidden></div>
+    </article>
+    <article class="card fields">
       <div class="bar"><h2>从者仓库 <small id="unitCount"></small></h2><button data-command="scan" data-icon="scan">扫描仓库</button></div>
       <p>扫描前请停机并打开从者选择页。点击名称校正识别结果。消耗值未知的从者不会参与推荐。白名单为空时不限制人选，黑名单排除对应从者。关闭锁定选项也会排除锁定状态未知的从者。</p>
       <div class="toolbar">
@@ -228,7 +239,7 @@
         <select id="classFilter" aria-label="按职阶筛选"></select>
         <select id="listFilter" aria-label="按名单筛选"><option value="">全部名单</option><option value="allow">白名单</option><option value="deny">黑名单</option><option value="train_ids">可强化</option></select>
       </div>
-      <div class="table"><table><thead><tr><th>从者</th><th>职阶 / 定位</th><th>等级</th><th>消耗</th><th>名单</th><th>可强化</th><th>编队</th></tr></thead><tbody id="roster"></tbody></table></div>
+      <div class="table"><table><thead><tr><th>从者</th><th>职阶 / 定位</th><th>等级</th><th>消耗</th><th>名单</th><th>可强化</th><th>编队</th><th>羁绊差值 / 优先级</th></tr></thead><tbody id="roster"></tbody></table></div>
       <div class="bar"><small id="pageCount"></small><div class="actions"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
     </article>
   </section>

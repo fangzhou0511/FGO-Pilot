@@ -49,7 +49,7 @@ options($('editForm').elements.class_name,{'':'未识别',...cls});
 options($('editForm').elements.role,{'':'未识别',aoe:roles.aoe,single:roles.single,support:roles.support});
 
 const demo = new URLSearchParams(location.search).get('demo') === '1';
-const defaults = {overflow:'stop',burn_count:5,story_claims:false,mode:'story',quest:'',runs:1,party:1,auto_party:true,team:[],allow:[],deny:[],locked:true,
+const defaults = {bond_goals:{},bond_rate:500,bond_budget:60,overflow:'stop',burn_count:5,story_claims:false,mode:'story',quest:'',runs:1,party:1,auto_party:true,team:[],allow:[],deny:[],locked:true,
   apples:[],auto_train:false,level_cap:80,skill_cap:6,np_cap:10,support:'auto',enemy:'',target:'aoe',train_ids:[]};
 const sample = () => ({
   demo:true, preview:false, status:{running:true,quest:'第 12 节  炎之村 · 2/5',activity:'战斗',status:'运行中',wave:'2/3',
@@ -261,6 +261,9 @@ function summaries() {
     slots.push(el);
   }
   $('slots').replaceChildren(...slots);
+  const goals=Object.entries(draft.bond_goals);
+  put('bondSummary','本机目标 '+goals.length+' 名 · 预计达标 '+goals.filter(([id,g])=>!bondLeft(id,g)).length+' 名');
+  $('bondResult').hidden=true;
 }
 function changed(refresh=false) {
   dirty=signature(draft)!==baseline;
@@ -293,6 +296,32 @@ function toggle(key,id,add) {
   draft[key]=draft[key].filter(x=>x!==id);
   if (add) draft[key].push(id);
 }
+function bondLeft(id,g){
+  return Math.max(0,g.left-Math.max(0,(state.bondTotals?.[id]||0)-g.base));
+}
+$('bondPlan').onclick=async()=>{
+  if(readOnly())return notify('请在本机控制台规划羁绊。',true);
+  const config=structuredClone(draft);
+  config.team=config.team.slice(0,2);
+  const sig=signature(draft);
+  const result=await execute('bond_plan',{config});
+  if(!result?.bondPlan||sig!==signature(draft))return;
+  const p=result.bondPlan, box=$('bondResult');
+  const apply=node('button','采用后排');
+  const count=node('button','采用后排并填入重复刷本次数');
+  apply.onclick=()=>{
+    draft.team=p.team.slice();draft.auto_party=false;changed(true);
+    notify('已更新草稿，请保存配置并写入空队。');
+  };
+  count.onclick=()=>{
+    draft.team=p.team.slice();draft.auto_party=false;
+    draft.runs=Math.min(999,p.runs);changed(true);
+    notify('已更新队伍草稿与次数（最多999场），请核对关卡、保存并写入空队。');
+  };
+  box.replaceChildren(node('p',p.bench.map(([id,n])=>named(id)+' 约 '+n+' 场').join(' · ')),
+    node('p','从者 COST '+p.cost+' · 预计 '+p.runs+' 场后首位达标，再规划轮换。'),apply,count);
+  box.hidden=false;
+};
 function roster() {
   const q=$('filter').value.toLowerCase(), c=$('classFilter').value, list=$('listFilter').value;
   const units=state.roster.filter(u=>(!q||(u.name+' '+u.id).toLowerCase().includes(q))&&
@@ -343,11 +372,32 @@ function roster() {
       cell.append(field);
       row.append(cell);
     }
+    const goal=draft.bond_goals[id], cell=node('td'), left=node('input'), rank=node('select');
+    left.type='number';left.min=1;left.max=100000000;left.placeholder='未设置';
+    left.setAttribute('aria-label',name+' 羁绊差值');
+    left.value=goal?.left??'';
+    options(rank,{1:'普通',2:'优先',3:'最高'});
+    rank.value=String(goal?.priority||1);
+    rank.setAttribute('aria-label',name+' 羁绊优先级');
+    const hint=node('small');
+    function update(){
+      const g=draft.bond_goals[id];
+      rank.disabled=!g;
+      hint.textContent=g?'估计剩余 '+bondLeft(id,g)+' 点':'';
+    }
+    left.onchange=()=>{
+      if(!left.validity.valid){left.value=draft.bond_goals[id]?.left??'';return notify('请填正整数。',true);}
+      if(!left.value)delete draft.bond_goals[id];
+      else draft.bond_goals[id]={left:Number(left.value),priority:Number(rank.value),base:state.bondTotals?.[id]||0};
+      update();changed();
+    };
+    rank.onchange=()=>{draft.bond_goals[id].priority=Number(rank.value);changed();};
+    update();cell.append(left,rank,hint);row.append(cell);
     return row;
   });
   if (!rows.length) {
     const td=node('td',state.roster.length?'没有符合条件的从者。':'暂无从者记录，请先扫描仓库。','empty');
-    td.colSpan=7;
+    td.colSpan=8;
     const tr=node('tr');
     tr.append(td);
     rows.push(tr);
@@ -453,7 +503,7 @@ async function execute(action, extra) {
   }
 }
 function present(data) {
-  const before=JSON.stringify(state.roster);
+  const before=JSON.stringify([state.roster,state.bondTotals]);
   state={...data, roster:data.roster||[], config:configOf(data.config), status:data.status||{},
     logs:data.logs||[],events:data.events||[]};
   online=true;
@@ -461,7 +511,7 @@ function present(data) {
   if (!baseline || (!dirty && sig!==baseline)) reset();
   else {
     conflict=dirty && baseline!==sig;
-    if (before!==JSON.stringify(state.roster)) {summaries();roster();}
+    if (before!==JSON.stringify([state.roster,state.bondTotals])) {summaries();roster();}
   }
   controls();
   dashboard();
