@@ -945,6 +945,24 @@ def _agreed_hp(digits):
   values.add(int(text.replace(',','')))
  return values.pop() if len(values)==1 else 0
 
+def olga_order(final,available,ready,pct,hp,danger,spent):
+ """Logres/Waver/Olga. Never drain the only charged attacker or assume a refund."""
+ def can(x):return x in available and x not in spent
+ if 2 in ready and can(532) and can(478) and min(hp)>.30:
+  return 532,'助战·天衣无缝',None
+ if 2 not in ready and can(478) and min(hp)>.30:
+  return 478,'助战·惊天动地',None
+ for x,title in ((341,'军师的指挥'),(288,'军师的忠言')):
+  if can(x):return x,title,None
+ if can(235):
+  for i in (0,2):
+   if i not in ready and 70<=pct[i]<100:return 235,'领主单充',i
+ if not final and not danger and 2 in ready:return
+ if can(45) and 0 not in ready:return 45,'Finis Dracon',None
+ if can(97) and (0 in ready or 2 in ready):return 97,'Rex Miroir',None
+ if can(150) and (danger or hp[0]<.35):return 150,'Ynys Gutrin',None
+
+
 def lord_order(team,final,available,ready,pct,hp,danger,spent,cd):
  """One action per fresh HUD. Return button, validated title and target."""
  if team not in (12,13) or not all(hp):return

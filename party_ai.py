@@ -148,7 +148,13 @@ def mayall_caster():
     return (_auto_encounter()=='3000320-4' and not own and borrowed_class=='caster'
             and borrowed_role=='aoe' and borrowed_name in ('水妃摩根','雨之魔女梣'))
 
+def olga_team():
+    return (not own and borrowed_class=='unBeastOlgaMarie' and borrowed_role=='aoe'
+            and norm(borrowed_name)=='u奥尔加玛丽' and lord_route()==12)
+
+
 def lord_team():
+    if olga_team():return 12
     if mayall_caster():return lord_route()
     if own or borrowed_name not in ('坂田金时','领主洛格雷斯'):return 0
     number=lord_route()
@@ -962,6 +968,7 @@ def choose(rows, im):
     lord=lord_route() if automatic and tries<3 and not (captain or special or strict_duel or arts_retry) else 0
     qin=(key=='3000320-2' and not fixed_party and target=='ruler' and desired=='single' and tries<8)
     mayall=key=='3000320-4' and tries<6 and lord_route()==13
+    if lord==12 and target=='archer':lord=0
     if mayall:desired='aoe'
     if captain and tries<5:desired='single'
     options = []
@@ -993,6 +1000,11 @@ def choose(rows, im):
                 options.append((lv+200+int(power[1])*10,y,kind,detail))
             continue
         if lord:
+            if (lord==12 and lv>=90 and name=='u奥尔加玛丽' and np_name.startswith('既已过去的人理之终')
+                    and (kind,cls)==('aoe','unBeastOlgaMarie')):
+                level=re.search(r'等级([1-5])(?![0-9])',np_name)
+                options.append((lv+300+(int(level[1])*10 if level else 0),y,kind,detail))
+                continue
             required=('坂田金时','黄金冲击','berserker','single') if lord==13 else ('领主洛格雷斯','如斯誓约胜利之剑','saber','aoe')
             if lv>=90 and (name,cls,kind)==(required[0],required[2],required[3]) and np_name.startswith(required[1]):
                 options.append((lv+200,y,kind,detail))
@@ -1168,6 +1180,8 @@ def choose(rows, im):
         if tries==8:return [('筛选狂阶',tab_x(im,'berserker'),77)]
         return [('翻页找输出',350,351)]
     if lord:
+        if lord==12 and tries==1:return [('筛选克制职阶',tab_x(im,'alterEgo'),77)]
+        if lord==12 and tries==2:return [('筛选克制职阶',tab_x(im,'saber'),77)]
         if tries==1:return [('筛选克制职阶',tab_x(im,'berserker' if lord==13 else 'saber'),77)]
         if tries==2:return [('翻页找输出',350,351)]
         if ibuki:return [('查找术呆',tab_x(im,'caster'),77)]

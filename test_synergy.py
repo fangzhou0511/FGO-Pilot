@@ -3253,6 +3253,30 @@ class SupportRouting(unittest.TestCase):
             for row in rows:
                 self.assertFalse(logic.launch_formation([r for r in rows if r!=row],None))
 
+    def test_olga_support_binding(self):
+        rows=[('等级100/100',86,120),('从者',160,164),('U－奥尔加玛丽',290,164),
+              ('宝具',160,188),('既已过去的人理之终等级5',310,188)]
+        with (patch.multiple(party,preferences={},tries=0,mode='aoe',own=False,borrowed_name='',
+                            borrowed_class='',borrowed_role='',enemy='lancer',fixed_party=False,quest_key='3000204-4'),
+              patch.object(party,'lord_route',return_value=12),
+              patch.object(party,'units',[('u奥尔加玛丽','既已过去的人理之终','unBeastOlgaMarie','aoe')])):
+            self.assertEqual(party.choose(rows,None),[('高等级助战',335,150)])
+            self.assertTrue(party.olga_team())
+            self.assertEqual(party.lord_team(),12)
+            party.borrowed_class='caster'
+            self.assertFalse(party.olga_team())
+            party.tries=0
+            self.assertNotEqual(party.choose(rows[:-1],None)[0][0],'高等级助战')
+
+    def test_olga_charge_guards(self):
+        def plan(available,ready,hp=1):
+            return tactics.olga_order(False,set(available),ready,[72,18,55],[1,1,hp],False,{})
+        self.assertEqual(plan([478,532],[2])[0],532)
+        self.assertEqual(plan([478,532],[])[0],478)
+        self.assertFalse(plan([532],[2]))
+        self.assertFalse(plan([478,532],[],.2))
+        self.assertEqual(plan([235],[]),(235,'领主单充',0))
+
     def test_kintoki_rider_only(self):
         import auto_grind as g
         from unittest.mock import Mock

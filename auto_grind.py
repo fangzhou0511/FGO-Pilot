@@ -619,9 +619,9 @@ def choose(im,attack_hint=None):
           and guard_key==party_ai.quest_key and 0<=time.monotonic()-guard_time<10
           and any(p[1]==523 for p in result))
  team=party_ai.lord_team()
- if team and result and all(frontline_names(im)[i].endswith(name) for i,name in enumerate(('领主洛格雷斯','诸葛孔明',party_ai.borrowed_name))):
+ if team and result and all(frontline_names(im)[i].endswith(party_ai.norm(name)) for i,name in enumerate(('领主洛格雷斯','诸葛孔明',party_ai.borrowed_name))):
   # NP charge granted after a hit cannot unlock a second NP on this hand.
-  priority=(246,523)  # Lord grants ATK and overcharge to the following NP.
+  priority=(523,246) if party_ai.olga_team() and wave in (1,2) else (246,523)  # Lord grants ATK and overcharge to the following NP.
   attacks=[p for x in priority for p in result if p[1]==x]
   if team==13 and wave in (1,2) and not (danger or rescue):attacks=[p for p in attacks if p[1]!=523]
   if attacks and wave in (1,2) and not (danger or rescue):attacks=attacks[:1]
@@ -1448,8 +1448,19 @@ def rider_kintoki(im,i,hp,ready,now):
  x=8+192*i
  labels=ocr.text_rec([cv.resize(im[414:432,x:x+53],(212,72)),
                       cv.resize(im[412:432,x+63:x+150],(348,80))])[0]
- if len(labels)!=2 or min(r[1] for r in labels)<.84 or labels[0][0]!='骑兵':return []
- if not re.fullmatch(r'(?:等级)?[0-9]{0,3}坂田金时',labels[1][0]):return []
+ if len(labels)!=2:return []
+ cls,confidence=labels[0]
+ if confidence>=.84 and cls in borrowed_skills.CLASSES and cls!='骑兵':return []
+ if not (cls=='骑兵' and confidence>=.84 and labels[1][1]>=.84
+         and re.fullmatch(r'(?:等级)?[0-9]{0,3}坂田金时',labels[1][0])):
+  path=Path('samples/kintoki_rider_class.png')
+  if not path.is_file():return []
+  ref=cv.imread(str(path))
+  if ref is None or ref.shape!=(27,25,3) or ref.std()<15:return []
+  if match(im[382:419,x+8:x+50],ref)<.89:return []
+  narrow=ocr.text_rec([cv.resize(im[412:432,x+dx:x+dx+w],(w*4,80)) for dx,w in ((70,74),(72,78))])[0]
+  if (len(narrow)!=2 or narrow[0][0]!=narrow[1][0] or min(c for _,c in narrow)<.9
+      or not re.fullmatch(r'[1-9]\d{1,2}坂田金时',narrow[0][0])):return []
  for slot,title in [(2,'动物会话'),(1,'千里疾走'),(3,'天性的肉体')]:
   if (slot==2 and i in ready) or (slot==3 and hp>.72):continue
   button=LANES[i][slot-1]
@@ -1856,7 +1867,7 @@ def lord_step(im,team,hp,ready,danger,now):
  global pending,master_plan
  names=frontline_names(im)
  if (not all(hp) or not names[0].endswith('领主洛格雷斯') or not names[1].endswith('诸葛孔明')
-     or not names[2].endswith(party_ai.borrowed_name) or not guest_badge(im,2)):return []
+     or not names[2].endswith(party_ai.norm(party_ai.borrowed_name)) or not guest_badge(im,2)):return []
  final=tactical_wave(im)==3
  pct=charge_estimates(im,ready)
  available={x for x in (45,97,150,235,288,341,426,478,532)
@@ -1881,7 +1892,10 @@ def lord_step(im,team,hp,ready,danger,now):
    skill_times[x]=now
    return [('技能'+labels[x],x,349)]
   return []
- plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
+ if party_ai.olga_team():
+  plan=tactics.olga_order(final,available,ready,pct,hp,danger,skill_times)
+ else:
+  plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
  if team==13 and (final or danger) and (not plan or plan[0] in (150,650)):
   move=borrowed_step(im,hp,ready,danger,waver=False,guest_pct=pct[2],allow_master=False)
   if move:return move
