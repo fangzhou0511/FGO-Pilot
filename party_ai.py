@@ -471,6 +471,14 @@ def _identify(detail):
     matching = [u for u in by_np if u in names] if names else by_np
     if names and by_np and not matching:
         return '', ''
+    if not by_np and len({u[2] for u in names})>1:
+        # Exact servant name, full NP title, one OCR substitution. Never
+        # infer a class from a prefix or break ties between alternate forms.
+        full=np_name.split('等级')[0]
+        near=[u for u in names if len(full)>=6 and len(u[1])==len(full)
+              and sum(a!=b for a,b in zip(full,u[1]))==1]
+        if len(near)==1:
+            matching=near
     candidates = matching or names
     roles = {r for n, t, c, r in candidates}
     classes = {c for n, t, c, r in candidates}

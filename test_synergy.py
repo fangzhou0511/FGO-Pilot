@@ -10,6 +10,64 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_farm_ibuki_waver_with_damage_guest(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.full((432,768,3),255,np.uint8)
+        names=('等级90伊吹童子','诸葛孔明','吉尔伽美什')
+        with patch.object(g,'ocr',create=True) as reader,patch.object(party,'quest_key',''), \
+             patch.object(party,'borrowed_name',''),patch.object(party,'borrowed_role','aoe'), \
+             patch.object(party,'preferences',{'mode':'farm'}), patch.object(g,'stage',return_value=3), \
+             patch.object(g,'frontline_names',return_value=names) as labels, \
+             patch.object(g,'charge_estimates',return_value={0:90}) as gauge, \
+             patch.object(g,'skill_times',{45:100}),patch.object(g,'pending',None):
+            reader.text_rec.return_value=([('狂战士',.95)],)
+            def step():return g.farm_links(im,[.8,.7,.2],[0] if gauge.return_value[0]==100 else [],101)
+            self.assertEqual(step()[0][1],341)
+            gauge.return_value={0:100}
+            self.assertEqual(step()[0][1],97)
+            self.assertEqual(g.pending[0],0)
+            gauge.return_value={0:80}
+            self.assertEqual(step()[0][1],235)
+            self.assertEqual(step()[0][1],150)
+            labels.return_value=('伊吹童子','','吉尔伽美什')
+            self.assertIsNone(step())
+            g.skill_times.clear()
+            self.assertEqual(step()[0][1],45)
+            reader.text_rec.return_value=([('剑士',.98)],)
+            self.assertIsNone(step())
+
+    def test_farm_links_recheck_each_partner(self):
+        import auto_grind as g
+        import numpy as np
+        im=np.full((432,768,3),255,np.uint8)
+        with patch.object(g,'ocr',create=True) as reader,patch.object(party,'quest_key',''), \
+             patch.object(party,'preferences',{'mode':'farm'}),patch.object(party,'own',False), \
+             patch.object(party,'borrowed_name','坂田金时'),patch.object(party,'borrowed_role','single'), \
+             patch.object(g,'guest_badge',return_value=True) as badge,patch.object(g,'stage',return_value=3), \
+             patch.object(g,'frontline_names',return_value=('伊吹童子','诸葛孔明','坂田金时')), \
+             patch.object(g,'charge_estimates',return_value={0:80,1:20,2:70}), \
+             patch.object(g,'skill_times',{45:99,341:99}),patch.object(g,'pending',None), \
+             patch.object(g,'read_guest',return_value=b.KINTOKI),patch.object(g,'borrowed_step',return_value=[('协同',235,349)]) as plan:
+            reader.text_rec.return_value=([('狂战士',.95)],)
+            self.assertEqual(g.farm_links(im,[1,1,1],[],100)[0][0],'协同')
+            self.assertTrue(plan.call_args.kwargs['waver'])
+            badge.return_value=False
+            self.assertEqual(g.farm_links(im,[1,1,1],[],100)[0][1],235)
+            self.assertEqual(g.pending[0],0)
+            plan.assert_called_once()
+            party.quest_key='special'
+            self.assertIsNone(g.farm_links(im,[1,1,1],[],100))
+
+    def test_support_np_title_is_unique_within_exact_name(self):
+        with patch.object(party,'units',[('吉尔伽美什','天地乖离开辟之星','archer','aoe'),
+                                         ('吉尔伽美什','王之号炮','caster','aoe')]):
+            detail='从者吉尔伽美什宝具天地乘离开辟之星等级1'
+            self.assertEqual(party._identify(detail),('aoe','archer'))
+            self.assertEqual(party._identify('吉尔伽美什宝具天地乘离'),('aoe',''))
+            party.units.append(('吉尔伽美什','天地乘离开辟之剑','saber','aoe'))
+            self.assertEqual(party._identify(detail),('aoe',''))
+
     def test_mhx_defence_down_and_attack_after_waver(self):
         key = b.identify('谜之女主角X', 'assassin', '暗匿者等级90女主角X')
         self.assertEqual(key, ('谜之女主角X', 'assassin'))

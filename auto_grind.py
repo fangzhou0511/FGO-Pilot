@@ -494,7 +494,7 @@ def np_title(im,x):
 def glint_guest_np(im,names):
  # A moving highlight can wash out the black strokes. Require a current
  # full gauge, its digits, the live servant and two exact title readings.
- if (party_ai.own or party_ai.fixed_party or party_ai.borrowed_role not in ('single','aoe')
+ if (party_ai.own or (party_ai.fixed_party and party_ai.preferences.get('mode')!='farm') or party_ai.borrowed_role not in ('single','aoe')
      or 'ocr' not in globals() or not tactics.hand_meter(im,2) or tactics.unable(im,523,124)):return ''
  b,g,r=cv.split(im[126:176,463:583])
  if ((r>205)&(g>173)&(b<181)&(b>45)).sum()<=210:return ''
@@ -1232,6 +1232,66 @@ def recheck_ibuki(im):
  if len(names)!=2 or names[0]!=names[1]:return ''
  return names[0] if re.fullmatch(r'(?:[1-9]\d|1[01]\d|120)伊吹童子',names[0]) else ''
 
+def farm_links(im,hp,ready,now,danger=False):
+ # Resolve each partner independently. A borrowed attacker need not be a
+ # particular servant for the player's own two units to cooperate.
+ global pending
+ if not (party_ai.preferences.get('mode')=='farm' or party_ai.fixed_party):return
+ if party_ai.quest_key or dispel_window(im):return
+ wave=stage(im)
+ if wave not in (1,2,3):return
+ names=frontline_names(im)
+ waver=bool(hp[1] and names[1].endswith('诸葛孔明'))
+ def lit(x):
+  return now-skill_times.get(x,-999)>35 and bright_button(im,x)
+ def cast(x,title,target=None):
+  global pending
+  pending=None if target is None else (target,now)
+  skill_times[x]=now
+  info('前排联动 波次%d %s NP%s %s 目标%s',wave,names,pct,title,'全队或自身' if target is None else target+1)
+  return [('技能'+title,x,349)]
+ water=lead=False
+ if hp[0] and names[0] and 'ocr' in globals():
+  cls=ocr.text_rec([cv.resize(im[414:432,8:61],(212,72))])[0]
+  if cls and cls[0][1]>=.84:
+   kind=borrowed_skills.CLASSES.get(cls[0][0])
+   actor=re.split(r'\d+',party_ai.norm(names[0]))[-1]
+   water=actor=='伊吹童子' and kind=='berserker'
+   roles={r for n,_,c,r in party_ai.units if n==actor and c==kind}
+   lead=water or bool(roles and roles<={'single','aoe'})
+ caster=bool(water and hp[2] and party_ai.borrowed_role in ('castoria','ibuki_castoria')
+             and guest_badge(im,2) and castoria_evidence(im,names[2]))
+ guest=bool(hp[2] and not party_ai.own and party_ai.borrowed_role in ('single','aoe')
+            and party_ai.borrowed_name and guest_badge(im,2)
+            and read_guest(im,2,party_ai.borrowed_name,party_ai.borrowed_class))
+ if not (water or waver and (lead or guest)):return
+ pct=charge_estimates(im,ready)
+ targets=[i for i,ok in ((0,lead),(2,guest and (wave==3 or danger or party_ai.borrowed_role=='aoe'))) if ok]
+ if not targets:return
+ final=wave==3 or danger
+ if not final and not any(80<=pct[i]<=100 for i in targets):return
+ if water and lit(45):return cast(45,'水伊吹群攻强化')
+ if waver and lit(341):return cast(341,'军师的指挥')
+ if waver and lit(288) and (danger or any(90<=pct[i]<100 for i in targets)):
+  return cast(288,'军师的忠言')
+ if caster:
+  if lit(426):return cast(426,'术呆群充')
+  if pct[0]<100 and lit(478):return cast(478,'术呆单充',0)
+  if 0 in ready and lit(532):return cast(532,'术呆蓝放',0)
+ # A single-target guest has priority on the boss. A guest whose
+ # identity was lost cannot receive the targeted charge by position.
+ single=guest and party_ai.borrowed_role=='single'
+ if lead and waver and 70<=pct[0]<100 and lit(235) and not (single and final and 2 not in ready):
+  return cast(235,'孔明单充',0)
+ if guest:
+  step=borrowed_step(im,hp,ready,danger,waver=waver and lit(235),guest_pct=pct[2])
+  if step:return step
+ if lead and waver and 70<=pct[0]<100 and lit(235):return cast(235,'孔明单充',0)
+ if water:
+  if 0 not in ready and lit(150):return cast(150,'水伊吹自充')
+  if 0 in ready and lit(97):return cast(97,'水伊吹蓝红强化',0)
+
+
 def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
  global ibuki_front,pending,master_plan
  ibuki_front=False
@@ -1468,6 +1528,16 @@ def read_guest(im,guest,name,cls,*,require_class=False):
  seen=borrowed_skills.CLASSES.get(labels[0][0])
  if seen and seen!=cls:return None
  expected=borrowed_skills.norm(name)
+ # A star at the right edge can be appended to the servant's name.
+ # Require two complete narrower readings including the same level.
+ if (guest==2 and len(expected)>=4 and guest_badge(im,guest)
+     and re.search(r'\d+'+re.escape(expected)+r'[^\d]$',borrowed_skills.norm(labels[1][0]))):
+  readings=ocr.text_rec([cv.resize(im[412:432,441:end],(384,60)) for end in (556,562)])[0]
+  verified=[re.search(r'(\d{1,3})'+re.escape(expected)+'$',borrowed_skills.norm(s))
+            for s,score in readings if score>=.84]
+  if (len(verified)==2 and all(verified) and verified[0][1]==verified[1][1]
+      and 1<=int(verified[0][1])<=120):
+   return borrowed_skills.identify(name,cls,readings[0][0])
  first=re.fullmatch(r'(?:等[级級]?|lv)?([1-9]\d{0,2})([一-鿿]{4,})',borrowed_skills.norm(labels[1][0]))
  if not first or int(first[1])>120 or len(first[2])!=len(expected):return None
  if (sum(a!=b for a,b in zip(first[2],expected))!=1 or not borrowed_skills.has_plan(name,cls)
@@ -2052,6 +2122,9 @@ def buffs(im):
    if cover:return cover
    info('盖提亚第%d回合 宝具耐性持续，保留输出技能与宝具',turn)
    return []
+ if not protect:
+  linked=farm_links(im,hp,ready,now,danger)
+  if linked:return linked
  water=ibuki_team(im,hp,ready,urgent,protect=True) if protect else ibuki_team(im,hp,ready,urgent)
  if protect and water is None:raise TacticHandoff('盖提亚首回合无法核实水伊吹队')
  if water is not None:return water
