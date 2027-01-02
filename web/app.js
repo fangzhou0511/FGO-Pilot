@@ -50,7 +50,7 @@ options($('editForm').elements.role,{'':'未识别',aoe:roles.aoe,single:roles.s
 
 const demo = new URLSearchParams(location.search).get('demo') === '1';
 const defaults = {bond_goals:{},bond_rate:500,bond_budget:60,overflow:'stop',burn_count:5,story_claims:false,mode:'story',quest:'',runs:1,party:1,auto_party:true,team:[],allow:[],deny:[],locked:true,
-  apples:[],auto_train:false,level_cap:80,skill_cap:6,np_cap:10,support:'auto',enemy:'',target:'aoe',train_ids:[]};
+  apples:[],auto_train:false,level_cap:80,skill_cap:6,np_cap:10,farm_bonus:'power',support:'auto',enemy:'',target:'aoe',train_ids:[]};
 const sample = () => ({
   demo:true, preview:false, status:{running:true,quest:'第 12 节  炎之村 · 2/5',activity:'战斗',status:'运行中',wave:'2/3',
     support:'摩根',mode:'aoe',enemy:'lancer',attempt:1,settlements:24,apples:{白银果实:3},party:'I',retries:{},last:'使用鉴识眼'},
@@ -474,6 +474,25 @@ for (const button of all('[data-command]')) button.onclick=async()=>{
   if (confirms[cmd] && !await confirmAction(button.textContent, confirms[cmd]())) return;
   if (button.disabled||atOpen!==baseline) return notify('配置或运行状态已改变，请检查后重试。',true);
   execute(cmd,cmd==='save'?{config:structuredClone(draft)}:{});
+};
+$('readCE').onclick=async()=>{
+  const field=byField('farm_bonus'), goal=field.value, box=$('ceChoices');
+  box.replaceChildren();
+  if(goal==='power')return notify('请先选择周回收益类型。',true);
+  const data=await execute('ce_preview',{});
+  for(const [token,png] of Object.entries(data?.strips||{})){
+    const btn=document.createElement('button'), img=document.createElement('img');
+    img.src='data:image/png;base64,'+png;
+    img.width=182;
+    img.alt='登记这张满破礼装';
+    btn.append(img);
+    btn.onclick=async()=>{
+      if(field.value!==goal)return notify('收益类型已变，请重新读取。',true);
+      if(!confirm('已在游戏确认这张礼装满破且加成是'+field.selectedOptions[0].text+'？将覆盖本机同类样本。'))return;
+      if(await execute('ce_save',{goal,token}))box.replaceChildren();
+    };
+    box.append(btn);
+  }
 };
 $('readStrength').onclick=async()=>{
   const picker=$('strengthChoice');

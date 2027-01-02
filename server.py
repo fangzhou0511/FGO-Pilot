@@ -134,6 +134,9 @@ def scheduler():
                 print('定时任务暂停',str(exc) if isinstance(exc,ValueError) else type(exc).__name__,file=f)
 
 
+_ce_cache={}
+
+
 def command(body):
     global worker
     if not isinstance(body,dict):
@@ -187,13 +190,31 @@ def command(body):
             return dict(message=result['reason'],team=result['team'])
         if busy():
             raise ValueError('当前有任务占用模拟器，请先停止')
-        if action=='strength_list':
+        if action=='ce_save':
+            import base64
+            goal=body.get('goal')
+            token=body.get('token')
+            if goal not in settings.BONUSES or not isinstance(token,str) or token not in _ce_cache:
+                raise ValueError('请重新读取礼装')
+            LOCAL.mkdir(exist_ok=True)
+            path=LOCAL/f'ce-{goal}.png'
+            tmp=path.with_suffix('.tmp')
+            tmp.write_bytes(base64.b64decode(_ce_cache[token],validate=True))
+            tmp.replace(path)
+            _ce_cache.clear()
+            return dict(message='已在本机登记礼装，请保存周回偏好。')
+        if action in ('strength_list','ce_preview'):
             try:
                 proc=subprocess.run([sys.executable,'operations.py',action],cwd=ROOT,
                                     capture_output=True,timeout=30,creationflags=subprocess.CREATE_NO_WINDOW)
                 options=json.loads(proc.stdout.splitlines()[-1]) if proc.returncode==0 and proc.stdout else []
             except (ValueError,subprocess.TimeoutExpired):
                 options=[]
+            if action=='ce_preview':
+                _ce_cache.clear()
+                if not options:raise ValueError('请检查急停和前台，完整显示助战列表再读取。')
+                _ce_cache.update({secrets.token_hex(16):item for item in options})
+                return dict(strips=_ce_cache.copy(),message='请对照游戏确认礼装效果和满破状态。')
             if not options:
                 raise ValueError('请核对急停状态、设备和 FGO 前台，打开强化任务列表并完整显示目标行后重读。')
             return dict(options=options,message='请选择从者并核对剩余战斗次数。')
@@ -271,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
-        self.send_header('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
 

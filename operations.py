@@ -232,14 +232,28 @@ def run(action):
 
 
 if __name__=='__main__':
-    if sys.argv[1]=='strength_list':
+    if sys.argv[1] in ('strength_list','ce_preview'):
         from farm import strength_options
         with open('grind.lock','a+b') as lock:
             msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
             guard()
             game.ocr=game.RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1)
-            rows=game.read(game.capture())
+            frame=game.capture()
+            rows=game.read(frame)
             guard()
-            print(json.dumps(strength_options(rows)))
+            if sys.argv[1]=='ce_preview':
+                import base64
+                import party_ai
+                strips=[]
+                if (party_ai.ready_list(rows) and any('助战选择' in s and y<55 for s,x,y in rows)
+                        and not any(s in ('取消','确认','关闭','确定','提示') for s,x,y in rows)):
+                    for s,x,y in rows:
+                        if x>=135 or not re.search(r'\d{2,3}/\d+',unicodedata.normalize('NFKC',s)):continue
+                        strip=party_ai.ce_strip(game.small(frame),y)
+                        if strip is not None:
+                            strips.append(base64.b64encode(game.cv.imencode('.png',strip)[1]).decode())
+                print(json.dumps(strips[:3]))
+            else:
+                print(json.dumps(strength_options(rows)))
     else:
         run(sys.argv[1])

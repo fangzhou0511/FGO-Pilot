@@ -3222,3 +3222,56 @@ class Synergy(unittest.TestCase):
                 for i in range(len(rows)):
                     self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
                 self.assertFalse(logic.launch_formation(rows+[('圣晶石',320,220)],None))
+
+
+class SupportRouting(unittest.TestCase):
+    def test_guest_without_stage_requires_matching_class(self):
+        import auto_grind as g
+        import numpy as np
+        from unittest.mock import Mock
+        im=np.zeros((432,768,3),dtype=np.uint8)
+        engine=Mock()
+        with (patch.multiple(party,quest_key='',preferences={},borrowed_name='宫本武藏',borrowed_class='saber'),
+              patch.object(g,'ocr',engine,create=True),patch.object(g.Path,'is_file',return_value=True),
+              patch.object(g,'guest_badge',return_value=True),patch.object(g,'skill_times',{}),
+              patch.object(g,'frontline_names',return_value=('','','等级90宫本武藏')),
+              patch.object(g,'bright_button',return_value=True),patch.object(g,'pending',None),
+              patch.object(g,'tactical_wave',return_value=3)):
+            engine.text_rec.return_value=([('狂战士',.95)],0)
+            self.assertFalse(g.story_step(im,[0,0,1],[2],False,100))
+            engine.text_rec.return_value=([('剑士',.95)],0)
+            for t,skill in [(100,'第五势'),(105,'天眼'),(110,'无空')]:
+                self.assertEqual(g.story_step(im,[0,0,1],[2],t==110,t)[0][0],b.PREFIX+skill)
+
+    def test_stage_ocr_suffix(self):
+        if not party.QUESTS:self.skipTest('requires local quest database')
+        self.assertEqual(party._candidates('汝乃躬耕星辰之丰饶川qulest',306,6,5),['3000606-5'])
+
+    def test_single_guest_without_stage(self):
+        rows=[('客将从者',180,138),('从者',159,180),('宫本武藏',244,179),
+              ('宝具',162,201),('六道五轮·俱利伽罗天象',320,201)]
+        with patch.multiple(party,preferences={},tries=0,own=False,borrowed_role='',
+                            borrowed_name='',borrowed_class=''),patch.object(party,'_auto_encounter',return_value=''):
+            self.assertEqual(party.choose(rows,None),[('剧情助战',324,168)])
+            self.assertEqual(party.borrowed_class,'saber')
+            for extra in [('等级90/90',88,238),('取消',300,200),('客将从者',180,258)]:
+                self.assertIsNone(party.solo_guest(rows+[extra]))
+
+    def test_art_marker_and_mode(self):
+        import numpy as np
+        im=np.random.default_rng(15).integers(0,200,(432,768,3),dtype=np.uint8)
+        im[200:206,113:117]=(125,250,250)
+        ref=party.ce_strip(im,118).copy()
+        self.assertTrue(party.ce_matches(im,120,ref))
+        self.assertFalse(party.ce_matches(im,238,ref))
+        rows=[('等级100/100',87,118),('从者',161,164),('阿尔托莉雅·卡斯特',300,164),
+              ('宝具',161,184),('环抱着你的希望之星',300,184)]
+        with patch.multiple(party,preferences={'mode':'farm','farm_bonus':'bond'},tries=0,
+                            own=False,borrowed_role='',borrowed_name='',borrowed_class=''),patch.object(
+                            party,'bonus_reference',return_value=ref),patch.object(party,'_identify',return_value=('support','caster')):
+            self.assertEqual(party.choose(rows,im),[('高等级助战',335,148)])
+            im[199:208,110:121]=0
+            self.assertFalse(party.ce_matches(im,118,ref))
+            self.assertNotEqual(party.choose(rows,im)[0][0],'高等级助战')
+            party.preferences['mode']='story'
+            self.assertEqual(party.bonus_goal(),'power')

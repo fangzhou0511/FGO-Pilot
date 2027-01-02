@@ -274,6 +274,8 @@ def next_phase_spot(war):
 def _candidates(title, war, section, phase, spot=''):
     if phase is None:
         return []
+    if war and section is not None:
+        title=re.sub(r'(?<=[一-鿿])qu[l1i]?est$', '', title)
     scores = []
     for key, q in QUESTS.items():
         if war and q['war'] != war:
@@ -817,6 +819,55 @@ def ready_list(rows):
                               or '没有可' in s) for s,x,y in rows)
 
 
+def bonus_goal():
+    return preferences.get('farm_bonus','power') if preferences.get('mode')=='farm' else 'power'
+
+
+def ce_strip(im,y):
+    if im is None or im.shape[:2]!=(432,768) or not 112<y<=335:return None
+    strip=im[y+66:y+90,32:123]
+    marker=strip[15:22,80:87].astype(np.int16)
+    gold=(marker[:,:,1]>215)&(marker[:,:,2]>215)&(marker[:,:,1]-marker[:,:,0]>35)
+    return strip if strip[:,:72].std()>16 and gold.sum()>=4 else None
+
+
+def ce_matches(im,y,ref):
+    if ref is None or ref.shape!=(24,91,3):return False
+    for dy in (0,-1,1,-2,2,-3,3):
+        strip=ce_strip(im,y+dy)
+        if strip is None:continue
+        # Require the artwork and the lower right limit-break marker at the same offset.
+        if all(cv.absdiff(a,b).mean()<17 and cv.matchTemplate(a,b,cv.TM_CCOEFF_NORMED)[0,0]>.92
+               for a,b in ((strip[:,:72],ref[:,:72]),(strip[12:,77:90],ref[12:,77:90]))):
+            return True
+    return False
+
+
+def bonus_reference():
+    import settings
+    goal=bonus_goal()
+    if goal not in settings.BONUSES:return None
+    path=settings.LOCAL/f'ce-{goal}.png'
+    if path.is_file() and path.stat().st_size:
+        return cv.imdecode(np.fromfile(path,dtype=np.uint8),1)
+    return None
+
+
+def solo_guest(rows):
+    if any(s in ('确定','取消','关闭','决定','提示','好友申请') or y>224 and 130<x<500
+           or x<135 and '/' in s and y>100 for s,x,y in rows):return None
+    anchors=[y for s,x,y in rows if s=='客将从者' and 140<x<450 and 112<y<150]
+    if len(anchors)!=1:return None
+    y=anchors[0]
+    detail=_detail(rows,y)
+    title,_,np_name=detail.partition('宝具')
+    name=title.removeprefix('从者')
+    if name not in story_guests.POLICY or len(np_name)<4:return None
+    cls,role=story_guests.POLICY[name][:2]
+    if not (name=='宫本武藏' and np_name.startswith('六道五轮')) and _identify(detail)!=(role,cls):return None
+    return y,name,cls,role
+
+
 def choose(rows, im):
     global tries, own, borrowed_role, borrowed_name, borrowed_class
     selected=preferences.get('support','auto')
@@ -858,6 +909,17 @@ def choose(rows, im):
             _,_,y,borrowed_name,borrowed_class,borrowed_role=min(choices)
             tries,own=0,False
             return [('剧情助战',324,y+30)]
+        return []
+    if automatic and preferences.get('mode','story')=='story' and not key:
+        guest=solo_guest(rows)
+        if guest:
+            y,borrowed_name,borrowed_class,borrowed_role=guest
+            tries,own=0,False
+            return [('剧情助战',324,y+30)]
+    ce_required=bonus_goal()!='power'
+    ref=bonus_reference() if ce_required else None
+    if ce_required and (ref is None or tries>=9):
+        info('周回礼装未登记或九次查找未命中，等待接手')
         return []
     priority = CAMELOT_CLASSES.get(key, ())
     strict_duel=((key in SOLOMON_DUELS or any(key==r[0] for r in RUSSIA_BRANCHES.values()))
@@ -914,6 +976,12 @@ def choose(rows, im):
         detail = _detail(rows, y)
         kind, cls = _identify(detail)
         name, _, np_name = norm(detail.rsplit('从者',1)[-1]).partition('宝具')
+        if ce_required:
+            if not ce_matches(im,y,ref):continue
+            if kind=='support' and cls=='caster' and '卡斯特' in name:kind='castoria'
+            if kind not in ('single','aoe','crit','castoria') or not automatic and kind!=desired:continue
+            options.append((lv+100*(kind==desired)+_affinity(cls),y,kind,detail))
+            continue
         if mayall:
             if (lv>=100 and name in ('水妃摩根','雨之魔女梣') and cls=='caster' and kind=='aoe'
                     and re.match(r'(孵化希望夏之水镜|圣剑遥远梦之遗痕)等级[2-5](?!\d)',np_name)):
@@ -1065,7 +1133,7 @@ def choose(rows, im):
         options.append((score, y, kind, detail))
     if alternate and not any(row[2]==desired for row in options):
         options=alternate
-    if options and (max(options)[2] in (desired, 'castoria', 'ibuki_castoria', 'crit') or tries >= 9 or options is alternate):
+    if options and (ce_required or max(options)[2] in (desired, 'castoria', 'ibuki_castoria', 'crit') or tries >= 9 or options is alternate):
         score, y, kind, name = max(options)
         if preferred_masters and automatic and not fixed_party and key:
             from support_book import preferred
@@ -1087,6 +1155,10 @@ def choose(rows, im):
         tries = 0
         return [('高等级助战', 335, min(y+30, 404))]
     tries += 1
+    if ce_required:
+        if tries in (1,5):
+            return [('筛选克制职阶',tab_x(im,'caster' if (selected=='castoria' or tries==5) else None),77)]
+        return [('翻页找输出',350,351)]
     if mayall:
         if tries==1:return [('筛选克制职阶',tab_x(im,'caster'),77)]
         if tries==6:return [('筛选狂阶',tab_x(im,'berserker'),77)]

@@ -1446,11 +1446,21 @@ LANES=((45,97,150),(235,288,341),(426,478,532))
 def story_step(im,hp,ready,danger,now):
  global pending
  key=party_ai.quest_key
- if key not in story_guests.PHASES or 'ocr' not in globals():return []
+ selected=party_ai.borrowed_name
+ fallback=(not key and party_ai.preferences.get('mode','story')=='story'
+           and selected in story_guests.POLICY and party_ai.borrowed_class==story_guests.POLICY[selected][0])
+ if (key not in story_guests.PHASES and not fallback) or 'ocr' not in globals():return []
  names=frontline_names(im)
  for i,display in enumerate(names):
   if not hp[i]:continue
   name=story_guests.identify(key,display)
+  if fallback:
+   if not display or not Path('samples/frame493.png').is_file() or not guest_badge(im,i):continue
+   if re.sub(r'^(?:等级?|lv)?[0-9]{1,3}', '', party_ai.norm(display))!=party_ai.norm(selected):continue
+   x=8+192*i
+   readings=ocr.text_rec([cv.resize(im[414:432,x:x+53],(212,72))])[0]
+   if len(readings)!=1 or readings[0][1]<.84 or borrowed_skills.CLASSES.get(readings[0][0])!=party_ai.borrowed_class:continue
+   name=selected
   if not name and Path('samples/frame493.png').is_file() and guest_badge(im,i):
    x=57+i*192
    reads=ocr.text_rec([cv.resize(im[412:432,x:x+w],(3*w,60)) for w in (115,105)])[0]
@@ -2963,6 +2973,7 @@ def main():
         label in LESSON_LABELS and not same_lesson(im,after,x,y) or
         label=='关闭无法使用宝具' and not card_notice(after) or
         checked_panel is not None and not same_skill_panel(checked_panel,skill_panel(fresh)) or
+        label=='高等级助战' and party_ai.bonus_goal()!='power' and not party_ai.ce_matches(after,y-30,party_ai.bonus_reference()) or
         label in ('高等级助战','剧情助战') and support_levels.changed(im,after,y-30) or
         label in ('开始任务','开始战斗') and recheck_formation(fresh,after)!=acts or
         label in ('确认技能','取消未发起技能') and skill_changed(im,after)):
