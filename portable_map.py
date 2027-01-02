@@ -13,13 +13,16 @@ CHAPTER = re.compile(
 )
 
 
-def _arrows(a):
+def _arrows(a, *, compact=False):
     # Look for a gold, downward-facing, tapered wedge. Mask out dimmed markers.
     h, s, v = cv.split(cv.cvtColor(a, cv.COLOR_BGR2HSV))
-    mask = ((h > 14) & (h < 32) & (s > 143) & (v > 205)).astype(np.uint8)
+    mask = ((h > 14) & (h < 32) & (s > 143) & (v > (178 if compact else 205))).astype(np.uint8)
     _, labels, stats, _ = cv.connectedComponentsWithStats(mask)
     for i, (x, y, w, height, area) in enumerate(stats[1:], 1):
-        if not (28 <= w <= 49 and 9 <= height <= 17 and 93 <= area <= 222):
+        if compact:
+            if not (24 <= w <= 35 and 8 <= height <= 12 and 60 <= area <= 135):
+                continue
+        elif not (28 <= w <= 49 and 9 <= height <= 17 and 93 <= area <= 222):
             continue
         if not (21 < y < 378 and .18 < area/(w*height) < .47):
             continue
@@ -147,6 +150,13 @@ def locate(rows, im, kind, *, expected_spot=''):
         if len(tags)==1:
             u,v=tags[0]
             points=[(x,y) for x,y in points if abs(x-u)<=12 and 64<=y-v<=83]
+    if not points and kind=='map' and '亚特兰蒂斯' in title:
+        # The central core uses a smaller NEXT wedge than other nodes.
+        core=[(x,y) for s,x,y in rows if s=='中央核']
+        if len(core)==1:
+            u,v=core[0]
+            points=[(x,y+60) for x,y in _arrows(a,compact=True)
+                    if 66<=x<=705 and 43<=y<=299 and abs(x-u)<=10 and 80<=v-y<=104]
     if (not points and kind=='map' and expected_spot in ('波斯湾','提亚马特')
             and re.search('第七特异点|巴比伦尼亚',title)):
         return _covered_node(a,rows,expected_spot)

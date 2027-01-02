@@ -15,6 +15,14 @@ def marker(im, x, y):
 def test_map():
     im = np.zeros((432, 768, 3), np.uint8)
     rows = [('管理室', 65, 25), ('菜单', 710, 391), ('第六特异点', 632, 42)]
+    sea=rows[:2]+[('神代巨神海洋亚特兰蒂斯',617,18),('中央核',385,242)]
+    small=im.copy()
+    cv.fillPoly(small,[np.array([(370,153),(384,156),(398,153),(384,161)])],(3,155,196))
+    assert locate(sea,small,'map')==(384,213)
+    assert locate(sea[:-1],small,'map') is None
+    assert locate(sea+[('关闭',65,25)],small,'map') is None
+    assert locate(sea,small//2,'map') is None
+    assert locate(rows,small,'map') is None
     assert locate(rows, im, 'map') is None
     marker(im, 384, 112)
     assert locate(rows, im, 'map') == (384, 172)
