@@ -15,7 +15,7 @@
   <nav aria-label="控制台页面">
     <a href="#home" data-icon="home">运行总览</a>
     <a href="#task" data-icon="compass">主线与指定关卡</a>
-    <a href="#routine" data-icon="repeat">日常与刷本</a>
+    <a href="#routine" data-icon="repeat">日常与材料</a>
     <a href="#events" data-icon="flag">活动攻略</a>
     <a href="#devices" data-icon="device">模拟器</a>
     <a href="#team" data-icon="users">从者与编队</a>
@@ -24,109 +24,131 @@
     <a href="#log" data-icon="logs">运行日志</a>
   </nav>
   <img class="companions" width="200" height="200" src="companions.webp" alt="" aria-hidden="true">
-  <div class="local"><span data-icon="device">本地控制台</span></div>
+  <div id="runDock" aria-label="运行控制">
+    <button data-command="start" data-icon="play" class="primary" hidden disabled><span id="startLabel">启动主线</span></button>
+    <button data-batch="routine_start" class="primary" data-icon="play" hidden disabled>运行本轮</button>
+    <button data-command="stop" data-icon="stop" class="danger" hidden disabled>停止</button>
+    <span id="connection" role="status">正在连接</span>
+  </div>
 </aside>
 <main>
-  <header>
-    <h1 id="title">运行总览</h1>
-    <div class="actions">
-      <span id="connection" role="status">正在连接</span>
-      <button data-command="start" data-icon="play" class="primary" disabled><span id="startLabel">启动</span></button>
-      <button data-command="stop" data-icon="stop" class="danger" disabled>停止</button>
-    </div>
-  </header>
-  <p id="pageGuide"></p>
   <div id="banner" class="warning" role="status" hidden></div>
-  <div id="conflict" class="warning" hidden>配置已在其他页面更改。请重新载入后再编辑。 <button id="reload">重新载入</button></div>
   <div id="notice" role="status" hidden></div>
-  <div id="draftRoute" hidden><span id="draftMessage"></span> <a id="draftLink" href="#task">查看草稿 →</a></div>
   <section id="home">
     <div class="hero">
-      <div class="eyebrow"><span id="runState">等待连接</span><span id="runKind">任务进度</span></div>
+      <div class="eyebrow">
+        <span id="runState">等待连接</span><span id="runKind">任务进度</span>
+        <div id="progress" hidden><div id="segments"></div><span id="step"></span></div>
+      </div>
       <h2 id="quest">等待读取关卡</h2>
-      <div id="progress" hidden><div id="segments"></div><span id="step"></span></div>
-      <div id="detail"></div>
+      <div id="reason" class="warning" role="status" hidden></div>
     </div>
-    <div id="reason" class="warning" hidden></div>
     <div class="shortcuts">
-      <a href="#task" data-icon="compass"><span>推主线或重复刷<small>选择模式和队伍</small></span></a>
-      <a href="#routine" id="quickStock" data-icon="fruit"><span>囤资源<small>只用自然体力，余量存蓝苹果</small></span></a>
-      <a href="#routine" data-icon="repeat"><span>安排日常与刷本<small>自选任务、材料或活动</small></span></a>
-    </div>
-    <div class="metrics card">
-      <div><span data-icon="flag">累计结算</span><strong id="wins">—</strong></div>
-      <div><span data-icon="layers">战斗波次</span><strong id="wave">—</strong></div>
-      <div><span data-icon="repeat">本段出战</span><strong id="attempt">—</strong></div>
-      <div><span data-icon="fruit">苹果确认</span><strong id="apples">—</strong></div>
+      <a href="#task" data-icon="compass"><span>主线与指定关卡<small>推主线，或在游戏列表标记关卡</small></span></a>
+      <a href="#routine" data-icon="repeat"><span>日常与材料<small>按任务或材料自动规划</small></span></a>
+      <a href="#routine" id="quickStock" data-icon="fruit"><span>囤资源<small>做日常，剩余体力存蓝苹果</small></span></a>
     </div>
     <div class="split overview">
+      <article class="card preview">
+        <div class="bar"><h2>模拟器画面</h2><button id="togglePreview" disabled>显示截图</button></div>
+        <img id="preview" hidden alt="最近一帧模拟器画面">
+        <p id="previewHint">等待模拟器画面。</p>
+      </article>
       <article class="card">
         <div class="bar"><h2>最近操作</h2><a href="#log">全部日志 →</a></div>
         <ol id="latest" class="timeline"></ol>
       </article>
-      <article class="card">
-        <div class="bar"><h2>战斗信息</h2><a href="#team">查看编队 →</a></div>
-        <dl>
-          <dt>出战队伍</dt><dd id="usedParty"></dd>
-          <dt>关底职阶</dt><dd id="enemy"></dd>
-          <dt>输出策略</dt><dd id="strategy"></dd>
-          <dt>助战从者</dt><dd id="support"></dd>
-          <dt>本段战败</dt><dd id="loss"></dd>
-        </dl>
-      </article>
     </div>
-    <article class="card preview">
-      <div class="bar"><h2>模拟器画面</h2><button id="togglePreview" disabled>显示截图</button></div>
-      <p id="previewHint">等待模拟器画面。</p>
-      <img id="preview" hidden alt="最近一帧模拟器画面">
-    </article>
+    <details class="card battleRecord">
+      <summary>战斗详情
+        <span>累计结算 <b id="wins">—</b></span>
+        <span>苹果确认 <b id="apples">—</b></span>
+        <span class="waveStatus">战斗波次 <b id="wave">—</b></span>
+      </summary>
+      <dl>
+        <div><dt>出战队伍</dt><dd id="usedParty"></dd></div>
+        <div><dt>关底职阶</dt><dd id="enemy"></dd></div>
+        <div><dt>输出策略</dt><dd id="strategy"></dd></div>
+        <div><dt>助战从者</dt><dd id="support"></dd></div>
+        <div><dt>本段出战</dt><dd id="attempt"></dd></div>
+        <div><dt>本段战败</dt><dd id="loss"></dd></div>
+      </dl>
+      <div class="bar"><span id="detail"></span><a href="#team">查看编队 →</a></div>
+    </details>
   </section>
   <section id="task" hidden>
-    <div class="hero plan">
-      <div class="eyebrow"><span id="draftLabel">执行预览</span></div>
-      <h2 id="planTitle">等待任务</h2>
+    <div data-page-actions="task"></div>
+    <div class="taskPlan">
+      <div class="taskHeading">
+        <h2 id="planTitle">等待任务</h2>
+        <span id="draftLabel">执行预览</span>
+      </div>
       <p id="planSummary"></p>
     </div>
-    <div class="split">
+    <div class="taskSetup">
       <article class="card fields">
-        <h2>目标任务</h2>
-        <fieldset><legend>模式</legend>
-          <div class="switch"><label><input type="radio" name="mode" value="story">推进主线</label>
-          <label><input type="radio" name="mode" value="farm">重复刷本</label></div>
-        </fieldset>
-        <p id="storyHint">跟随主线标记推进。遇到无法确认的关卡时，等待接手。</p>
-        <div id="farm" class="fields" hidden>
-          <button type="button" id="readStrength">读取当前页强化任务</button>
-          <label>按从者选择<select id="strengthChoice" disabled><option>请先在游戏中打开强化任务列表</option></select></label>
-          <label>关卡标题<input data-field="quest" maxlength="80" placeholder="完整填写游戏中显示的关卡名"></label>
-          <label>计划次数<input data-field="runs" type="number" min="1" max="999"></label>
-          <p>先保存配置。停机后打开对应的关卡列表，再标记目标。重新标记会将已完成次数清零。</p>
-          <button data-command="mark" data-icon="flag">标记关卡</button>
+        <h2 id="taskMode">选择关卡</h2>
+        <div class="switch" role="radiogroup" aria-labelledby="taskMode">
+          <label><input type="radio" name="mode" value="story"><span>推进主线<small>跟随主线标记</small></span></label>
+          <label><input type="radio" name="mode" value="farm"><span>重复刷本<small>指定同一关卡</small></span></label>
         </div>
+        <p id="storyHint">在游戏中打开主线地图，保存后从左下角启动。</p>
+        <div id="farm" class="fields" hidden>
+          <div class="taskQuest">
+            <label>关卡标题<input data-field="quest" maxlength="80" placeholder="和游戏列表中的名称相同"></label>
+            <label>次数<input data-field="runs" type="number" min="1" max="999"></label>
+          </div>
+          <details>
+            <summary>强化本可从游戏读取</summary>
+            <div class="fields">
+              <button type="button" id="readStrength">读取当前页强化任务</button>
+              <label>按从者选择<select id="strengthChoice" disabled><option>先打开游戏中的强化任务列表</option></select></label>
+            </div>
+          </details>
+          <div class="taskMark">
+            <button data-command="mark" data-icon="flag">标记关卡</button>
+            <p id="markHint">先保存关卡，再打开游戏关卡列表。</p>
+          </div>
+        </div>
+        <a href="#routine" class="taskRoute">想按材料或从者自动选关？去日常与材料 →</a>
       </article>
       <article class="card fields">
-        <h2>助战与队伍</h2>
-        <label>周回助战收益<select data-field="farm_bonus"><option value="power">战力优先</option><option value="bond">羁绊</option><option value="qp">QP</option><option value="master">御主经验</option><option value="event">活动掉落</option></select></label>
-        <p>推关按战力选人。周回指定收益后只借已登记的满破礼装。请先在游戏核实效果，活动更换后重新登记。</p>
-        <button id="readCE" type="button">读取当前助战页礼装</button>
-        <div id="ceChoices"></div>
-        <label>助战偏好<select data-field="support"><option value="auto">自动判断</option><option value="single">单体输出</option><option value="aoe">群体输出</option><option value="castoria">阿尔托莉雅·卡斯特</option></select></label>
-        <div class="pair">
-          <label>敌方职阶<select data-field="enemy"></select></label>
-          <label>关底类型<select data-field="target"><option value="aoe">多名敌人</option><option value="single">单名敌人</option></select></label>
+        <div class="bar"><h2>队伍与助战</h2><a href="#team">调整编队 →</a></div>
+        <div class="taskTeam">
+          <span id="formationHint"></span>
+          <a href="#supports">常用助战 →</a>
         </div>
-        <p>主线选择「自动识别」时，推荐和写入队伍优先采用已识别的关底。指定职阶或刷本时使用这里的设置。</p>
-        <p id="formationHint"></p>
-        <a href="#team">调整队伍与名单 →</a>
-        <a href="#supports">选择常用助战御主 →</a>
+        <label>优先借谁<select data-field="support"><option value="auto">自动判断</option><option value="single">单体输出</option><option value="aoe">群体输出</option><option value="castoria">阿尔托莉雅·卡斯特</option></select></label>
+        <details>
+          <summary>敌方设置<span id="taskEnemyLabel"></span></summary>
+          <div class="fields">
+            <div class="pair">
+              <label>敌方职阶<select data-field="enemy"></select></label>
+              <label>关底人数<select data-field="target"><option value="aoe">多名敌人</option><option value="single">单名敌人</option></select></label>
+            </div>
+            <p>主线默认优先识别关底。手选职阶或重复刷本时采用这里的设置。</p>
+          </div>
+        </details>
+        <details class="taskBonus">
+          <summary>刷本礼装<span id="taskBonusLabel"></span></summary>
+          <div class="fields">
+            <label>优先收益<select data-field="farm_bonus"><option value="power">战力优先</option><option value="bond">羁绊</option><option value="qp">QP</option><option value="master">御主经验</option><option value="event">活动掉落</option></select></label>
+            <div class="fields taskRegister">
+              <p>只借已登记的满破礼装。先在游戏中核实加成，活动更换时请重新登记。</p>
+              <button id="readCE" type="button">读取当前助战页礼装</button>
+              <div id="ceChoices"></div>
+            </div>
+          </div>
+        </details>
         <div class="limits">
-          <strong class="safe" data-icon="shield">禁止使用圣晶石</strong>
+          <span class="safe" data-icon="shield">不使用圣晶石</span>
           <a href="#safe" id="fruitHint">设置苹果 →</a>
         </div>
       </article>
     </div>
   </section>
   <section id="routine" class="planner" hidden>
+    <button data-batch="routine_save" class="primary">保存日常</button>
     <div class="split" id="routineSetup">
       <div class="card stack">
         <div class="bar"><h2>1 · 选日常</h2><a href="#devices">核对模拟器 →</a></div>
@@ -148,7 +170,7 @@
       </div>
       <div class="card stack" id="r-targets">
         <div class="bar"><h2 id="targetHeading">2 · 加刷关卡（可选）</h2><a id="eventLink" href="#events">管理活动攻略 →</a></div>
-        <label id="kindPicker">额外目标<select id="r-kind"><option value="none">仅执行周期任务</option><option value="resource">指定资源</option><option value="servant">指定从者养成</option><option value="event">指定活动关卡</option></select></label>
+        <label id="kindPicker">额外目标<select id="r-kind"><option value="none">只做已选日常</option><option value="resource">指定资源</option><option value="servant">指定从者养成</option><option value="event">指定活动关卡</option></select></label>
         <div data-kinds="resource" class="fields" hidden>
           <label>资源<input id="r-resource" list="resources" value="QP" maxlength="80"></label><datalist id="resources"></datalist>
           <label>目标库存（留空按次数）<input id="r-amount" type="number" min="1" placeholder="件数或 QP"></label>
@@ -183,19 +205,18 @@
       </div>
     </div>
     <div class="card stack">
-      <div class="bar"><h2 id="previewTitle">3 · 核对并运行</h2><div class="actions">
-        <button data-batch="routine_save">仅保存日常</button><button data-batch="preview">重新预览</button>
-        <button data-batch="routine_start" class="primary" data-icon="play">运行本轮</button></div></div>
-      <p id="planMeta">先预览关卡与消耗。启动时从终端或目标关卡列表开始，队伍沿用已保存的设置，囤资源模式全程禁用苹果。</p>
+      <h2 id="previewTitle">3 · 核对并运行</h2>
+      <p id="planMeta">预览后从左下角运行本轮。保存日常不会启动游戏。</p>
       <div id="planList" aria-live="polite"></div>
     </div>
     <div class="split">
-      <div class="card stack"><h2>每天自动执行（可选）</h2><p>只重复周期任务，不重复额外刷本。手动执行一次可跳过这里。</p>
-        <p id="scheduleState">未开启</p>
+      <details class="card schedulePanel"><summary>每天自动执行　<span id="scheduleState">未开启</span></summary>
+        <div class="stack">
         <label>北京时间 · 每日整点<input id="r-hour" type="number" min="4" max="23" value="6"></label>
-        <p>控制台服务须保持运行。仅执行勾选的周期任务，最早 4 点。错过时在当天空闲后补跑一次。</p>
+        <p>只重复勾选的日常，不含额外关卡。保持控制台开启，错过时会在当天空闲后补跑一次。</p>
         <div class="actions"><button data-batch="schedule">启用或更新</button><button data-batch="schedule_off">关闭定时</button></div>
-      </div>
+        </div>
+      </details>
       <div class="card stack"><div class="bar"><h2>最近一轮</h2><a href="#log">查看日志 →</a></div>
         <div id="batchReport">暂无执行记录</div></div>
     </div>
@@ -226,6 +247,7 @@
       <p>核对实例和前台应用后，启动流程会关闭自动打开的明日方舟并启动国服 FGO。遇到其他游戏或账号验证时停下。切换设备后请核实 iOS 区服、账号及队伍。</p></div>
   </section>
   <section id="team" hidden>
+    <div data-page-actions="team"></div>
     <article class="card fields">
       <div class="bar">
         <h2>出战阵容</h2>
@@ -235,23 +257,27 @@
       <label><input type="checkbox" data-field="auto_party">自动选人</label>
       <label><input type="checkbox" data-field="locked">允许锁定从者出战</label></div>
       <ol id="slots" aria-label="自定义阵容"></ol>
-      <p>自定义时按加入顺序编队。写入前请停机，在队伍确认页切到目标空队。助战必须在第 3 位，其余 5 个位置必须为空。不会覆盖已有阵容。</p>
+      <p>保存只更新本机配置。写入游戏前，请打开目标空队，助战放第 3 位，其余位置留空。</p>
       <div id="recommended" hidden></div>
     </article>
-    <article class="card fields">
-      <div class="bar"><h2>羁绊周回</h2><button id="bondPlan">规划后排</button></div>
+    <details class="card optionalPanel">
+      <summary>羁绊周回 <small id="bondSummary"></small></summary>
+      <div class="fields"><div class="bar"><h2>安排后排</h2><button id="bondPlan">规划后排</button></div>
       <p>扫描仓库后，先加入两名前排，再在下表给想培养的从者填写距目标还差的点数。优先填满后排，再按优先级和预计达标时间选择。第三位留给助战。</p>
       <div class="pair">
         <label>每场羁绊估值<input type="number" data-field="bond_rate" min="1" max="100000"></label>
         <label>自有从者总 COST（先扣除礼装）<input type="number" data-field="bond_budget" min="1" max="999"></label>
       </div>
-      <p id="bondSummary"></p>
+
       <p>按自定义队伍的刷本和日常结算估算，主线不计。请按关卡修正估值。重新填写差值会校准进度，清空则移除目标。</p>
-      <div id="bondResult" hidden></div>
-    </article>
+      <div id="bondResult" hidden></div></div>
+    </details>
     <article class="card fields">
       <div class="bar"><h2>从者仓库 <small id="unitCount"></small></h2><button data-command="scan" data-icon="scan">扫描仓库</button></div>
-      <p>扫描前请停机并打开从者选择页。点击名称校正识别结果。消耗值未知的从者不会参与推荐。白名单为空时不限制人选，黑名单排除对应从者。关闭锁定选项也会排除锁定状态未知的从者。</p>
+      <p>打开游戏的从者选择页再扫描。点击姓名可校正。</p>
+      <details class="inlineHelp"><summary>名单与推荐规则</summary>
+        <p>消耗值未知的从者不参与推荐。白名单留空表示不限制，黑名单始终排除。关闭锁定选项也会排除未核实锁定状态的从者。</p>
+      </details>
       <div class="toolbar">
         <input type="search" id="filter" aria-label="查找从者" placeholder="搜索名字或编号">
         <select id="classFilter" aria-label="按职阶筛选"></select>
@@ -288,6 +314,7 @@
     <div id="supportCards" class="supportGrid"></div>
   </section>
   <section id="safe" hidden>
+    <div data-page-actions="safe"></div>
     <article class="card fields">
       <div class="bar"><h2>主线间隙</h2><label class="inline"><input type="checkbox" data-field="story_claims">领取已完成的日常和周常</label></div>
       <p>只在识别到主线地图和任务入口时查看。不额外刷本，不碰特殊任务或圣晶片交换。确认全部领取后，等下个周期再检查。</p>
@@ -336,10 +363,11 @@
       <pre id="console" tabindex="0" aria-label="最近日志"></pre>
     </article>
   </section>
-  <footer hidden id="changes">
-    <span id="changeScope">设置尚未保存</span><button id="discardQuest" hidden>仅撤销关卡改动</button>
-    <div class="actions"><button id="reset">放弃更改</button><button class="primary" data-command="save">保存全局设置</button></div>
-  </footer>
+  <template id="pageActions">
+    <span class="pageStatus" role="status"></span>
+    <button type="button" class="pageReset">撤销本页</button>
+    <button type="button" class="pageSave primary"></button>
+  </template>
 </main>
 <dialog id="confirm">
   <form method="dialog" class="fields">

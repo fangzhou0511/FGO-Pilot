@@ -12,6 +12,29 @@ DEFAULT=dict(farm_bonus='power',bond_goals={},bond_rate=500,bond_budget=60,overf
              locked=True,apples=[],auto_train=False,level_cap=80,skill_cap=6,
              np_cap=10,support='auto',enemy='',target='aoe',train_ids=[])
 
+PAGES = {
+    'task': {'mode','quest','runs','support','enemy','target','farm_bonus'},
+    'team': {'party','auto_party','locked','team','train_ids','allow','deny',
+             'bond_goals','bond_rate','bond_budget'},
+    'safe': {'apples','overflow','burn_count','story_claims','auto_train',
+             'level_cap','skill_cap','np_cap'},
+}
+
+
+def page_update(page, changes, base):
+    """Called under the command lock. Never replace another page's fields."""
+    if (not isinstance(page,str) or page not in PAGES or
+            not isinstance(changes,dict) or not changes or not isinstance(base,dict) or
+            changes.keys()!=base.keys() or not changes.keys()<=PAGES[page]):
+        raise ValueError('请核对要保存的页面和设置项')
+    current=load()
+    if any(current[k]!=v for k,v in base.items()):
+        raise ValueError('这项设置已在其他窗口更改，请重新载入本页')
+    cfg=validate({**current,**changes})
+    if page=='task' and cfg['mode']=='farm' and not cfg['quest']:
+        raise ValueError('请填写指定关卡名称')
+    return cfg
+
 
 def validate(raw):
     if not isinstance(raw,dict) or set(raw)-set(DEFAULT):

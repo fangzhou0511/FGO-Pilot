@@ -90,6 +90,19 @@ class Isolated(unittest.TestCase):
 
 
 class RoutineAPI(Isolated):
+    def test_save_page_merges_only_its_fields(self):
+        old=settings.load()
+        settings.write(dict(old,party=7))
+        self.post('save_page',page='safe',changes={'apples':['silver']},base={'apples':[]})
+        self.assertEqual(settings.load(),dict(old,party=7,apples=['silver']))
+        self.post('save_page',status=400,page='task',changes={'apples':[]},base={'apples':['silver']})
+        self.post('save_page',status=400,page='team',changes={'party':5},base={'party':1})
+        self.post('save_page',status=400,page='team',changes={'party':5},base={})
+        self.post('save_page',status=400,page='task',changes={'mode':'farm'},base={'mode':'story'})
+        self.assertEqual(settings.load(),dict(old,party=7,apples=['silver']))
+        self.assertEqual(set().union(*settings.PAGES.values()),set(settings.DEFAULT))
+        self.assertEqual(sum(map(len,settings.PAGES.values())),len(settings.DEFAULT))
+
     def test_preview_save_and_start_are_separate_snapshots(self):
         cfg = dict(QP, daily=True, weekly=True, login=True)
         plan = self.post('preview', routine=cfg)['plan']
@@ -253,6 +266,7 @@ class Schedule(Isolated):
                          routine.validate(dict(daily=True,login=True,launch=True,limit=2)))
         self.assertEqual(saved['settings'], settings.validate({}))
         self.assertEqual(saved['device'], self.device)
+        settings.write(dict(mode='farm',quest='test',runs=10))
         server.scheduled_tick(NOW)
         self.assertEqual(server.read(self.batch)['tasks'], [])
         self.assertEqual(routine.profile(self.local), routine.validate(QP))

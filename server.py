@@ -111,7 +111,10 @@ def scheduled_tick(now=None):
                 or (LOCAL/'schedule-paused').exists() or (ROOT/'HANDOFF').exists()):
             return
         from emulator_profiles import current
-        if schedule['device']!=current() or schedule['settings']!=settings.load():
+        # The daily batch supplies its own quest, mode and run count.
+        def daily_settings(cfg):
+            return {k:v for k,v in cfg.items() if k not in ('mode','quest','runs','story_claims')}
+        if schedule['device']!=current() or daily_settings(schedule['settings'])!=daily_settings(settings.load()):
             raise ValueError('设备或资源配置已变更，请重新启用定时任务')
         report=read(LOCAL/'routine_run'/'status.json')
         if report.get('updated',0)>schedule['armed'] and report.get('status')!='已完成':
@@ -176,13 +179,17 @@ def command(body):
         if action=='schedule_off':
             (LOCAL/'schedule.json').unlink(missing_ok=True)
             return dict(message='已关闭定时任务，当前任务不变')
-        if action=='save':
-            cfg=settings.validate(body['config'])
-            known={u['id']:u for u in roster.entries()}
-            for uid in cfg['team']+cfg['train_ids']:
-                if uid not in known or not roster._allowed(known[uid],cfg):
-                    raise ValueError('队伍或强化名单与可用从者不一致')
+        if action in ('save','save_page'):
+            cfg=(settings.page_update(body['page'],body['changes'],body['base'])
+                 if action=='save_page' else settings.validate(body['config']))
+            if action=='save' or body['page']=='team' or body['changes'].get('auto_train'):
+                known={u['id']:u for u in roster.entries()}
+                for uid in cfg['team']+cfg['train_ids']:
+                    if uid not in known or not roster._allowed(known[uid],cfg):
+                        raise ValueError('队伍或强化名单与可用从者不一致')
             settings.write(cfg)
+            if action=='save_page':
+                return dict(message='本页已保存',saved={k:cfg[k] for k in body['changes']})
             return dict(message='已保存，新设置将在下次任务生效')
         cfg=settings.load()
         if action=='recommend':

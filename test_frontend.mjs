@@ -47,8 +47,13 @@ const testCode=async function(){
     assert(window.scrollY<2,'initial section scroll '+window.scrollY);
     const nav=document.querySelector('nav'), side=document.querySelector('aside');
     if(window.innerWidth>890){
-      assert(where(nav).bottom<=where(art).top+1,'drawing covers navigation');
+      if(innerHeight>605){
+        assert(where(nav).bottom<=where(art).top+1&&where(art).bottom<=where($('runDock')).top+1,'drawing covers navigation');
+      }else{
+        assert(!where(art).height&&where(nav).bottom<=where($('runDock')).top+1,'short window needs accessible controls');
+      }
       if(innerHeight>=640)assert(where(art).height>=70&&where(art).bottom<=innerHeight,'drawing clipped');
+      if(innerHeight>=640)assert(nav.scrollHeight<=nav.clientHeight+1&&where(nav.lastElementChild).bottom<=where(art).top,'navigation should fit');
       assert(side.scrollWidth<=side.clientWidth,'sidebar overflow '+side.scrollWidth+'/'+side.clientWidth);
     }else{
       assert(where(art).width>35&&where(art).bottom<=where(nav).top+1,'mobile drawing position');
@@ -56,7 +61,11 @@ const testCode=async function(){
       assert(active.left>=where(nav).left-1&&active.right<=where(nav).right+1,'offscreen nav');
     }
     const stop=document.querySelector('[data-command=stop]');
-    assert(where(stop).right<=innerWidth && where(stop).bottom<innerHeight,'stop visible');
+    assert(!document.querySelector('header button[data-command]')&&stop.closest('#runDock'),'controls outside header');
+    assert(!document.querySelector('footer,[data-command=save]'),'no global save');
+    if(current==='home')assert(where($('home').querySelector('.hero')).height<155,'compact overview');
+    if(current==='task')assert(where($('task').querySelector('.taskPlan')).height<110,'compact plan');
+    if(demo)assert(where(stop).width>0&&where(stop).left<innerWidth/2&&where(stop).bottom<innerHeight&&where(stop).top>innerHeight/2,'stop at lower left');
     assert(document.documentElement.scrollWidth<=window.innerWidth,'page overflow');
     assert($('quest').textContent.includes('炎之村'),'status');
     assert($('latest').children.length>0,'log');
@@ -83,7 +92,8 @@ const testCode=async function(){
         draft.quest='黎明的沙丘';
         draft.runs=12;
         draft.enemy='lancer';
-        syncForm();
+        changed(true);
+        assert($('startLabel').textContent==='启动刷本','mode-aware start label');
       }
     }else{
       present({...state,preview:true,previewAt:Date.now()/1000-61});
@@ -102,30 +112,44 @@ const testCode=async function(){
       showLog(true);
       assert($('console').textContent.includes('<script>')&&!$('console').querySelector('script'),'unsafe logs');
       current='home';
-      assert(!document.querySelector('[data-command=start]').disabled,'start initially enabled');
+      assert(document.querySelector('[data-command=start]').hidden&&stop.hidden,'idle home has no controls');
+      history.replaceState(null,'','#task');
+      navigation();
+      assert(!document.querySelector('[data-command=start]').disabled&&!stop.hidden,'task controls');
       document.querySelector('[name=mode][value=farm]').click();
       assert(dirty && validate(),'reproduce missing farm title');
+      byField('runs').value='';
+      byField('runs').dispatchEvent(new Event('input'));
+      document.querySelector('[name=mode][value=story]').click();
+      assert(!dirty&&draft.runs===1,'invalid hidden farm count');
+      document.querySelector('[name=mode][value=farm]').click();
       history.replaceState(null,'','#routine');
       navigation();
-      assert($('changes').hidden&&!document.querySelector('[data-batch=schedule]').disabled,'farm draft must not block routine');
-      assert(!$('draftRoute').hidden&&draft.mode==='farm','preserve separate draft');
+      assert(edited('task')&&draft.mode==='farm'&&!document.querySelector('[data-batch=schedule]').disabled,'farm draft must not block routine');
+      assert(document.querySelector('[data-command=start]').hidden&&!document.querySelector('[data-batch=routine_start]').hidden,'daily controls');
       draft.apples=['gold'];
-      changed();
-      assert(document.querySelector('[data-batch=schedule]').disabled,'protect unsaved resource settings');
-      assert(!$('discardQuest').hidden,'offer selective reset');
-      $('discardQuest').click();
-      assert(draft.mode==='story'&&draft.apples[0]==='gold'&&dirty,'keep resource edits');
+      changed(true);
+      assert(!document.querySelector('#safe .pageSave').disabled,'independent resource save');
+      await savePage('safe');
+      assert(state.config.apples[0]==='gold'&&state.config.mode==='story'&&edited('task')&&!edited('safe'),'keep invalid draft separate');
+      resetPage('task');
+      assert(draft.mode==='story'&&draft.apples[0]==='gold'&&!dirty,'reset only task');
       $('quickStock').click();
+      assert(routineDirty&&document.querySelector('nav a[href="#routine"]').classList.contains('modified'),'daily draft indicator');
       assert(readBatch().stockpile&&$('cycles').hidden&&$('kindPicker').hidden,'guided stockpile');
       field('preset').value='custom';
-      batchFields();
+      batchFields();trackRoutine();
+      assert(!routineDirty,'daily draft restored');
+      field('kind').value='event';
+      assert(readBatch(true).kind==='none','daily schedule ignores incomplete bonus target');
+      field('kind').value='none';
       reset();
       history.replaceState(null,'','#home');
       navigation();
       const left=$('roster').querySelector('input[aria-label$="羁绊差值"]');
       left.value='3000';
       left.dispatchEvent(new Event('change'));
-      assert(draft.bond_goals['demo-1'].left===3000,'bond goal');
+      assert(draft.bond_goals['demo-1'].left===3000&&edited('team'),'bond goal');
       const add=$('roster').querySelector('td:nth-child(7) button');
       add.click();
       assert(draft.team[0]==='demo-1' && !draft.auto_party,'team');
@@ -137,22 +161,32 @@ const testCode=async function(){
       assert(dirty && document.querySelector('[data-command=start]').disabled,'dirty');
       await refresh();
       assert(draft.quest==='自定义关卡','poll lost edit');
-      await execute('save',{config:structuredClone(draft)});
-      assert(!dirty && state.config.quest==='自定义关卡','save');
+      renderPlan({steps:['login'],tasks:[],needs:[],warnings:[],ok:true},readBatch());
+      assert(batchProof,'daily preview available');
+      await savePage('task');
+      assert(batchProof,'main quest selection must not clear daily preview');
+      assert(!edited('task')&&edited('team')&&state.config.quest==='自定义关卡'&&!state.config.team.length,'save task only');
+      await savePage('team');
+      assert(!batchProof,'saved team change invalidates daily preview');
+      assert(!dirty&&state.config.team[0]==='demo-1','save team');
       present({...state,status:{...state.status,farm:{quest:'自定义关卡',runs:1,done:1,phase:'list'}}});
       assert($('step').textContent.includes('已完成 1 / 1'),'farm progress');
       present({...state,status:{...state.status,running:true}});
       assert(!document.querySelector('[data-command=stop]').disabled,'stop');
       assert(document.querySelector('[data-command=compose]').disabled,'compose');
       present({...state,status:{...state.status,running:false}});
-      $('roster').querySelector('input').click();
+      draft.party=2;changed(true);
       present({...state,config:{...state.config,party:9}});
-      assert(conflict && !$('conflict').hidden,'conflict');
-      $('reset').click();
+      assert(hasConflict('team')&&document.querySelector('#team .pageSave').disabled,'conflict');
+      document.querySelector('#team .pageReset').click();
       assert(!dirty && draft.party===9,'discard');
+      draft.party=4;changed(true);
+      present({...state,config:{...state.config,party:7}});
+      draft.party=9;changed();
+      assert(!dirty&&draft.party===7&&byField('party').value==='7','reverted conflict must use current saved value');
       byField('skill_cap').value=7;
       byField('skill_cap').dispatchEvent(new Event('input'));
-      assert(validate().includes('普通技能'),'caps');
+      assert(validate('safe').includes('普通技能'),'caps');
       reset();
       const real=window.fetch;
       window.fetch=async()=>new Response('Unavailable',{status:503});
@@ -170,7 +204,7 @@ const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://127.0.0.1').pathname;
   // Headless Chrome on Windows enforces a minimum outer window width.
   // In the fixture, use a real sub-500px viewport and assert its innerWidth.
-  const match=path.match(/^\/viewport-(320|390|375)-(home|supports)$/);
+  const match=path.match(/^\/viewport-(320|390|375)-(home|supports|task)$/);
   if(match){
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
     return res.end('<!doctype html><style>body{margin:0}iframe{border:0;display:block;height:100vh}</style>'+
@@ -185,10 +219,10 @@ const server=createServer(async(req,res)=>{
     let body='';
     for await (const chunk of req)body+=chunk;
     const msg=JSON.parse(body);
-    if(req.headers['x-pilot-token']!=='local-test'||msg.action!=='save')return res.writeHead(401).end();
+    if(req.headers['x-pilot-token']!=='local-test'||msg.action!=='save_page')return res.writeHead(401).end();
     commands.push(msg);
-    fixture.config=msg.config;
-    return res.end(JSON.stringify({ok:true,message:'saved'}));
+    fixture.config={...fixture.config,...msg.changes};
+    return res.end(JSON.stringify({ok:true,message:'saved',saved:msg.changes}));
   }
   const name=path==='/'?'index.html':path.slice(1);
   if(path==='/preview.jpg'){
@@ -241,6 +275,8 @@ try{
   await check('narrow',320,844,'?demo=1',false);
   await check('mobile',390,844,'?demo=1',false);
   await check('laptop',1280,720,'?demo=1',false);
+  await check('routine',1280,800,'?demo=1#routine',false);
+  await check('small-task',375,812,'?demo=1#task',false);
   await check('compact',920,640,'?demo=1#routine',false);
   await check('team',1280,940,'?demo=1#team',false);
   await check('supports',1440,950,'?demo=1#supports',true);
@@ -248,6 +284,7 @@ try{
   if(commands.length||reads)throw new Error('Demo touched API.');
   suffixIsMock=true;
   await check('mock',1280,940,'',false);
-  if(commands.length!==1||commands[0].config.team[0]!=='demo-1')throw new Error('Mock API failed.');
+  if(commands.map(m=>m.page).join()!=='safe,task,team'||Object.keys(commands[0].changes).join()!=='apples'||
+    'team' in commands[1].changes||commands[2].changes.team[0]!=='demo-1'||commands[2].changes.bond_goals['demo-1'].left!==3000)throw new Error('Mock API failed.');
   console.log('demo isolation + mock save passed');
 } finally {server.close();}

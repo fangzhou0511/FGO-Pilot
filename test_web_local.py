@@ -36,7 +36,7 @@ def run():
         command = server.command
         def guarded(body):
             action = body.get("action")
-            if action not in {"save", "recommend", "rename", "catalog", "preview", "routine_save", "guide_preview", "guide_update", "follow_apply"}:
+            if action not in {"save_page", "recommend", "rename", "catalog", "preview", "routine_save", "guide_preview", "guide_update", "follow_apply"}:
                 raise ValueError("no game input")
             sent.append(action)
             return command(body)
@@ -60,7 +60,7 @@ def run():
         byField("quest").value="fake quest";
         byField("quest").dispatchEvent(new Event("input"));
         check(dirty&&!validate(),"form");
-        document.querySelector("[data-command=save]").click();
+        document.querySelector("#task .pageSave").click();
         for(let i=0;i<50&&state.config.quest!=="fake quest";i++) await new Promise(r=>setTimeout(r,100));
         check(!dirty&&state.config.quest==="fake quest","save");
         editUnit(state.roster[0]);
@@ -93,9 +93,9 @@ def run():
         field("preset").value="stockpile";
         field("preset").dispatchEvent(new Event("input",{bubbles:true}));
         await batchAction("preview");
-        check(batchProof&&$("planMeta").textContent.includes("可用果实 无"),"stockpile preview");
+        check(batchProof&&$("planMeta").textContent.includes("不吃苹果"),"stockpile preview");
         await batchAction("routine_save");
-        check(state.routine.stockpile&&state.routine.kind==="none"&&state.routine.store_limit===0,"stockpile save");
+        check(!routineDirty&&state.routine.stockpile&&state.routine.kind==="none"&&state.routine.store_limit===0,"stockpile save");
         field("preset").value="custom";
         field("preset").dispatchEvent(new Event("input",{bubbles:true}));
         $("guideExample").click();
@@ -150,7 +150,7 @@ def run():
                     "--virtual-time-budget=15500","--dump-dom",url],timeout=30,
                     stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
                 assert b'data-integration="passed"' in html,(html.split(b"<body")[1][:140],sent,len(launches))
-                assert sent==["save","rename","recommend","catalog","preview","routine_save","preview","routine_save","guide_preview","guide_update","follow_apply"],sent
+                assert sent==["save_page","rename","recommend","catalog","preview","routine_save","preview","routine_save","guide_preview","guide_update","follow_apply"],sent
                 book=server.Book(server.LOCAL)
                 assert launches==[['support_job.py',book.device,stamp]]
                 assert stop.read_text('ascii')=='previous stop'

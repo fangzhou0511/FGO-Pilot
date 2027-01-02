@@ -64,7 +64,7 @@ const sample = () => ({
 });
 
 let state = {config:defaults, roster:[], status:{}, logs:[], events:[]};
-let draft = structuredClone(defaults), baseline='', online=false, dirty=false, conflict=false, pending='', page=0;
+let draft = structuredClone(defaults), baseline='', online=false, dirty=false, pending='', page=0;
 let previewWanted=true, renderedFrame=0;
 let editId='', frozen=false, noticeTimer, request=0, lastPreview=0, lastLog='', current='home';
 const readOnly = () => demo || Boolean(state.demo);
@@ -72,7 +72,9 @@ const selected = id => state.roster.find(x=>String(x.id)===id);
 const named = id => selected(id)?.name || '编号 '+id;
 const metric = val => val==null?'—':Number(val).toLocaleString('zh-CN');
 const clock = value => new Date(value*1000).toLocaleTimeString('zh-CN',{hour12:false});
-const signature = obj => JSON.stringify(obj,Object.keys(obj).sort());
+// Compare nested bond goals too. A root-key JSON whitelist drops all servant IDs.
+const signature = obj => JSON.stringify(obj,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+  ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const configOf = obj => structuredClone({...defaults,...obj});
 function notify(message,error=false) {
   clearTimeout(noticeTimer);
@@ -82,44 +84,69 @@ function notify(message,error=false) {
   noticeTimer=setTimeout(()=>$('notice').hidden=true,error?12000:5500);
 }
 const pageGuides={
-  home:'第一次使用？先核对模拟器，再选择下方任务。右上角停止可随时接管。',
-  task:'选推进主线，或填写要反复打的关卡。保存后从右上角启动。签到和存苹果请去日常与刷本。',
-  routine:'这里单独设置日常，无需填主线关卡名。先选任务并预览，再决定运行一次或每天执行。',
-  events:'先粘贴攻略并校验，保存后到日常与刷本选择指定活动关卡。',
-  devices:'先发现设备，再选择正在运行的模拟器。启动游戏后核对区服和账号。',
-  team:'先扫描从者，再选自动编队或自己排队。保存设置后才能写入游戏。',
-  supports:'选择常用助战并保存名单。实际借人时还会检查职阶和技能。',
-  safe:'先核对补体力、满仓和强化权限。囤资源模式始终禁用吃苹果。',
-  log:'先看最近一次停止原因，再查看前后的操作记录。'
+  devices:'选择实例后，请核对 FGO 区服和账号。',
+  events:'保存攻略后，在「日常与材料」选择活动关卡。'
 };
-function draftKeys(){
-  if(!dirty)return [];
-  const saved=configOf(state.config);
-  return Object.keys(draft).filter(k=>JSON.stringify(saved[k])!==JSON.stringify(draft[k]));
+const pages={
+  task:{label:'关卡',keys:['mode','quest','runs','farm_bonus','support','enemy','target']},
+  team:{label:'编队',keys:['party','auto_party','locked','team','allow','deny','train_ids','bond_rate','bond_budget','bond_goals']},
+  safe:{label:'资源设置',keys:['apples','overflow','burn_count','auto_train','story_claims','level_cap','skill_cap','np_cap']}
+};
+let original=structuredClone(defaults);
+function changedKeys(scope){
+  return pages[scope].keys.filter(k=>signature(draft[k])!==signature(original[k]));
 }
-function separateDraft(){
-  const keys=draftKeys();
-  return keys.length>0&&keys.every(k=>['mode','quest','runs'].includes(k));
+const edited=scope=>changedKeys(scope).length>0;
+const hasConflict=scope=>changedKeys(scope).some(k=>signature(original[k])!==signature(state.config[k]));
+function scopedConfig(scope){
+  const cfg=configOf(state.config);
+  for(const k of pages[scope].keys)cfg[k]=structuredClone(draft[k]);
+  return cfg;
 }
-function blockedByDraft(op){
-  return dirty&&(!['routine_start','schedule'].includes(op)||!separateDraft());
+function pageControls(live,ro){
+  for(const [scope,{label}] of Object.entries(pages)){
+    const box=$(scope).querySelector('[data-page-actions]');
+    const changedHere=edited(scope), clash=hasConflict(scope);
+    const nav=document.querySelector('nav a[href="#'+scope+'"]');
+    nav.classList.toggle('modified',changedHere);
+    nav.title=changedHere?'本页尚未保存':'';
+    const save=box.querySelector('.pageSave'), undo=box.querySelector('.pageReset');
+    save.disabled=!changedHere||!online||ro||live||!!pending||clash;
+    undo.hidden=!changedHere;
+    undo.disabled=!!pending;
+    undo.textContent=clash?'载入最新设置':'撤销本页';
+    box.classList.toggle('modified',changedHere);
+    box.querySelector('.pageStatus').textContent=clash?'本页同一项已在另一窗口修改，请载入最新设置。':
+      !online?'未连接':ro?'':changedHere?(live?'停止后可保存':scope==='task'?'':'本页尚未保存'):'';
+    save.textContent='保存'+label;
+  }
 }
-function draftPage(key){
-  if(['apples','story_claims','overflow','burn_count','auto_train','level_cap','skill_cap','np_cap'].includes(key))return 'safe';
-  if(['allow','deny','team','locked','auto_party','train_ids','bond_goals','bond_rate','bond_budget'].includes(key))return 'team';
-  return 'task';
+for(const box of all('[data-page-actions]')){
+  const scope=box.dataset.pageActions;
+  box.append($('pageActions').content.cloneNode(true));
+  box.querySelector('.pageReset').onclick=()=>resetPage(scope);
+  box.querySelector('.pageSave').onclick=()=>savePage(scope);
+}
+// Keep the save action with its page, including when the page is scrolled.
+for(const link of all('nav a')){
+  const section=$(link.hash.slice(1));
+  const header=node('header');
+  header.append(node('h1',link.textContent));
+  const guide=pageGuides[section.id];
+  if(guide)header.append(node('p',guide));
+  const actions=section.querySelector('[data-page-actions],[data-batch="routine_save"]');
+  if(actions)header.append(actions);
+  section.prepend(header);
 }
 function navigation() {
   const link=all('nav a').find(el=>el.hash===location.hash)||document.querySelector('nav a');
   const next=link.hash.slice(1);
   if(current!==next)$('notice').hidden=true;
   current=next;
-  put('pageGuide',pageGuides[current]);
+  $(current).querySelector('header').after($('banner'),$('notice'));
   controls();
-  document.querySelector('[data-command="start"]').hidden=['routine','events','devices','supports'].includes(current);
   for (const a of all('nav a')) a===link?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
   for (const section of all('main > section')) section.hidden=section.id!==current;
-  put('title',link.textContent);
   const nav=link.parentElement;
   const bounds=nav.getBoundingClientRect(), tab=link.getBoundingClientRect();
   if(tab.left<bounds.left||tab.right>bounds.right){
@@ -137,39 +164,31 @@ function controls() {
   const live=state.status.running;
   const ro=readOnly();
   const stopOK=online && !ro && (live||['start','launch','routine_start','follow_apply'].includes(pending)) && pending!=='stop';
-  for (const b of all('[data-command]')) {
-    const cmd=b.dataset.command;
-    b.disabled=cmd==='stop'?!stopOK:!online || ro || !!pending || conflict ||
-      (cmd==='save'?!dirty:dirty) || (live && cmd!=='recommend') ||
-      (cmd==='train' && (!draft.auto_train || !draft.train_ids.length));
-  }
-  for (const el of all('[data-field], [name=mode], .fruit input')) {
-    el.disabled=!baseline||pending==='save';
-  }
-  const apart=current==='routine'&&separateDraft()&&!conflict;
-  const keys=draftKeys();
-  const section=draftPage(keys.find(k=>!['mode','quest','runs'].includes(k))||keys[0]);
-  const scope=document.querySelector('nav a[href="#'+section+'"]').textContent;
+  const start=document.querySelector('[data-command="start"]');
+  const daily=document.querySelector('[data-batch="routine_start"]');
+  const stop=document.querySelector('[data-command="stop"]');
+  start.hidden=current!=='task';
+  daily.hidden=current!=='routine';
+  stop.hidden=!live&&!stopOK&&!['task','routine'].includes(current);
+  $('runDock').classList.toggle('hasRun',!stop.hidden);
   put('startLabel',draft.mode==='farm'?'启动刷本':'启动主线');
-  $('changes').hidden=!dirty||apart;
-  $('discardQuest').hidden=conflict||live||ro||!!pending||separateDraft()||!keys.some(k=>['mode','quest','runs'].includes(k));
-  put('changeScope',scope+' · 有未保存的更改');
-  $('draftRoute').hidden=!dirty||current===section||conflict;
-  $('draftLink').href='#'+section;
-  put('draftLink','回到'+scope+' →');
-  put('draftMessage',apart?'指定关卡草稿已保留。日常使用已保存的队伍，不需要补填关卡名。':
-    '「'+scope+'」有改动。请核对并保存全局设置，或放弃这些改动。');
-  $('conflict').hidden=!conflict;
+  const locks={start:edited('task'),mark:edited('task'),compose:edited('team'),recommend:edited('team'),
+    train:edited('team')||edited('safe')||!state.config.auto_train||!state.config.train_ids.length};
+  for(const b of all('[data-command]')){
+    const cmd=b.dataset.command;
+    b.disabled=cmd==='stop'?!stopOK:!online||ro||!!pending||!!locks[cmd]||(live&&cmd!=='recommend');
+  }
+  pageControls(live,ro);
+  for(const el of [$('readStrength'),$('readCE')])el.disabled=!online||ro||live||!!pending;
+  for (const el of all('[data-field], [name=mode], .fruit input')) {
+    el.disabled=!baseline||pending==='save_page';
+  }
   const warn=[];
-  if (!online) warn.push('本地服务未连接。所示记录可能已过期。紧急停止可运行 stop.cmd。');
-  else if (ro && dirty) warn.push('演示模式 · 配置更改仅供预览，刷新后将还原。');
-  else if (pending) warn.push('正在处理操作，请稍候。');
-  else if (live && dirty) warn.push('请先停止脚本，再保存配置。');
-  else if (dirty&&current===section&&draft.mode==='farm'&&!draft.quest.trim()&&current==='task') warn.push('重复刷本需要关卡标题。只做日常可直接切换到「日常与刷本」。');
+  if (!online) warn.push('本地服务未连接。紧急停止可运行 stop.cmd。');
   if (live && !ro && Date.now()/1000-state.status.updated>30) warn.push('进程仍在运行，状态超过 30 秒没有更新。');
   $('banner').hidden=!warn.length;
   $('banner').textContent=warn.join(' ');
-  put('connection',ro?'演示模式 · 仅预览':!online?'已断开':live?'运行中':'本地已连接');
+  put('connection',ro?'演示模式 · 仅预览':!online?'已断开':pending?'正在处理…':live?'运行中':'本地已连接');
   $('connection').dataset.ok=online?'yes':'no';
 }
 function dashboard() {
@@ -181,7 +200,7 @@ function dashboard() {
   put('quest',title.slice(0,phase?.index??title.length));
   put('runState',!online?'状态未知':live?(s.activity||'运行中'):s.reason?'待接手':'已停止');
   $('runState').dataset.live=online && live?'yes':'no';
-  put('runKind',(s.routine?'日常与刷本':state.config.mode==='farm'?'重复刷本':'主线任务')+(live?'':' · 上次记录'));
+  put('runKind',(s.routine?'日常与材料':state.config.mode==='farm'?'重复刷本':'主线任务')+(live?'':' · 上次记录'));
   const step=Number(job?.done??phase?.[1]), total=Number(job?.runs??phase?.[2]);
   $('progress').hidden=!(step>=(job?0:1) && step<=total && total<=999);
   if (!$('progress').hidden) {
@@ -281,21 +300,26 @@ function syncForm() {
   roster();
 }
 function summaries() {
-  put('draftLabel',dirty?'执行预览 · 未保存':'执行预览');
-  put('planTitle',draft.mode==='farm'?(draft.quest.trim()||'请选择刷本关卡'):'推进主线');
-  put('planSummary',[(draft.mode==='farm'?'计划 '+(draft.runs||'—')+' 次':'跟随主线标记'),
-    '满仓'+({stop:'暂停',review:'进入变还后暂停',auto:'按样图变还 '+draft.burn_count+' 张种火'})[draft.overflow], '第 '+draft.party+' 队', '助战'+(draft.support==='auto'?'自动判断':' · '+roles[draft.support])].join('　'));
-  put('fruitHint',draft.apples.length?'允许 '+draft.apples.length+' 种果实 →':'不使用果实 →');
+  const saved=state.config;
+  put('draftLabel',edited('task')?'未保存':'已保存');
+  put('planTitle',draft.mode==='farm'?(draft.quest.trim()||'指定关卡'):'推进主线');
+  put('planSummary',[draft.mode==='farm'?'重复 '+(draft.runs||'—')+' 次':'自动跟随主线',
+    '第 '+saved.party+' 队', '助战'+(draft.support==='auto'?'自动判断':' · '+roles[draft.support])].join('　'));
+  put('taskEnemyLabel',draft.mode==='story'&&!draft.enemy?'自动识别':(cls[draft.enemy]||'自动职阶')+' · '+(draft.target==='single'?'单体':'群体'));
+  put('taskBonusLabel',byField('farm_bonus').selectedOptions[0]?.textContent||'战力优先');
+  put('fruitHint',(saved.overflow==='auto'?'满仓自动变还 · ':'')+(saved.apples.length?'允许 '+saved.apples.length+' 种果实 →':'不使用果实 →'));
   $('farm').hidden=draft.mode!=='farm';
+  put('markHint',edited('task')?'先保存关卡，再打开游戏关卡列表。':
+    '在游戏列表标记后，从左下角启动。重新标记会清零进度。');
   $('storyHint').hidden=draft.mode==='farm';
-  put('formationHint','第 '+draft.party+' 队 · '+(draft.auto_party?'自动选人':'自定义 '+draft.team.length+' 人'));
-  put('trainHint','管理强化名单（'+draft.train_ids.length+' 人）→');
+  put('formationHint','第 '+saved.party+' 队 · '+(saved.auto_party?'自动选人':'自定义 '+saved.team.length+' 人'));
+  put('trainHint','管理强化名单（'+saved.train_ids.length+' 人）→');
   const slots=[];
   for (let pos=0;pos<6;pos++) {
     const offset=pos>2?pos-1:pos, id=draft.team[offset];
     const el=node('li',null,pos===2?'help':id?'filled':'');
     el.append(node('small',(pos<3?'前排 ':'后备 ')+(pos+1)));
-    if (pos===2) el.append(node('strong',roles[draft.support]||'自动'),node('small','助战'));
+    if (pos===2) el.append(node('strong',roles[saved.support]||'自动'),node('small','助战'));
     else if (id) {
       const button=node('button','移除');
       button.setAttribute('aria-label','移除'+named(id));
@@ -310,30 +334,46 @@ function summaries() {
   $('bondResult').hidden=true;
 }
 function changed(refresh=false) {
-  dirty=signature(draft)!==baseline;
-  if (!dirty && conflict) return reset();
+  // When a conflicting edit is reverted, show the latest saved value immediately.
+  for(const k of Object.keys(defaults)){
+    const saved=state.config[k];
+    if(signature(saved)===signature(original[k]))continue;
+    if(signature(draft[k])===signature(original[k])||signature(draft[k])===signature(saved)){
+      original[k]=structuredClone(saved);
+      draft[k]=structuredClone(saved);
+      refresh=true;
+    }
+  }
+  dirty=Object.keys(pages).some(edited);
   $('recommended').hidden=true;
   if (refresh) syncForm(); else summaries();
   controls();
 }
 function reset() {
-  draft=configOf(state.config);
-  baseline=signature(draft);
-  conflict=dirty=false;
+  original=configOf(state.config);
+  draft=structuredClone(original);
+  baseline=signature(original);
   page=0;
-  syncForm();
-  controls();
+  changed(true);
 }
-$('reload').onclick=$('reset').onclick=reset;
-$('discardQuest').onclick=()=>{
-  const saved=configOf(state.config);
-  for(const k of ['mode','quest','runs'])draft[k]=saved[k];
+function resetPage(scope){
+  for(const k of pages[scope].keys){
+    original[k]=structuredClone(state.config[k]);
+    draft[k]=structuredClone(state.config[k]);
+  }
   $('notice').hidden=true;
   changed(true);
-};
+}
 for (const el of all('[data-field], [name=mode], .fruit input')) {
   el.oninput=()=>{
-    if (el.name==='mode') draft.mode=el.value;
+    if (el.name==='mode') {
+      draft.mode=el.value;
+      // A hidden invalid count must never prevent saving main story mode.
+      if(draft.mode==='story'&&(!draft.runs||!byField('runs').validity.valid)){
+        draft.runs=original.runs;
+        byField('runs').value=draft.runs;
+      }
+    }
     else if (el.dataset.field) draft[el.dataset.field]=el.type==='checkbox'?el.checked:
       el.type==='number'||el.dataset.field==='party'?(el.value===''?null:Number(el.value)):el.value;
     else draft.apples=all('.fruit input:checked').map(x=>x.value);
@@ -351,7 +391,7 @@ function bondLeft(id,g){
 }
 $('bondPlan').onclick=async()=>{
   if(readOnly())return notify('请在本机控制台规划羁绊。',true);
-  const config=structuredClone(draft);
+  const config=scopedConfig('team');
   config.team=config.team.slice(0,2);
   const sig=signature(draft);
   const result=await execute('bond_plan',{config});
@@ -361,12 +401,12 @@ $('bondPlan').onclick=async()=>{
   const count=node('button','采用后排并填入重复刷本次数');
   apply.onclick=()=>{
     draft.team=p.team.slice();draft.auto_party=false;changed(true);
-    notify('已更新草稿，请保存配置并写入空队。');
+    notify('已更新编队草稿，请保存编队并写入空队。');
   };
   count.onclick=()=>{
     draft.team=p.team.slice();draft.auto_party=false;
     draft.runs=Math.min(999,p.runs);changed(true);
-    notify('已更新队伍草稿与次数（最多999场），请核对关卡、保存并写入空队。');
+    notify('请保存编队。次数已填入「主线与指定关卡」草稿，需在那一页单独保存。');
   };
   box.replaceChildren(node('p',p.bench.map(([id,n])=>named(id)+' 约 '+n+' 场').join(' · ')),
     node('p','从者 COST '+p.cost+' · 预计 '+p.runs+' 场后首位达标，再规划轮换。'),apply,count);
@@ -465,8 +505,8 @@ for(const id of ['filter','classFilter','listFilter']) $(id).oninput=()=>{page=0
 $('prev').onclick=()=>{page--;roster();};
 $('next').onclick=()=>{page++;roster();};
 function editUnit(u) {
-  if (!online || state.status.running || dirty || readOnly() || pending)
-    return notify(readOnly()?'演示模式不修改仓库。':'请连接本地服务，停止脚本并保存配置后再校正。',true);
+  if (!online || state.status.running || readOnly() || pending)
+    return notify(readOnly()?'演示模式不修改仓库。':'请连接本地服务，停止脚本后再校正。',true);
   editId=String(u.id);
   for (const name of ['name','class_name','role']) $('editForm').elements[name].value=u[name]||'';
   const cost=$('editForm').elements.cost;
@@ -484,17 +524,40 @@ $('editForm').onsubmit=e=>{
   $('edit').close();
   execute('rename',{id:editId,...data});
 };
-function validate() {
-  if (draft.mode==='farm' && !draft.quest.trim()) return '请在「主线与指定关卡」填写重复刷本的关卡标题，或改选推进主线。';
-  for (const el of all('[data-field][type=number]')) {
-    if (el.dataset.field==='runs' && draft.mode!=='farm') continue;
-    if (!el.value||!el.validity.valid) return '请检查'+el.parentElement.textContent.trim()+'，可填 '+el.min+' 到 '+el.max+' 的整数。';
+function invalidNumber(scope){
+  return all('#'+scope+' [data-field][type=number]').find(el=>
+    !(el.dataset.field==='runs'&&draft.mode!=='farm')&&(!el.value||!el.validity.valid));
+}
+function validate(scope='task') {
+  if(scope==='task'&&draft.mode==='farm'&&!draft.quest.trim())return '填写上方关卡标题，或切换为推进主线。';
+  const el=invalidNumber(scope);
+  if(el)return '请检查'+el.parentElement.textContent.trim()+'，可填 '+el.min+' 到 '+el.max+' 的整数。';
+  if(scope==='team'){
+    if(!draft.auto_party&&!draft.team.length)return '请加入自有从者或启用自动选人。';
+    if(draft.team.some(id=>!allowed(id)||!selected(id)))return '编队成员与名单或锁定限制冲突。';
+    if(draft.train_ids.some(id=>!allowed(id)||!selected(id)))return '强化名单与仓库或人选限制冲突。';
+    if(!draft.train_ids.length&&state.config.auto_train)return '请先在资源保护关闭经验强化，再清空强化名单。';
   }
-  if (!draft.auto_party && !draft.team.length) return '请加入自有从者或启用自动选人。';
-  if (draft.team.some(id=>!allowed(id)||!selected(id))) return '自定义队伍与名单或锁定限制冲突，请检查编队。';
-  if (draft.auto_train && !draft.train_ids.length) return '启用经验强化前，请先勾选允许强化的从者。';
-  if (draft.train_ids.some(id=>!allowed(id)||!selected(id))) return '强化名单与当前仓库或人选限制冲突。';
+  if(scope==='safe'&&draft.auto_train&&!state.config.train_ids.length)
+    return '请先在从者与编队勾选可强化对象并保存编队。';
   return '';
+}
+async function savePage(scope){
+  if(!edited(scope)||hasConflict(scope)||state.status.running||pending||!online||readOnly())return;
+  const error=validate(scope);
+  if(error){
+    notify(error,true);
+    const target=scope==='task'&&draft.mode==='farm'&&!draft.quest.trim()?byField('quest'):
+      invalidNumber(scope)||byField(scope==='team'?'auto_party':'auto_train');
+    const detail=target.closest('details');
+    if(detail)detail.open=true;
+    target.scrollIntoView({block:'center'});
+    target.focus({preventScroll:true});
+    return;
+  }
+  const keys=changedKeys(scope);
+  const fields=obj=>Object.fromEntries(keys.map(k=>[k,structuredClone(obj[k])]));
+  return execute('save_page',{page:scope,changes:fields(draft),base:fields(original)});
 }
 function recommend(team) {
   const box=$('recommended');
@@ -523,24 +586,22 @@ const confirms={
 for (const button of all('[data-command]')) button.onclick=async()=>{
   const cmd=button.dataset.command;
   if (button.disabled) return;
-  if (cmd==='save') {
-    const error=validate();
-    if (error) {
-      const target=draft.mode==='farm'&&!draft.quest.trim()?byField('quest'):
-        all('[data-field][type=number]').find(el=>!el.validity.valid||!el.value)||byField('auto_party');
-      const page=target.closest('section').id;
-      if(current!==page){history.pushState(null,'','#'+page);navigation();}
-      notify(error,true);
-      target.scrollIntoView({block:'center'});
-      target.focus({preventScroll:true});
-      return;
-    }
-  }
   const atOpen=baseline;
-  if (confirms[cmd] && !await confirmAction(button.textContent, confirms[cmd]())) return;
-  if (button.disabled||atOpen!==baseline) return notify('配置或运行状态已改变，请检查后重试。',true);
-  execute(cmd,cmd==='save'?{config:structuredClone(draft)}:{});
+  let prompt=confirms[cmd]?.();
+  if(cmd==='start'&&(edited('team')||edited('safe'))){
+    prompt='其他页面有未保存的更改。本次按已保存的队伍与资源设置执行。'+savedPolicy();
+  }
+  if(prompt&&!await confirmAction(button.textContent,prompt))return;
+  if(button.disabled||(cmd!=='stop'&&atOpen!==baseline))return notify('设置或运行状态已改变，请检查后重试。',true);
+  execute(cmd,{});
 };
+function savedPolicy(stockpile=false){
+  const cfg=state.config;
+  const fruitNames={gold:'黄金',silver:'白银',bronze:'青铜',copper:'赤铜'};
+  const fruit=stockpile||!cfg.apples.length?'不吃苹果':'允许使用'+cfg.apples.map(k=>fruitNames[k]).join('、')+'果实';
+  const overflow={stop:'满仓暂停',review:'满仓时进入变还页并暂停',auto:'满仓自动变还 '+cfg.burn_count+' 张种火'};
+  return '第 '+cfg.party+' 队 · '+fruit+' · '+overflow[cfg.overflow]+'。';
+}
 $('readCE').onclick=async()=>{
   const field=byField('farm_bonus'), goal=field.value, box=$('ceChoices');
   box.replaceChildren();
@@ -577,7 +638,7 @@ $('strengthChoice').onchange=e=>{
 };
 async function execute(action, extra) {
   if (readOnly() || !online || !state.token || (pending && action!=='stop')) return;
-  if (action==='rename' && (dirty||state.status.running)) return;
+  if (action==='rename' && state.status.running) return;
   pending=action;
   request++;
   controls();
@@ -588,9 +649,15 @@ async function execute(action, extra) {
     });
     const data=await resp.json();
     if (!resp.ok||!data.ok) throw new Error(data.message||'操作未完成。');
-    if (action==='save' && signature(draft)===signature(extra.config)) {
-      dirty=false;
-      baseline='';
+    if(action==='save_page'){
+      for(const k of Object.keys(extra.changes)){
+        const saved=data.saved[k];
+        if(signature(draft[k])===signature(extra.changes[k]))draft[k]=structuredClone(saved);
+        original[k]=structuredClone(saved);
+        state.config[k]=structuredClone(saved);
+      }
+      baseline=signature(state.config);
+      changed(true);
     }
     if (action==='recommend' && Array.isArray(data.team)) recommend(data.team);
     if(action!=='catalog')notify(data.message||'操作已完成。');
@@ -608,11 +675,12 @@ function present(data) {
     logs:data.logs||[],events:data.events||[]};
   online=true;
   const sig=signature(state.config);
-  if (!baseline || (!dirty && sig!==baseline)) reset();
-  else {
-    conflict=dirty && baseline!==sig;
-    if (before!==JSON.stringify([state.roster,state.bondTotals])) {summaries();roster();}
-  }
+  if(!baseline)reset();
+  else if(sig!==baseline){
+    baseline=sig;
+    changed(true);
+  }else if(before!==JSON.stringify([state.roster,state.bondTotals])){summaries();roster();}
+  if(batchProof&&proofPolicy!==policyKey())invalidate();
   controls();
   dashboard();
   batchState();
@@ -643,19 +711,31 @@ async function poll() {
 // Batches have a separate, finite execution budget and an independent draft.
 const flagLabels={launch:'启动游戏',login:'登录奖励',daily:'每日任务',weekly:'每周任务',tickets:'每月呼符',friend:'免费友情十连',store_ap:'存蓝苹果'};
 const field=k=>$('r-'+k);
-let initialized=false, guideCache=[], loadedCatalog=false, guideProof='', batchProof='', reportSig='';
+let proofPolicy='', initialized=false, guideCache=[], loadedCatalog=false, guideProof='', batchProof='', reportSig='';
 const blockedLive=new Set(['device','device_reset','launch','routine_start','schedule']);
+function policyKey(){
+  const {mode,quest,runs,story_claims,...settings}=state.config;
+  return signature([settings,state.directory?.device]);
+}
 function batchControls(){
   $('goPreview').disabled=!online||readOnly()||!!pending;
   for(const b of all('[data-batch]')){
     const operation=b.dataset.batch;
     b.disabled=!online||readOnly()||!!pending||
-      (blockedLive.has(operation)&&(blockedByDraft(operation)||conflict||state.status.running))||
+      (blockedLive.has(operation)&&state.status.running)||
       (operation==='guide_update'&&(!guideProof||guideProof!==$('guideText').value))||
       (operation==='routine_start'&&!batchProof);
   }
 }
-let customCycle,quickStockRequested=false;
+let customCycle,quickStockRequested=false, routineBaseline='', routineDirty=false;
+function trackRoutine(saved){
+  if(saved)routineBaseline=signature(saved);
+  try{routineDirty=signature(readBatch())!==routineBaseline;}
+  catch{routineDirty=true;}
+  const tab=document.querySelector('nav a[href="#routine"]');
+  tab.classList.toggle('modified',routineDirty);
+  tab.title=routineDirty?'本页尚未保存':'';
+}
 function batchFields(){
   const saving=field('preset').value==='stockpile';
   const fixed={...Object.fromEntries(Object.keys(flagLabels).map(k=>[k,k!=='tickets'])),
@@ -678,6 +758,7 @@ function batchFields(){
   put('targetHeading',saving?'2 · 确认战斗上限':'2 · 加刷关卡（可选）');
   const steps=['launch','login','friend','weekly','daily','tickets','store_ap'].filter(k=>field(k).checked).map(k=>flagLabels[k]);
   if(field('kind').value!=='none')steps.splice(steps.filter(s=>['启动游戏','登录奖励','免费友情十连'].includes(s)).length,0,field('kind').selectedOptions[0].textContent);
+  $('routineSummary').hidden=saving;
   put('routineSummary',steps.length?steps.join(' → '):'请至少选一项日常或额外目标');
   const kind=field('kind').value;
   for(const el of all('[data-kinds]'))el.hidden=!el.dataset.kinds.split(' ').includes(kind);
@@ -686,7 +767,8 @@ function batchFields(){
 function invalidate(){
   batchProof='';
   $('planList').replaceChildren();
-  put('planMeta','配置已更改，请重新预览。本轮不会修改主线记录。');
+  trackRoutine();
+  put('planMeta','选好任务后点「下一步 · 预览日常」，再从左下角运行本轮。');
   batchControls();
 }
 function batchState(){
@@ -702,8 +784,14 @@ function batchState(){
     }
     if(state.schedule?.hour)field('hour').value=state.schedule.hour;
     initialized=true;
-    if(quickStockRequested)field("preset").value="stockpile";
     batchFields();
+    // An event selector is populated only after loading the local catalog.
+    try{routineBaseline=signature(readBatch());}catch{routineBaseline='';}
+    if(quickStockRequested){
+      field('preset').value='stockpile';
+      batchFields();
+      trackRoutine();
+    }
   }
   const s=state.schedule||{},report=state.report||{};
   put('scheduleState',s.enabled?(s.paused?'已暂停 · 重新启用前请先核实执行记录':
@@ -717,8 +805,8 @@ function batchState(){
   }
   if((current==='events'||(current==='routine'&&field('kind').value!=='none'))&&!loadedCatalog&&!readOnly()&&!pending)loadCatalog();
 }
-function readBatch(){
-  const kind=field('kind').value, r={kind,limit:Number(field('limit').value)};
+function readBatch(dailyOnly=false){
+  const kind=dailyOnly?'none':field('kind').value, r={kind,limit:Number(field('limit').value)};
   if(field('preset').value==='stockpile')r.stockpile=true;
   for(const k of Object.keys(flagLabels))r[k]=field(k).checked;
   if(r.store_ap){
@@ -776,9 +864,10 @@ function renderPlan(plan,r){
     box.append(line);
   }
   put('planMeta',[steps.join(' → '),planned?'额外刷本 '+planned+' 次 · '+ap+' AP':r.weekly||r.daily?'实际场次按游戏内任务进度决定':'','含动态任务最多 '+r.limit+' 次',
-    '可用果实 '+(!r.stockpile&&state.config.apples.length?state.config.apples.map(k=>({gold:'黄金',silver:'白银',bronze:'青铜',copper:'赤铜'})[k]).join('、'):'无')].filter(Boolean).join('　'));
+    savedPolicy(r.stockpile)].filter(Boolean).join('　'));
   if(plan.needs.length)box.append(node('p','缺口 · '+(plan.needs.filter(n=>n.missing).map(n=>n.resource+' '+metric(n.missing)+' '+n.unit).join('、')||'库存已满足')));
   for(const w of [...plan.warnings,plan.reason].filter(Boolean))box.append(node('p',w,'line'));
+  proofPolicy=policyKey();
   batchProof=plan.ok&&JSON.stringify(readBatch())===JSON.stringify(r)?JSON.stringify(r):'';
   batchControls();
 }
@@ -821,6 +910,9 @@ async function loadCatalog(){
   if(level)field('difficulty').value=level;
   put('dataHint',c.limited?'使用基础资料。运行 python routine_planner.py --build 补全数据。':c.servants.length+' 位从者 · '+c.resources.length+' 种资源');
   setGuides(data.guides);
+  if(!routineDirty){
+    try{routineBaseline=signature(readBatch());}catch{routineBaseline='';}
+  }
 }
 function setGuide(obj){
   $('guideText').value=JSON.stringify(obj,null,2);
@@ -854,18 +946,19 @@ function devices(result){
 async function batchAction(action,device){
   if(readOnly()||pending||!online)return;
   try{
+    const policy=policyKey();
     const extra={};
     const text=$('guideText').value;
-    if(['preview','routine_save','routine_start','schedule'].includes(action))extra.routine=readBatch();
+    if(['preview','routine_save','routine_start','schedule'].includes(action))extra.routine=readBatch(action==='schedule');
     if(action==='schedule'){
       extra.hour=Number(field('hour').value);
       const list=['launch','login','friend','weekly','daily','tickets','store_ap'].filter(k=>extra.routine[k]).map(k=>flagLabels[k]);
       if(extra.routine.stockpile)list.push('全程不吃苹果');
-      if(!await confirmAction('按日自动执行','每天 '+extra.hour+' 点起执行 '+list.join('、')+'，上限 '+extra.routine.limit+' 次。现在已过设定时间会在空闲时补跑。指定目标不会重复。'))return;
+      if(!await confirmAction('按日自动执行','每天 '+extra.hour+' 点起执行 '+list.join('、')+'，上限 '+extra.routine.limit+' 次。现在已过设定时间会在空闲时补跑。指定目标不会重复。使用已保存设置，'+savedPolicy(extra.routine.stockpile)))return;
     }
     if(action==='routine_start'){
       if(!batchProof||batchProof!==JSON.stringify(extra.routine))throw Error('请重新预览。');
-      if(!await confirmAction('运行本轮',$('planMeta').textContent+'。请核对设备、账号和已保存的队伍。启动新一轮会重新计数。'))return;
+      if(!await confirmAction('运行本轮',$('planMeta').textContent+'\n请核对设备与账号。本轮采用已保存的编队与资源设置，重新计数。'))return;
     }
     if(action==='discover'){extra.adb=$('deviceAdb').value.trim();extra.manager=$('deviceManager').value.trim();}
     if(action==='device')extra.device=device;
@@ -874,9 +967,11 @@ async function batchAction(action,device){
       extra.guide=JSON.parse(text);
       if(action==='guide_update'&&guideProof!==text)throw Error('请先校验攻略。');
     }
-    if(blockedLive.has(action)&&(state.status.running||blockedByDraft(action)||conflict))throw Error('请先结束当前任务并保存设置。');
+    if(blockedLive.has(action)&&state.status.running)throw Error('请先停止当前任务。');
+    if(['schedule','routine_start'].includes(action)&&policy!==policyKey())throw Error('设备或执行设置有更新，请重新核对。');
     const data=await execute(action,extra);
     if(!data)return;
+    if(action==='routine_save'||action==='routine_start')trackRoutine(extra.routine);
     if(data.plan)renderPlan(data.plan,extra.routine);
     if(data.devices)devices(data.devices);
     if(data.device)await batchAction('discover');
@@ -903,11 +998,12 @@ $('goPreview').onclick=async()=>{
   if(batchProof)$('previewTitle').scrollIntoView({block:'center'});
 };
 $('routine').oninput=e=>{
+  if(e.target===field('hour'))return;
   if(e.target===field('login') && field('login').checked)field('friend').checked=true;
   batchFields();invalidate();
   if(e.target===field('kind')&&online)batchState();
 };
-field('event').onchange=()=>stages();
+field('event').onchange=()=>{stages();trackRoutine();};
 field('stage').onchange=stageDetails;
 
 // Recruitment IDs are public. No live nickname, login or user identifier
@@ -933,7 +1029,7 @@ const demoBook={offers:demoPicks.map((id,i)=>({id,title:exampleOffers[i][0],obse
 function directory(){return readOnly()?demoBook:state.directory;}
 function supportView(){
   const data=directory(), btn=$('pickApply');
-  const locked=!online||readOnly()||!!pending||!!state.status.running||dirty||!data;
+  const locked=!online||readOnly()||!!pending||!!state.status.running||!data;
   btn.disabled=true;
   if(!data){
     put('pickHint','连接本地控制台后可读取助战名单。');
@@ -959,7 +1055,6 @@ function supportView(){
   $('pickDefault').disabled=$('pickClear').disabled=!!pending;
   put('pickHint',conflict?'另一窗口已更改选择，请刷新后再试。':readOnly()?'示例数据，当前只预览。':
       state.status.running?'任务运行中。可先调整选择，停机后再保存。':
-      dirty?'请先保存其他设置。':
       data.selected.some(id=>data.statuses[id]?.state==='uncertain')?'有一次关注未能确认。请先核实游戏画面，不会自动重发。':
       available!==null&&available<todo.length?'上次还剩 '+available+' 个名额，按选择顺序处理，满额即停。':
       todo.length?'请先停在国服 iOS 的主线地图。只核对未处理的人选，不申请好友。':
@@ -1015,7 +1110,7 @@ $('pickApply').onclick=async()=>{
 };
 
 window.addEventListener('hashchange',navigation);
-window.addEventListener('beforeunload',e=>{if ((dirty||pickDirty) && !readOnly()) {e.preventDefault();e.returnValue=true;}});
+window.addEventListener('beforeunload',e=>{if ((dirty||routineDirty||pickDirty) && !readOnly()) {e.preventDefault();e.returnValue=true;}});
 navigation();
 controls();
 poll();
