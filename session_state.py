@@ -135,7 +135,7 @@ class Session:
             if q:
                 title = f"第{q['section']}节 {title} · {q['phase']}/{q['total']}"
             s.update(key=key, quest=title, activity='选关', attempt=0, enemy=party.enemy,
-                     mode=party.mode, role='', support='', support_class='', support_levels=[], own=False, party='', wave='')
+                     mode=party.mode, role='', support='', support_class='', support_levels=[], support_form='', own=False, party='', wave='')
             if key==FINAL:
                 s['final'] = True
             elif key in (LAST_FIGHT,LAST_STORY):
@@ -145,6 +145,7 @@ class Session:
             s.update(role=party.borrowed_role,own=party.own,activity='编队',
                      support=getattr(party,'borrowed_name','') or party.borrowed_role,
                      support_class=getattr(party,'borrowed_class',''),
+                     support_form=getattr(party,'borrowed_form','') if getattr(party,'borrowed_class','')=='unBeastOlgaMarie' else '',
                      support_levels=list(getattr(party,'borrowed_levels',())))
             self.event('选择助战',role=s['role'],own=s['own'],support=s['support'])
         elif label in ('开始任务','开始战斗'):

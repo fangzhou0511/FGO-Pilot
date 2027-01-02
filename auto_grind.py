@@ -621,7 +621,7 @@ def choose(im,attack_hint=None):
  team=party_ai.lord_team()
  if team and result and all(frontline_names(im)[i].endswith(party_ai.norm(name)) for i,name in enumerate(('领主洛格雷斯','诸葛孔明',party_ai.borrowed_name))):
   # NP charge granted after a hit cannot unlock a second NP on this hand.
-  priority=(523,246) if party_ai.olga_team() and skill_times.get('olga_form')=='attack' and wave in (1,2) else (246,523)  # Lord grants ATK and overcharge to the following NP.
+  priority=(523,246) if party_ai.olga_team() and skill_times.get('olga_form',party_ai.borrowed_form)=='attack' and wave in (1,2) else (246,523)  # Lord grants ATK and overcharge to the following NP.
   attacks=[p for x in priority for p in result if p[1]==x]
   if team==13 and wave in (1,2) and not (danger or rescue):attacks=[p for p in attacks if p[1]!=523]
   if attacks and wave in (1,2) and not (danger or rescue):attacks=attacks[:1]
@@ -1893,6 +1893,8 @@ def lord_step(im,team,hp,ready,danger,now):
    return [('技能'+labels[x],x,349)]
   return []
  if party_ai.olga_team():
+  if party_ai.borrowed_form in tactics.OLGA_SKILLS:
+   skill_times.setdefault('olga_form',party_ai.borrowed_form)
   plan=tactics.olga_order(final,available,ready,pct,hp,danger,skill_times)
  else:
   plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
@@ -2582,6 +2584,55 @@ def story_skip_prompt(rows):
   seen.add(s)
  return {'跳过','是否跳过该段剧情？','否','是'}<=seen and bool(seen & {'自动','记录'})
 
+def olga_detail(rows):
+ # Never infer from the shared NP title, artwork or identical skill icons.
+ if any(re.search('取消|是否|决定|购买|支付|圣晶石|助战选择',s) for s,_,_ in rows):return None
+ if not any('奥尔加玛丽' in party_ai.norm(s) for s,_,_ in rows):return None
+ back=[(x,y) for s,x,y in rows if s in ('关闭','返回') and 20<x<110 and 8<y<49]
+ if len(back)!=1:return None
+ hits=[]
+ for form,skills in tactics.OLGA_SKILLS.items():
+  for title in skills.values():
+   if any(re.fullmatch(party_ai.norm(title)+r'(?:ex|[a-e])?(?:(?:等级|lv)[0-9]{1,2})?',party_ai.norm(s))
+          for s,x,y in rows if 45<y<420):hits.append(form)
+ if len(hits)>=2 and len(set(hits))==1:return hits[0],back[0]
+ tabs=[(x,y) for s,x,y in rows if s in ('技能','持有技能') and 50<y<408]
+ if not hits and len(tabs)==1:return 'tab',tabs[0]
+ return None
+
+
+def olga_row(rows,y):
+ if not 112<y<340 or not any('助战选择' in s and x>570 and v<50 for s,x,v in rows):return False
+ if any(re.search('取消|是否|决定|购买|支付|圣晶石|关闭',s) for s,_,_ in rows):return False
+ if sum(x<135 and abs(v-y)<5 and '/' in unicodedata.normalize('NFKC',s) for s,x,v in rows)!=1:return False
+ return party_ai.norm(party_ai._detail(rows,y)).startswith('从者u奥尔加玛丽宝具既已过去的人理之终')
+
+
+def inspect_olga(before,rows,y):
+ if not olga_row(rows,y):return None
+ if not tap(('查看所长助战详情',78,y+30)):return None
+ for i in range(2):
+  if stop.wait(1.2) or not focus() or Path('STOP').exists():return None
+  frame=capture()
+  result=olga_detail(read(frame))
+  if not result:return None
+  form,(x,v)=result
+  if form=='tab' and i:return None
+  if stale(small(frame),small(capture()),x,v):return None
+  if not tap(('查看持有技能' if form=='tab' else '返回助战列表',x,v)):return None
+  if form!='tab':break
+ if stop.wait(1.2) or not focus() or Path('STOP').exists():return None
+ frame=capture()
+ if not olga_row(read(frame),y):return None
+ # Recheck the same visible player, portrait, CE and levels after closing details.
+ for current in (small(frame),small(capture())):
+  if support_levels.changed(before,current,y):return None
+  for left,right,top,bottom in ((32,119,y+8,y+88),(142,430,y-6,y+22),(490,572,y+65,y+86)):
+   diff=cv.absdiff(before[top:bottom,left:right],current[top:bottom,left:right])
+   if diff.mean()>7 or (diff.max(axis=2)>50).sum()>85:return None
+ return form
+
+
 def confirmed_olga_form(label,rows):
  # Called only after a successful confirmation tap, never by speculative OCR or cache checks.
  for x in (426,478,532):
@@ -2763,6 +2814,7 @@ def main():
   party_ai.borrowed_name=state.get('support','')
   party_ai.borrowed_class=state.get('support_class','')
   party_ai.borrowed_levels=tuple(state.get('support_levels') or ())
+  party_ai.borrowed_form=state.get('support_form','') if party_ai.borrowed_class=='unBeastOlgaMarie' else ''
   restored=party_ai.encounter(state['key'])
   party_ai.quest_key=state['key'] if restored else ''
   party_ai.waves=restored.get('waves',0)
@@ -3057,6 +3109,15 @@ def main():
     exit_reason='同一动作无响应 '+str(acts[0])
     break
    if acts and (repeats<3 or (acts[0][0] in ('战斗结算','翻页找输出','剧情跳过') and repeats<6)):
+    inspected_form=''
+    if acts[0][0]=='高等级助战' and party_ai.borrowed_class=='unBeastOlgaMarie':
+     form=inspect_olga(im,rows,acts[0][2]-30)
+     if not form:
+      if support_snapshot is not None:party_ai.restore_support(support_snapshot)
+      exit_reason='借用前未能核实所长形态或助战行已变化，未选择'
+      break
+     inspected_form=form
+     info('借用前核对所长形态 %s','辅助' if form=='support' else '攻击')
     if not card_attempts(hand_attempts,acts):
      exit_reason='同一手牌重复选择，请检查宝具封印或行动限制'
      break
@@ -3092,6 +3153,7 @@ def main():
       if support_snapshot is not None:party_ai.restore_support(support_snapshot)
       break
      last_sent=time.monotonic()
+     if action[0] in ('高等级助战','剧情助战'):party_ai.borrowed_form=inspected_form
      if action[0]=='确认技能' and last_action.startswith(borrowed_skills.PREFIX):
       skill_times['borrowed_np']=last_sent
       if party_ai.olga_team() and (form:=confirmed_olga_form(last_action,rows)):

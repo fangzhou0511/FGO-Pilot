@@ -18,6 +18,7 @@ mode, enemy, tries, own = 'aoe', '', 0, False
 quest_key, waves, borrowed_role = '', 0, ''
 scene_key, borrowed_name, borrowed_class = '', '', ''
 borrowed_levels = ()
+borrowed_form = ''
 WAR = {
     106: ('卡美洛', '第六特异点', '神圣圆桌'), 107: ('巴比伦', '第七特异点', '绝对魔兽'),
     108: ('所罗门', '终局特异点', '冠位时间神殿'), 300: ('序／2018',),
@@ -401,6 +402,8 @@ def russia_branch(choices, section, title, phase, spot):
 
 def plan(rows, im, pt):
     global mode, enemy, tries, own, quest_key, waves, borrowed_role, scene_key, borrowed_name, borrowed_class, borrowed_levels
+    global borrowed_form
+    borrowed_form = ''
     borrowed_levels = ()
     mode, enemy, tries, own = 'aoe', '', 0, False
     borrowed_role, quest_key, waves = '', '', 0

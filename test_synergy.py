@@ -3268,6 +3268,32 @@ class SupportRouting(unittest.TestCase):
             party.tries=0
             self.assertNotEqual(party.choose(rows[:-1],None)[0][0],'高等级助战')
 
+    def test_olga_before_borrow(self):
+        import auto_grind as g
+        import numpy as np
+        from unittest.mock import Mock
+        rows=[('助战选择',692,21),('等级120/120',86,120),('从者',160,164),
+              ('Ｕ－奥尔加玛丽',290,164),('宝具',160,188),('既已过去的人理之终等级5',310,188)]
+        head=[('关闭',65,25),('Ｕ－奥尔加玛丽',330,81)]
+        detail=head+[('究极宣言 EX',340,160),('核能设施 B',340,230)]
+        self.assertTrue(g.olga_row(rows,120))
+        self.assertFalse(g.olga_row(rows,240))
+        self.assertFalse(g.olga_detail(detail+[('天衣无缝 EX',330,290)]))
+        self.assertFalse(g.olga_detail(detail[:-1]))
+        self.assertFalse(g.olga_detail(detail+[('是否',200,200)]))
+        self.assertEqual(g.olga_detail(head+[('空前绝后',330,130),('惊天动地',330,222)])[0],'attack')
+        im=np.zeros((432,768,3),dtype=np.uint8)
+        swap=im.copy()
+        swap[125:134,170:191]=255
+        with (patch.object(g,'tap',return_value=True) as tap,patch.object(g,'focus',return_value=True),
+              patch.object(g,'stop',Mock(wait=Mock(return_value=False))),patch.object(g.Path,'exists',return_value=False),
+              patch.object(g,'small',side_effect=lambda x:x),patch.object(g,'capture',return_value=im) as cap,
+              patch.object(g,'read',side_effect=[head+[('技能',310,110)],detail,rows,detail,rows])):
+            self.assertEqual(g.inspect_olga(im,rows,120),'support')
+            self.assertEqual([c.args[0][0] for c in tap.call_args_list],['查看所长助战详情','查看持有技能','返回助战列表'])
+            cap.side_effect=[im,im,swap,swap]
+            self.assertIsNone(g.inspect_olga(im,rows,120))
+
     def test_olga_forms(self):
         import auto_grind as g
         def plan(form,ready,available=(426,478,532),final=False):
