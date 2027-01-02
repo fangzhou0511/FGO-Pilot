@@ -95,6 +95,9 @@ const testCode=async function(){
       assert(!$('preview').hidden,'reopen preview');
       assert(!$('roster').querySelector('svg'),'unsafe markup');
       assert($('roster').querySelector('.portrait')?.getAttribute('src')==='/portraits/testing_1.png','portrait');
+      const identity=$('roster').querySelector('.unitIdentity');
+      assert(!identity.textContent.includes('demo-1')&&identity.textContent.includes('已锁定'),'hide internal id');
+      assert(getComputedStyle(identity.querySelector('img')).objectFit==='contain','preserve face proportions');
       current='log';
       showLog(true);
       assert($('console').textContent.includes('<script>')&&!$('console').querySelector('script'),'unsafe logs');

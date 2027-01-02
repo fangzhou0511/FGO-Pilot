@@ -242,7 +242,27 @@ class Roster:
                                                       indent=2).encode('utf8'))
 
     def entries(self):
-        return deepcopy(list(self._items.values()))
+        entries = deepcopy(list(self._items.values()))
+        for item in entries:
+            item.pop('art', None)
+            if self.path and item.get('portrait'):
+                art = f"portraits/card_{item['id']}.png"
+                if (self.path/art).is_file():
+                    item['art'] = art
+        return entries
+
+    def _save_art(self, uid, raw, x, y):
+        """Keep the wider, native-resolution artwork separate from matching pixels."""
+        import cv2 as cv
+        path = self.path/'portraits'/f'card_{uid}.png'
+        sy, sx = raw.shape[0]/432, raw.shape[1]/768
+        art = raw[round((y+7)*sy):round((y+51)*sy), round((x-44)*sx):round((x+44)*sx)]
+        if path.is_file():
+            with path.open('rb') as f:
+                header = f.read(24)
+            if header.startswith(b'\x89PNG\r\n\x1a\n') and int.from_bytes(header[16:20],'big') >= art.shape[1]:
+                return
+        _atomic(path, cv.imencode('.png',art)[1].tobytes())
 
     def _image(self, uid):
         import cv2 as cv
@@ -272,7 +292,7 @@ class Roster:
             return '', -1.
         return scores[0][1], round(scores[0][0], 4)
 
-    def _scan(self, rows, im, source, store):
+    def _scan(self, rows, im, source, store, raw=None):
         import cv2 as cv
         if im is None or im.shape != (432,768,3):
             raise ValueError('Expected BGR image of 768x432')
@@ -311,6 +331,8 @@ class Roster:
                 item['cost'] = cost
             item.update(level=level, max_level=cap, locked=locked, active=active or selected)
             if store:
+                if self.path:
+                    self._save_art(uid, im if raw is None else raw, x, y)
                 self._items[uid] = item
             seen.append(dict(item, x=x, y=y+32, confidence=confidence,selected=selected))
         if store and seen:
@@ -342,7 +364,7 @@ class Roster:
                 value = _read_cost(im,x,y,ocr)
                 if value is not None:
                     rows.append((str(value),x+32,y+57))
-        return self.scan(rows, im, source)
+        return self._scan(rows, im, source, True, raw)
 
     def rename(self, id, name, role='', class_name='', cost=None):
         name, class_name = name.strip(), class_name.strip()

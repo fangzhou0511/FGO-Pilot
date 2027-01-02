@@ -142,7 +142,10 @@ th,td{padding:11px 10px;border-bottom:1px solid var(--border)}
 td select,td button{min-height:34px;padding:4px 7px}
 td small{display:block}
 td input{vertical-align:middle}
-.portrait{float:left;width:45px;height:49px;object-fit:cover;border-radius:7px;margin-right:10px}
+.unitIdentity{display:flex;align-items:center;gap:12px;min-width:204px}
+.unitIdentity .name{line-height:1.45;overflow-wrap:anywhere}
+.unitIdentity small{font-size:12px;letter-spacing:.04em}
+.portrait{flex:none;width:80px;height:40px;object-fit:contain;background:linear-gradient(120deg,#ded5ec,#f9eedc);border-radius:10px;outline:1px solid #c5a26180;outline-offset:2px;margin:3px}
 .empty{text-align:center;color:var(--muted);padding:28px 4px}
 footer{position:sticky;bottom:12px;padding:12px 16px;margin-top:20px;box-shadow:0 6px 25px #15375e1f;background:white;border:1px solid #c2d2e8;border-radius:12px}
 pre{background:#363650;color:#fff8ea;font:14px/1.95 Consolas,"Microsoft YaHei",monospace;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:300px;height:58vh;border-radius:11px;padding:18px;margin:0}
@@ -175,6 +178,7 @@ dialog p{white-space:pre-line;overflow-wrap:anywhere}
   main{padding-top:18px}.metrics div{padding:0 13px}
 }
 @media(max-width:680px){
+  main>section{scroll-margin-block-start:430px}
   :root{--radius:15px;--gap:14px}
   nav a .icon{display:none}nav a{padding:9px 10px}
   header{margin-bottom:6px;align-items:flex-start}h1{font-size:21px}main{padding:14px}

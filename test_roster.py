@@ -223,6 +223,22 @@ class Images(unittest.TestCase):
         self.im[145:184,73:139] = self.rng.integers(0,255,(39,66,3),dtype=np.uint8)
         self.im[145:184,185:251] = self.rng.integers(0,255,(39,66,3),dtype=np.uint8)
 
+    def test_display_art_does_not_replace_recognition(self):
+        import cv2 as cv
+        with tempfile.TemporaryDirectory() as tmp:
+            r = Roster(tmp)
+            first = r.scan(self.rows,self.im)[0]
+            entry = r.entries()[0]
+            self.assertIn('art',entry)
+            def read(key):
+                return cv.imdecode(self.np.frombuffer((Path(tmp)/entry[key]).read_bytes(), self.np.uint8),1)
+            self.np.testing.assert_array_equal(read('portrait'),self.im[145:184,73:139])
+            self.assertEqual(read('art').shape,(44,88,3))
+            r._save_art(first['id'],self.im.repeat(2,0).repeat(2,1),106,134)
+            self.assertEqual(read('art').shape,(88,176,3))
+            self.assertEqual(Roster(tmp).scan(self.rows,self.im)[0]['id'],first['id'])
+            self.assertEqual(read('art').shape,(88,176,3))
+
     def test_pagination_and_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = Roster(tmp)

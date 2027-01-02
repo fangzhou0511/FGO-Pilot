@@ -384,19 +384,26 @@ function roster() {
   $('next').disabled=page+1>=pages;
   const rows=units.slice(12*page,12*page+12).map(u=>{
     const id=String(u.id), name=u.name||'待校正', row=node('tr');
-    const td=node('td');
+    const td=node('td'),identity=node('div',null,'unitIdentity');
     if (!readOnly() && /^portraits\/[a-zA-Z0-9_-]+\.png$/.test(u.portrait)) {
       const avatar=node('img',null,'portrait');
       avatar.alt='';
       avatar.loading='lazy';
-      avatar.src='/'+u.portrait;
-      avatar.onerror=()=>avatar.remove();
-      td.append(avatar);
+      const art=/^portraits\/card_[a-zA-Z0-9_-]+\.png$/.test(u.art)?u.art:null;
+      avatar.onerror=()=>{
+        if(avatar.getAttribute('src')==='/'+u.portrait)avatar.remove();
+        else avatar.src='/'+u.portrait;
+      };
+      avatar.src='/'+(art||u.portrait);
+      identity.append(avatar);
     }
     const edit=node('button',name,'name');
     edit.title='校正 '+id;
     edit.onclick=()=>editUnit(u);
-    td.append(edit,node('small',(u.locked?'锁定 · ':u.locked===false?'':'锁定未知 · ')+id));
+    const copy=node('div');
+    copy.append(edit,node('small',u.locked?'已锁定':u.locked===false?'未锁定':'锁定未知'));
+    identity.append(copy);
+    td.append(identity);
     const classes=node('td',cls[u.class_name]||u.class_name||'未知');
     classes.append(node('small',roles[u.role]||'待校正'));
     row.append(td,classes,node('td',(u.level??'?')+' / '+(u.max_level??'?')),node('td',u.cost??'—'));
