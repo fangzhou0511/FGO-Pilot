@@ -1,5 +1,5 @@
 import party_ai
-from session_state import ATLANTIS_DUO, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO, INDIA_LOCKED
+from session_state import ATLANTIS_SOLO, ATLANTIS_DUO, MASH_SURVIVAL, FIXED_FORMATIONS, NORDIC_SOLO, SIN_DUO, INDIA_LOCKED
 import babylonia_choices
 import re
 from pathlib import Path
@@ -615,14 +615,17 @@ def launch_formation(rows,im):
       or not all(at('限定2骑',x,220) and at('出击',x,235) for x in (321,449,570,690))
       or any(re.search('是否|恢复|关闭|取消|确定|圣晶|编成条件|编成限制|攻略提示',s) for s,_,_ in rows)):return []
   return [('开始任务',700,403)]
- if party_ai.quest_key in (NORDIC_SOLO,'3000506-1'):
+ if party_ai.quest_key in (NORDIC_SOLO,'3000506-1',*ATLANTIS_SOLO):
   from portable_vision import _blocked
   required=[('返回',65,25),('单骑出击',384,27),('队伍确认',696,22),('自动使用',494,400),('关',531,409)]
-  if party_ai.quest_key==NORDIC_SOLO:
+  if any(re.search('圣晶|购买|支付|编制限制',s) for s,_,_ in rows):return []
+  if party_ai.quest_key in ATLANTIS_SOLO:
+   level,hp=ATLANTIS_SOLO[party_ai.quest_key]
+   required.extend([('+助战',99,118),(level,49,322),(hp,106,338),('战斗开始',700,403)])
+  elif party_ai.quest_key==NORDIC_SOLO:
    required.extend([('+助战',99,118),('Unknown',81,183),('开始任务',700,403)])
   else:
    required.extend([('助战',105,118),('暗匿者',44,128),('战斗开始',700,403)])
-   if any(re.search('圣晶|购买|支付|编制限制',s) for s,_,_ in rows):return []
   for x in (201,321,450,570,690):
    required.extend([('非编成对象',x,213),('仅限助战',x,228),('可出击',x,243)])
   if (_blocked(rows) or any(re.search('攻略提示|是否|关闭|恢复|编成限制|取消|决定|确定',s) for s,_,_ in rows)

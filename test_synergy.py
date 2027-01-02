@@ -3078,3 +3078,16 @@ class Synergy(unittest.TestCase):
                     self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
         with patch.object(party,'quest_key','3000007-1'):
             self.assertFalse(logic.launch_formation(rows,None))
+
+    def test_atlantis_single_guest(self):
+        import logic
+        for key,(level,hp) in logic.ATLANTIS_SOLO.items():
+            rows=[('返回',65,25),('单骑出击',383,27),('队伍确认',696,22),('自动使用',494,400),
+                  ('关',531,409),('+助战',99,118),(level,49,322),(hp,106,338),('战斗开始',700,403)]
+            for x in (200,320,450,570,690):
+                rows.extend([('非编成对象',x,213),('仅限助战',x,228),('可出击',x,243)])
+            with patch.object(party,'quest_key',key):
+                self.assertEqual(logic.launch_formation(rows,None),[('开始任务',700,403)])
+                for i in range(len(rows)):
+                    self.assertFalse(logic.launch_formation(rows[:i]+rows[i+1:],None))
+                self.assertFalse(logic.launch_formation(rows+[('圣晶石',320,220)],None))
