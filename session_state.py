@@ -33,6 +33,11 @@ def save(path, data):
             time.sleep(.04)
 
 
+def machine_handoff(label,key):
+    return (key in ('3000607-2','3000614-2','3000622-3') and
+            label in ('主线任务','剧情前开始','高等级助战','剧情助战','开始任务','开始战斗','重试关卡'))
+
+
 class Session:
     def __init__(self, folder='.'):
         self.folder = Path(folder)
@@ -99,7 +104,10 @@ class Session:
                         label in ('开始任务','开始战斗','剧情前开始','高等级助战','剧情助战','重试关卡')
                         or label.startswith(('补体力','确认苹果'))):
                     return '第六异闻带末段未确认战斗，请核实主线进度'
-        return self._retry_limit(label,key)
+        limit=self._retry_limit(label,key)
+        if not limit and not farming and machine_handoff(label,key) and Path('REVIEW_OLYMPUS').is_file():
+            return '机神击破战，等待接手 '+key
+        return limit
 
     def _retry_limit(self,label,key):
         s = self.state

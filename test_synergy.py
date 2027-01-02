@@ -3243,6 +3243,15 @@ class SupportRouting(unittest.TestCase):
             for t,skill in [(100,'第五势'),(105,'天眼'),(110,'无空')]:
                 self.assertEqual(g.story_step(im,[0,0,1],[2],t==110,t)[0][0],b.PREFIX+skill)
 
+    def test_machine_handoff(self):
+        import session_state as s
+        for key in ('3000607-2','3000614-2','3000622-3'):
+            self.assertTrue(s.machine_handoff('主线任务',key))
+            self.assertTrue(s.machine_handoff('开始任务',key))
+            self.assertFalse(s.machine_handoff('战斗结算',key))
+        for key in ('3000606-5','3000607-1','3000622-1',''):
+            self.assertFalse(s.machine_handoff('主线任务',key))
+
     def test_olympus_launch(self):
         import logic
         rows=[('受限',384,27),('队伍确认',695,21),('返回',65,25),('关',531,409),
