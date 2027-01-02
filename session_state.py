@@ -155,7 +155,8 @@ class Session:
                 mixed=hasattr(party,'ibuki_single_guest') and party.ibuki_single_guest()
                 lord=party.lord_team() if not custom and hasattr(party,'lord_team') else 0
                 nordic=s['key']=='3000207-4' and getattr(party,'borrowed_name','')=='拿破仑' and party.napoleon_required()
-                number = str(number) if custom else ('XI' if nordic else 'XII' if lord==12 else 'XIII' if lord==13 else 'XIV' if mixed or party.own and s['role']=='ibuki_castoria'
+                olympus=s['key'] in getattr(party,'OLYMPUS_MASH',()) and party._auto_encounter()==s['key']
+                number = str(number) if custom else ('XI' if nordic or olympus else 'XII' if lord==12 else 'XIII' if lord==13 else 'XIV' if mixed or party.own and s['role']=='ibuki_castoria'
                                                       else 'XV' if party.own else 'I')
                 self._deploy('剧情固定队' if s['key'] in FIXED_FORMATIONS else number,'出战')
         elif label=='退出失效助战':

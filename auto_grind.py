@@ -2479,6 +2479,11 @@ def formation_notice(rows):
  if not title:return None
  body=''.join(s for s,x,y in rows if 95<x<675 and 90<y<205)
  close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]
+ if (not guest and party_ai._auto_encounter() in party_ai.OLYMPUS_MASH
+     and party_ai._can_switch() and len(close)==1
+     and re.fullmatch('请将玛修设置为首发队员[。.]?',body)
+     and not any(re.search('确定|取消|是否|圣晶|支付|购买|决定|确认$|消耗(?!值)',s) and y>40 for s,x,y in rows)):
+  return [('关闭玛修首发说明',*close[0])]
  if guest:
   if (re.fullmatch('请将支援从者设置为首发队员[。.]?',body) and len(close)==1
       and not any(re.search('确定|取消|是否|圣晶|支付|购买|决定|确认$|消耗(?!值)',s) and y>40 for s,x,y in rows)):

@@ -2556,6 +2556,25 @@ class Synergy(unittest.TestCase):
         self.assertFalse(logic.decide(rows[:2]+rows[3:],im,0))
         self.assertFalse(logic.decide(rows+[('领取',460,338)],im,0))
 
+    def test_olympus_mash_front(self):
+        import auto_grind as g
+        rows=[('编成限制',384,58),('请将玛修设置为首发队员。',378,150),('关闭',384,360)]
+        with patch.multiple(party,quest_key='3000602-1',preferences={},fixed_party=False), \
+             patch.object(party,'_can_switch',return_value=True), \
+             patch.object(party,'_portraits',return_value=(1,2)), \
+             patch.object(party,'_selected',return_value=False):
+            self.assertEqual(g.formation_notice(rows),[('关闭玛修首发说明',384,360)])
+            self.assertEqual(party.formation(None),[('切换玛修队',429,30)])
+            self.assertEqual(g.formation_notice(rows+[('决定',510,360)]),[])
+            with tempfile.TemporaryDirectory() as root:
+                from pathlib import Path
+                session=Session(Path(root))
+                session.state.update(key=party.quest_key,activity='编队')
+                session.sent('开始任务',party)
+                self.assertEqual(session.state['party'],'XI')
+            party.quest_key='3000531-1'
+            self.assertEqual(g.formation_notice(rows),[])
+
     def test_nordic_mash_front_only(self):
         import auto_grind as g
         rows=[('编成限制',384,57),('限制对象从者不可作为候补队员出击',384,150),('关闭',384,360)]
