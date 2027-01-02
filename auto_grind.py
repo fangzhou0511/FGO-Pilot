@@ -1466,6 +1466,12 @@ def story_step(im,hp,ready,danger,now):
    reads=ocr.text_rec([cv.resize(im[412:432,x:x+w],(3*w,60)) for w in (115,105)])[0]
    if len(reads)==2 and reads[0][0]==reads[1][0] and min(r[1] for r in reads)>=.80:
     name=story_guests.identify(key,reads[0][0])
+   if not name and not display:
+    # Exclude the tiny level prefix on short names. Require the same level and name twice.
+    short=ocr.text_rec([cv.resize(im[412:432,x+dx:x+dx+72],(288,80)) for dx in (14,19)])[0]
+    if (len(short)==2 and short[0][0]==short[1][0] and min(r[1] for r in short)>=.90
+        and re.fullmatch(r'[1-9]\d{1,2}[一-鿿]{2,4}',short[0][0])):
+     name=story_guests.identify(key,short[0][0])
   if not name:continue
   cls=story_guests.POLICY[name][0]
   badge=Path('samples/frame493.png').is_file() and guest_badge(im,i)

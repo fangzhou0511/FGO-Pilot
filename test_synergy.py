@@ -3253,6 +3253,22 @@ class SupportRouting(unittest.TestCase):
             for row in rows:
                 self.assertFalse(logic.launch_formation([r for r in rows if r!=row],None))
 
+    def test_short_guest_ocr(self):
+        import auto_grind as g
+        from unittest.mock import Mock
+        import numpy as np
+        engine=Mock()
+        im=np.zeros((432,768,3),dtype=np.uint8)
+        with (patch.object(party,'quest_key','3000607-2'),patch.object(g,'ocr',engine,create=True),
+              patch.object(g.Path,'is_file',return_value=True),patch.object(g,'guest_badge',return_value=True),
+              patch.object(g,'skill_times',{}),patch.object(g,'frontline_names',return_value=('','','')),
+              patch.object(g,'bright_button',return_value=True),patch.object(g,'pending',None),
+              patch.object(g,'charge_estimates',return_value={2:50}),patch.object(g,'tactical_wave',return_value=1)):
+            bad=([('买级80凯妮斯',.77)]*2,0)
+            engine.text_rec.side_effect=[bad,([('80凯妮斯',.99),('30凯妮斯',.92)],0),bad,([('80凯妮斯',.99)]*2,0)]
+            self.assertFalse(g.story_step(im,[0,0,1],[],False,100))
+            self.assertEqual(g.story_step(im,[0,0,1],[],False,100)[0][0],b.PREFIX+'怪力')
+
     def test_dual_guest_cost(self):
         import auto_grind as g
         rows=[('无法变更支援从者的配置',384,48),('编成限制',384,21),('队伍编制',695,22),
