@@ -211,6 +211,14 @@ def future_team():
  return party_ai.own and party_ai.borrowed_role=='ibuki_castoria' and party_ai.goetia_duel()
 
 def wait_opening(im=None):
+ if party_ai.quest_key=='3000603-2':
+  if skill_times.get('talos_open'):return False
+  if im is None:return True
+  turn=future_turn(im,'塔罗斯')
+  info('塔罗斯 第%d回合 %s',turn,'保留宝具' if turn<3 else '耐性解除，开始输出')
+  if turn<3:return True
+  skill_times['talos_open']=True
+  return False
  if party_ai.goetia_opening(party_ai.quest_key):return True
  phase=party_ai.russia_finale()
  if phase!='kadoc':return phase=='survive'
@@ -1932,8 +1940,8 @@ def adaptive_master(im):
  global master_plan,pending
  if (not LOCAL_PROFILE or not mystic.refs() or (master_plan and time.monotonic()-master_plan[2]<12) or 'ocr' not in globals()
      or not party_ai.quest_key or party_ai.quest_key in FIXED_FORMATIONS
-     or party_ai.russia_finale() in ('survive','golem','ivan') or wait_opening(im)
-     or future_team() or not attack_visible(im) or not attack_lit(im)
+     or party_ai.russia_finale() in ('survive','golem','ivan')
+     or future_team() or not attack_visible(im) or not attack_lit(im) or wait_opening(im)
      or match(im[147:223,674:760],tactics.pic('frame235')[168:200,698:734])<=.82):return []
  now=time.monotonic()
  hp,_,danger,_=tactics.gauges(im)

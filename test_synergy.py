@@ -10,6 +10,19 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_talos_wait_for_attack_resist_removal(self):
+        import auto_grind as g
+        with patch.object(party,'quest_key','3000603-2'),patch.object(g,'skill_times',{}), \
+             patch.object(g,'future_turn',side_effect=[1,2,3]):
+            for _ in range(2):
+                self.assertTrue(g.wait_opening(object()))
+                self.assertFalse(g.reserve_np([('单体宝具',523,113)],3,False,'single',True))
+            self.assertFalse(g.wait_opening(object()))
+            self.assertFalse(g.wait_opening())
+            party.quest_key='3000603-3'
+            g.skill_times.clear()
+            self.assertFalse(g.wait_opening())
+
     def test_guest_label_baseline(self):
         rows=[('客将从者',190,138),('从者',165,180),('宫本武藏',247,175),
               ('宝具',165,200),('六道五轮·俱利伽罗天象等级5',313,198)]
