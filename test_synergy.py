@@ -10,6 +10,16 @@ from session_state import Session
 
 
 class Synergy(unittest.TestCase):
+    def test_guest_label_baseline(self):
+        rows=[('客将从者',190,138),('从者',165,180),('宫本武藏',247,175),
+              ('宝具',165,200),('六道五轮·俱利伽罗天象等级5',313,198)]
+        with patch.multiple(party,quest_key='3000602-2',preferences={},mode='single',
+                            borrowed_name='',borrowed_class='',borrowed_role='',tries=0,own=False):
+            self.assertEqual(party.choose(rows,None),[('剧情助战',324,168)])
+            self.assertEqual(party.borrowed_name,'宫本武藏')
+            self.assertEqual(party.choose(rows[:-1],None),[])
+            self.assertEqual(party.choose(rows+[('取消',260,300)],None),[])
+
     def test_farm_ibuki_waver_with_damage_guest(self):
         import auto_grind as g
         import numpy as np

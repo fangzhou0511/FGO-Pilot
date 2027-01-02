@@ -496,7 +496,14 @@ def role(detail):
 def _detail(rows, y):
     # Signatures are at +29. Names and NP labels are +44..+78 from level.
     fields = [(w-y, u, v) for v, u, w in rows if 140 < u < 500 and 36 <= w-y < 85]
-    return ''.join(v for dy, u, v in sorted(fields, key=lambda f: (f[0] >= 61, f[1])))
+    # In guest rows the header is lower than the level badge. Prefer
+    # the two actual label baselines over a fixed offset from that header.
+    actors=[dy for dy,x,s in fields if s=='从者' and x<195]
+    nps=[dy for dy,x,s in fields if s=='宝具' and x<195]
+    split=61
+    if len(actors)==len(nps)==1 and 14<=nps[0]-actors[0]<=32:
+        split=(actors[0]+nps[0])/2
+    return ''.join(v for dy, u, v in sorted(fields, key=lambda f: (f[0] >= split, f[1])))
 
 
 def _auto_encounter():
