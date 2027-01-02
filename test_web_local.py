@@ -56,6 +56,9 @@ def run():
           await new Promise((done,fail)=>{img.onload=done;img.onerror=fail;img.src='/'+art});
           check(img.naturalWidth>0,art);
         }
+        history.replaceState(null, "", "#task");
+        navigation();
+        check($("task").contains($("runDock")),"quest controls");
         document.querySelector("[value=farm]").click();
         byField("quest").value="fake quest";
         byField("quest").dispatchEvent(new Event("input"));
@@ -76,6 +79,9 @@ def run():
         controls();
         check(document.querySelector("[data-command=train]").disabled,"train gate");
         while(pending)await new Promise(r=>setTimeout(r,80));
+        history.replaceState(null, "", "#routine");
+        navigation();
+        check($("previewTitle").parentElement.contains($("runDock")),"daily controls");
         await loadCatalog();
         check($("resources").options.length>1,"resource catalog");
         field("kind").value="resource";
@@ -126,13 +132,12 @@ def run():
           $("confirm").close("cancel");
         });
         check(!pending && !directory().configured,"no dispatch on cancel");
-        $("pickApply").click();
-        await new Promise(resolve=>{
-          $("confirm").addEventListener("close",resolve,{once:true});
-          $("confirm").close("accept");
-        });
-        for(let i=0;i<75&&(!state.directory.configured||pickDirty);i++)await new Promise(r=>setTimeout(r,80));
-        check(state.directory.selected.length===5 && !pickDirty,"saved support selections");
+        // Await the real handler, not a timed guess about the final refresh.
+        const savePicks=$("pickApply").onclick();
+        check($("confirm").open,"second confirmation");
+        $("confirm").close("accept");
+        await savePicks;
+        check(state.directory.configured&&state.directory.selected.length===5&&!pickDirty,"saved support selections");
         document.body.dataset.integration="passed";
       } catch(e){document.body.dataset.integration=String(e)}
     })();
@@ -147,7 +152,7 @@ def run():
                 html=subprocess.check_output([chrome,"--headless=new","--disable-gpu",
                     "--disable-sync","--disable-background-networking","--no-first-run",
                     "--user-data-dir="+str(root/"browser"),"--window-size=1280,900",
-                    "--virtual-time-budget=15500","--dump-dom",url],timeout=30,
+                    "--virtual-time-budget=30000","--dump-dom",url],timeout=30,
                     stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
                 assert b'data-integration="passed"' in html,(html.split(b"<body")[1][:140],sent,len(launches))
                 assert sent==["save_page","rename","recommend","catalog","preview","routine_save","preview","routine_save","guide_preview","guide_update","follow_apply"],sent

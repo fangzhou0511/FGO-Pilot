@@ -17,19 +17,13 @@
     <a href="#task" data-icon="compass">主线与指定关卡</a>
     <a href="#routine" data-icon="repeat">日常与材料</a>
     <a href="#events" data-icon="flag">活动攻略</a>
-    <a href="#devices" data-icon="device">模拟器</a>
     <a href="#team" data-icon="users">从者与编队</a>
     <a href="#supports" data-icon="supportStar">助战名单</a>
     <a href="#safe" data-icon="shield">资源保护</a>
+    <a href="#devices" data-icon="device">模拟器</a>
     <a href="#log" data-icon="logs">运行日志</a>
   </nav>
   <img class="companions" width="200" height="200" src="companions.webp" alt="" aria-hidden="true">
-  <div id="runDock" aria-label="运行控制">
-    <button data-command="start" data-icon="play" class="primary" hidden disabled><span id="startLabel">启动主线</span></button>
-    <button data-batch="routine_start" class="primary" data-icon="play" hidden disabled>运行本轮</button>
-    <button data-command="stop" data-icon="stop" class="danger" hidden disabled>停止</button>
-    <span id="connection" role="status">正在连接</span>
-  </div>
 </aside>
 <main>
   <div id="banner" class="warning" role="status" hidden></div>
@@ -76,7 +70,7 @@
       <div class="bar"><span id="detail"></span><a href="#team">查看编队 →</a></div>
     </details>
   </section>
-  <section id="task" hidden>
+  <section id="task" data-run-area hidden>
     <div data-page-actions="task"></div>
     <div class="taskPlan">
       <div class="taskHeading">
@@ -92,7 +86,7 @@
           <label><input type="radio" name="mode" value="story"><span>推进主线<small>跟随主线标记</small></span></label>
           <label><input type="radio" name="mode" value="farm"><span>重复刷本<small>指定同一关卡</small></span></label>
         </div>
-        <p id="storyHint">在游戏中打开主线地图，保存后从左下角启动。</p>
+        <p id="storyHint">打开游戏的主线地图，保存关卡后点下方「启动主线」。</p>
         <div id="farm" class="fields" hidden>
           <div class="taskQuest">
             <label>关卡标题<input data-field="quest" maxlength="80" placeholder="和游戏列表中的名称相同"></label>
@@ -145,6 +139,12 @@
           <a href="#safe" id="fruitHint">设置苹果 →</a>
         </div>
       </article>
+    </div>
+    <div id="runDock" role="group" aria-label="运行控制">
+      <button data-command="start" data-icon="play" class="primary" hidden disabled><span id="startLabel">启动主线</span></button>
+      <button data-batch="routine_start" class="primary" data-icon="play" hidden disabled>运行本轮</button>
+      <button data-command="stop" data-icon="stop" class="danger" hidden disabled>停止</button>
+      <span id="connection" role="status">正在连接</span>
     </div>
   </section>
   <section id="routine" class="planner" hidden>
@@ -204,9 +204,9 @@
         <button id="goPreview" class="primary">下一步 · 预览日常</button>
       </div>
     </div>
-    <div class="card stack">
+    <div class="card stack" data-run-area>
       <h2 id="previewTitle">3 · 核对并运行</h2>
-      <p id="planMeta">预览后从左下角运行本轮。保存日常不会启动游戏。</p>
+      <p id="planMeta">预览后核对计划，再点下方「运行本轮」。</p>
       <div id="planList" aria-live="polite"></div>
     </div>
     <div class="split">
@@ -241,7 +241,12 @@
         <label>MuMu 管理器<input id="deviceManager" placeholder="可选 MuMuManager.exe"></label>
       </div></details>
       <p id="deviceCurrent">尚未查询</p><div id="deviceList"></div>
-      <div class="actions"><button data-batch="device_reset">恢复默认设备</button><button data-batch="launch" class="primary">启动 FGO</button></div>
+      <div class="bar">
+        <div class="actions" data-run-area>
+          <button data-batch="launch" class="primary" data-icon="play">启动 FGO</button>
+        </div>
+        <button data-batch="device_reset">恢复默认设备</button>
+      </div>
     </div>
     <div class="card stack"><h2>明日方舟特制版</h2>
       <p>核对实例和前台应用后，启动流程会关闭自动打开的明日方舟并启动国服 FGO。遇到其他游戏或账号验证时停下。切换设备后请核实 iOS 区服、账号及队伍。</p></div>

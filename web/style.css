@@ -45,15 +45,29 @@ nav a[aria-current] .icon{color:#845127}
 nav a.modified:before{content:"";width:7px;height:7px;border-radius:50%;background:#ffc67a;position:absolute;right:9px}
 nav a.modified{position:relative}
 nav a.modified[aria-current]:before{background:#a96415}
-#runDock{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:none}
-#runDock button{flex:1 0 auto;white-space:nowrap;padding:7px;gap:5px;border:0;min-height:38px}
+/* Run controls belong to the current section, below its settings. */
+#runDock{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-self:start;max-width:100%}
+#runDock button{min-height:40px;padding:8px 19px;gap:8px;white-space:nowrap}
 #runDock .icon{height:14px;width:14px;fill:currentColor;stroke-width:1.2}
-#runDock .primary{color:#453353;background:#ffdda3}
-#runDock .primary:hover:not(:disabled){background:#ffedc1}
-#runDock .danger{color:white;background:#b84054}
+#runDock .primary{background:#ffdfaa;border-color:#eac383;color:#443251}
+#runDock .primary:hover:not(:disabled){background:#ffcf82;border-color:#d6a34e}
+#runDock .danger{color:white;background:#b84054;border-color:#b84054}
 #runDock .danger:hover:not(:disabled){background:#9a3143}
-#runDock button:disabled{background:#ffffff1c;color:#dad7ea;box-shadow:inset 0 0 0 1px #ffffff30}
-#connection{font-size:12px;color:#eeebff;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+#runDock button:disabled{background:#f3f0ef;color:#797783;border-color:#ded9d6}
+#connection{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:8px;padding:4px 6px}
+#routine #planList:empty{display:none}
+#routine [data-run-area]{scroll-margin-block:80px 16px}
+/* Only secondary views scroll above the emergency stop. No floating overlay. */
+main>#runDock{margin-top:14px}
+body:has(main>#runDock.hasRun){display:flex;flex-direction:column;height:100dvh}
+body:has(main>#runDock.hasRun) aside{flex:none}
+main:has(>#runDock.hasRun){display:flex;flex-direction:column;min-height:0;padding-block:14px 16px}
+main:has(>#runDock.hasRun)>section{
+  min-height:0;overflow-y:auto;margin-inline:-8px;padding:0 8px 4px;
+  scrollbar-width:thin;scrollbar-color:#c6c0d3 transparent;border-radius:12px
+}
+main:has(>#runDock.hasRun)>section:focus-visible{outline:2px solid #adbedc;outline-offset:1px}
+main:has(>#runDock.hasRun)>section>header{margin-top:0}
 main{margin-left:var(--side);padding:26px clamp(18px,3vw,60px) 36px;max-width:1560px}
 header,.actions,.bar,.toolbar,.inline,.safe{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .bar{justify-content:space-between}
@@ -63,7 +77,7 @@ header p{font-size:13px}
 header [data-page-actions],header [data-batch]{margin-left:auto}
 header [data-batch]{min-height:36px}
 #connection:before,#runState:before{content:"";width:7px;height:7px;border-radius:100%;background:currentColor}
-#connection[data-ok=yes]:before{background:#85e1bf;box-shadow:0 0 0 3px #85e1bf26}
+#connection[data-ok=yes]:before{background:#20936e;box-shadow:0 0 0 3px #20936e18}
 .warning,#notice{padding:9px 14px;background:#fff4d9;color:#7d4c00;border-radius:10px;overflow-wrap:anywhere}
 #notice{background:#e9eefb;color:#314270;position:sticky;top:68px;z-index:4;box-shadow:var(--shadow)}
 #notice.error{background:#ffe8e9;color:#9f2532}
@@ -151,7 +165,6 @@ td input{vertical-align:middle}
 @media(max-height:605px) and (min-width:891px){
   nav{min-height:0;overflow-y:auto;flex-shrink:1;scrollbar-width:thin}
   .companions{display:none}
-  #runDock{margin-top:auto}
 }
 @media(max-height:720px) and (min-width:891px){
   aside{padding-block:14px}nav{margin:12px 0 5px;gap:3px}nav a{padding-block:7px}
@@ -168,12 +181,6 @@ td input{vertical-align:middle}
   aside{position:relative;width:100%;padding:10px 14px 12px;gap:9px}
   .brand{font-size:19px;align-self:flex-start;min-height:54px}
   .brand img{width:35px}
-  #runDock{position:absolute;right:106px;top:24px;max-width:42%}
-  #runDock.hasRun{position:fixed;bottom:10px;left:10px;top:auto;right:auto;z-index:7;padding:7px;box-shadow:0 3px 16px #28254d42;border-radius:15px;background:var(--nav);max-width:calc(100% - 20px)}
-  #runDock.hasRun #connection{display:none}
-  #runDock button{padding-inline:14px}
-  body:has(.hasRun) main{padding-bottom:84px}
-  html:has(.hasRun){scroll-padding-bottom:80px}
   nav a.modified:before{right:4px;top:4px;width:5px;height:5px}
   .companions{position:absolute;top:0;right:19px;width:70px;height:70px;min-height:0;margin:0}
   nav{display:flex;gap:5px;overflow:auto;margin:0;scrollbar-color:#aaa6ca #46446c;scrollbar-width:thin}
@@ -186,7 +193,9 @@ td input{vertical-align:middle}
   nav a .icon{display:none}nav a{padding:9px 10px}
   header{align-items:center;gap:6px}h1{font-size:18px}main{padding:14px}
   .split,.caps{grid-template-columns:minmax(0,1fr)}
-  #runDock:not(.hasRun){display:none}
+  #runDock{gap:8px}
+  #runDock button{padding-inline:14px}
+  #connection{font-size:12px}
   [data-page-actions] button{padding-inline:10px}
   .pageStatus:not(:empty){width:100%}
   header [data-page-actions].modified{width:100%}

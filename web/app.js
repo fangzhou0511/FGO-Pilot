@@ -143,10 +143,16 @@ function navigation() {
   const next=link.hash.slice(1);
   if(current!==next)$('notice').hidden=true;
   current=next;
-  $(current).querySelector('header').after($('banner'),$('notice'));
+  const section=$(current);
+  section.querySelector('header').after($('banner'),$('notice'));
+  // Move one set of bound buttons. Polling never recreates or repositions them.
+  const area=section.matches('[data-run-area]')?section:
+    section.querySelector('[data-run-area]')||section.parentElement;
+  if($('runDock').parentElement!==area)area.append($('runDock'));
   controls();
   for (const a of all('nav a')) a===link?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
-  for (const section of all('main > section')) section.hidden=section.id!==current;
+  for(const view of all('main > section'))view.hidden=view!==section;
+  section.scrollTop=0;
   const nav=link.parentElement;
   const bounds=nav.getBoundingClientRect(), tab=link.getBoundingClientRect();
   if(tab.left<bounds.left||tab.right>bounds.right){
@@ -310,7 +316,7 @@ function summaries() {
   put('fruitHint',(saved.overflow==='auto'?'满仓自动变还 · ':'')+(saved.apples.length?'允许 '+saved.apples.length+' 种果实 →':'不使用果实 →'));
   $('farm').hidden=draft.mode!=='farm';
   put('markHint',edited('task')?'先保存关卡，再打开游戏关卡列表。':
-    '在游戏列表标记后，从左下角启动。重新标记会清零进度。');
+    '在游戏列表标记后，点下方「启动刷本」。重新标记会清零进度。');
   $('storyHint').hidden=draft.mode==='farm';
   put('formationHint','第 '+saved.party+' 队 · '+(saved.auto_party?'自动选人':'自定义 '+saved.team.length+' 人'));
   put('trainHint','管理强化名单（'+saved.train_ids.length+' 人）→');
@@ -768,7 +774,7 @@ function invalidate(){
   batchProof='';
   $('planList').replaceChildren();
   trackRoutine();
-  put('planMeta','选好任务后点「下一步 · 预览日常」，再从左下角运行本轮。');
+  put('planMeta','选好任务后点「下一步 · 预览日常」，核对后点下方「运行本轮」。');
   batchControls();
 }
 function batchState(){
@@ -995,7 +1001,7 @@ $('quickStock').onclick=()=>{
 };
 $('goPreview').onclick=async()=>{
   await batchAction('preview');
-  if(batchProof)$('previewTitle').scrollIntoView({block:'center'});
+  if(batchProof)$('previewTitle').parentElement.scrollIntoView({block:'start'});
 };
 $('routine').oninput=e=>{
   if(e.target===field('hour'))return;

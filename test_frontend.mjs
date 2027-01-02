@@ -46,11 +46,13 @@ const testCode=async function(){
     const where=el=>el.getBoundingClientRect();
     assert(window.scrollY<2,'initial section scroll '+window.scrollY);
     const nav=document.querySelector('nav'), side=document.querySelector('aside');
+    assert(!side.querySelector('button')&&$('runDock').closest('main'),'run controls must follow the page cards, not the sidebar');
+    assert(nav.querySelector('a[href="#log"]').previousElementSibling.hash==='#devices','emulator directly above log');
     if(window.innerWidth>890){
       if(innerHeight>605){
-        assert(where(nav).bottom<=where(art).top+1&&where(art).bottom<=where($('runDock')).top+1,'drawing covers navigation');
+        assert(where(nav).bottom<=where(art).top+1&&where(art).bottom<=innerHeight+1,'drawing covers navigation');
       }else{
-        assert(!where(art).height&&where(nav).bottom<=where($('runDock')).top+1,'short window needs accessible controls');
+        assert(!where(art).height&&where(nav).bottom<=innerHeight+1,'short window needs accessible controls');
       }
       if(innerHeight>=640)assert(where(art).height>=70&&where(art).bottom<=innerHeight,'drawing clipped');
       if(innerHeight>=640)assert(nav.scrollHeight<=nav.clientHeight+1&&where(nav.lastElementChild).bottom<=where(art).top,'navigation should fit');
@@ -65,7 +67,30 @@ const testCode=async function(){
     assert(!document.querySelector('footer,[data-command=save]'),'no global save');
     if(current==='home')assert(where($('home').querySelector('.hero')).height<155,'compact overview');
     if(current==='task')assert(where($('task').querySelector('.taskPlan')).height<110,'compact plan');
-    if(demo)assert(where(stop).width>0&&where(stop).left<innerWidth/2&&where(stop).bottom<innerHeight&&where(stop).top>innerHeight/2,'stop at lower left');
+    function checkRunRow(){
+      const daily=current==='routine';
+      const before=daily?($('planList').childElementCount?$('planList'):$('planMeta')):document.querySelector('#task .taskSetup');
+      const start=document.querySelector(daily?'[data-batch=routine_start]':'[data-command=start]');
+      const box=where(before), rect=where(start), gap=rect.top-box.bottom;
+      assert(start.closest('section')===$(current)&&where(stop).left>=rect.right&&Math.abs(rect.top-where(stop).top)<3,'actions share a row');
+      assert(Math.abs(rect.left-box.left)<2&&gap>=0&&gap<32,'run buttons just below and aligned with cards '+current+' gap '+gap);
+      assert(getComputedStyle($('runDock')).position==='static','buttons scroll with settings');
+      if(daily)assert($('previewTitle').parentElement.contains(start),'run within daily review');
+    }
+    if(current==='task'||current==='routine')checkRunRow();
+    else if(current==='devices'){
+      const launch=document.querySelector('[data-batch=launch]');
+      assert(launch.parentElement.firstElementChild===launch&&launch.parentElement.contains(stop),'device controls in card');
+    }else if(demo){
+      assert(where(stop).width>0&&where(stop).left<innerWidth/2&&where(stop).bottom<=innerHeight,'accessible stop on running pages');
+      assert(where($(current)).bottom<=where(stop).top,'stop must not cover the active page');
+      if(current==='supports'){
+        const view=$(current);
+        view.scrollTop=view.scrollHeight;
+        assert(view.scrollTop>0&&where(view.lastElementChild).bottom<=where(stop).top+1,'last support is reachable');
+        view.scrollTop=0;
+      }
+    }
     assert(document.documentElement.scrollWidth<=window.innerWidth,'page overflow');
     assert($('quest').textContent.includes('炎之村'),'status');
     assert($('latest').children.length>0,'log');
@@ -94,6 +119,12 @@ const testCode=async function(){
         draft.enemy='lancer';
         changed(true);
         assert($('startLabel').textContent==='启动刷本','mode-aware start label');
+        checkRunRow();
+        const picker=$('farm').querySelector('details'), top=where($('runDock')).top;
+        picker.open=true;
+        assert(where($('runDock')).top>top,'actions must follow expanded options');
+        checkRunRow();
+        picker.open=false;
       }
     }else{
       present({...state,preview:true,previewAt:Date.now()/1000-61});
@@ -116,6 +147,7 @@ const testCode=async function(){
       history.replaceState(null,'','#task');
       navigation();
       assert(!document.querySelector('[data-command=start]').disabled&&!stop.hidden,'task controls');
+      checkRunRow();
       document.querySelector('[name=mode][value=farm]').click();
       assert(dirty && validate(),'reproduce missing farm title');
       byField('runs').value='';
@@ -127,6 +159,7 @@ const testCode=async function(){
       navigation();
       assert(edited('task')&&draft.mode==='farm'&&!document.querySelector('[data-batch=schedule]').disabled,'farm draft must not block routine');
       assert(document.querySelector('[data-command=start]').hidden&&!document.querySelector('[data-batch=routine_start]').hidden,'daily controls');
+      checkRunRow();
       draft.apples=['gold'];
       changed(true);
       assert(!document.querySelector('#safe .pageSave').disabled,'independent resource save');
@@ -278,6 +311,7 @@ try{
   await check('routine',1280,800,'?demo=1#routine',false);
   await check('small-task',375,812,'?demo=1#task',false);
   await check('compact',920,640,'?demo=1#routine',false);
+  await check('devices',1280,800,'?demo=1#devices',false);
   await check('team',1280,940,'?demo=1#team',false);
   await check('supports',1440,950,'?demo=1#supports',true);
   await check('support-mobile',375,812,'?demo=1#supports',false);
