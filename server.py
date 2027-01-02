@@ -62,7 +62,7 @@ def snapshot():
     status = read(ROOT/'status.json')
     op = read(LOCAL/'operation.json')
     if op.get('updated', 0)>status.get('updated', 0):
-        status.update(op)
+        status=dict(op,operation=True)
     batch=read(LOCAL/'routine_run'/'status.json')
     if batch.get('updated',0)>status.get('updated',0):
         status=dict(batch,routine=True)
@@ -76,12 +76,27 @@ def snapshot():
         except ValueError:
             continue
     cfg = settings.load()
-    if status.get('routine'):pass
-    elif cfg['mode']=='farm':
-        status['farm'] = read(LOCAL/'farm.json')
-    else:
-        status.pop('farm', None)
+    # A newly marked quest is a future job. Never graft it onto the previous run.
+    farm_job, farm_reason={},''
+    if cfg['mode']=='farm':
+        try:
+            farm=Farm(cfg,LOCAL)
+            farm_reason=farm.reason()
+            if farm.ready():farm_job=farm.job
+        except (ValueError,OSError,TypeError,KeyError,AttributeError):
+            farm_reason='标记记录异常，请重新标记关卡'
     schedule=read(LOCAL/'schedule.json')
+    paused=(LOCAL/'schedule-paused').exists() or (ROOT/'STOP').exists() or (ROOT/'HANDOFF').exists()
+    device_key=''
+    if schedule or (LOCAL/'routine_today.json').exists() or (LOCAL/'schedule_days.json').exists():
+        from emulator_profiles import current
+        try:device_key=routine.device_key(current())
+        except (OSError,ValueError):pass
+    if device_key and (not schedule.get('device') or routine.device_key(schedule['device'])!=device_key):
+        # The re-arm confirmation concerns the currently selected device.
+        if schedule.get('enabled'):paused=True
+        schedule['last']=read(LOCAL/'schedule_days.json').get(device_key,'')
+    live_run=batch.get('run') if status.get('routine') and status['running'] and batch.get('status')=='运行中' else ''
     try:
         directory=dict(Book(LOCAL).public(),stopStamp=stop_stamp(ROOT))
     except (OSError,ValueError,ImportError):
@@ -91,8 +106,10 @@ def snapshot():
     except OSError:
         preview_at=None
     return dict(status=status, bondTotals=read(LOCAL/'bond_totals.json'), config=cfg, directory=directory,previewAt=preview_at,
+                farmJob=farm_job,farmReason=farm_reason,ui=read(LOCAL/'ui.json'),
                 routine=routine.profile(LOCAL),report=read(LOCAL/'routine_report.json'),
-                schedule={**schedule,'paused':(LOCAL/'schedule-paused').exists() or (ROOT/'STOP').exists() or (ROOT/'HANDOFF').exists()}, roster=Roster(LOCAL).entries(), token=TOKEN,
+                today=routine.today(LOCAL,device_key,live_run),schedule=routine.schedule_view(schedule,paused),
+                roster=Roster(LOCAL).entries(), token=TOKEN,
                 logs=tail(ROOT/'grind.log'), events=events, preview=preview_at is not None)
 
 
@@ -101,6 +118,18 @@ def _start(args):
     with (ROOT/'errors.txt').open('ab') as err:
         worker=subprocess.Popen([sys.executable,*args],cwd=ROOT,stderr=err,stdout=err,
                                 creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+
+
+def _retain_schedule_days():
+    """Keep reservations across disable/re-enable or switching a plan to another device."""
+    old=read(LOCAL/'schedule.json')
+    path=LOCAL/'schedule_days.json'
+    today=routine.day()
+    reserved={key:d for key,d in read(path).items() if d==today}
+    if old.get('last')==today and old.get('device'):
+        reserved[routine.device_key(old['device'])]=today
+        save(path,reserved)
+    return reserved
 
 
 def scheduled_tick(now=None):
@@ -122,7 +151,7 @@ def scheduled_tick(now=None):
         # Reserve this date before creating the process, including on crashes.
         schedule['last']=routine.day(now)
         save(path,schedule)
-        routine.dispatch(schedule['config'],LOCAL,remember=False)
+        routine.dispatch(schedule['config'],LOCAL,device=schedule['device'])
         if not (ROOT/'STOP').exists():_start(['auto_grind.py','--routine'])
 
 
@@ -140,6 +169,46 @@ def scheduler():
 _ce_cache={}
 
 
+def plan_library(body):
+    """Page-scoped drafts, separate from the active plan, farm marker and schedule."""
+    scope=body.get('scope')
+    if scope not in ('task','routine'):
+        raise ValueError('请选择关卡或日常方案')
+    path=LOCAL/('plans_'+scope+'.json')
+    catalog=json.loads(path.read_text('utf8')) if path.exists() else dict(revision='',plans=[])
+    if body['action']=='plan_list':
+        return dict(**catalog,message='已读取本机方案')
+    if body.get('revision')!=catalog['revision']:
+        raise ValueError('方案已在其他窗口更新，请重新打开我的方案')
+    name=body.get('name')
+    if not isinstance(name,str) or not 1<=len(name.strip())<=32 or not name.isprintable():
+        raise ValueError('请输入 1 至 32 个字符的方案名称')
+    name=name.strip()
+    plans=[p for p in catalog['plans'] if p['name']!=name]
+    if body['action']=='plan_put':
+        plan=body.get('plan')
+        if scope=='task':
+            keys=settings.PAGES['task']
+            if not isinstance(plan,dict) or set(plan)!=keys:
+                raise ValueError('关卡方案只能包含本页选项')
+            cfg=settings.validate(plan)
+            if cfg['mode']=='farm' and not cfg['quest']:
+                raise ValueError('请填写指定关卡名称')
+            plan={k:cfg[k] for k in keys}
+        else:
+            plan=routine.validate(plan)
+            check=routine.plan(plan,LOCAL)
+            if not check['ok']:raise ValueError(check['reason'] or '无法生成日常计划')
+        plans.insert(0,dict(name=name,plan=plan))
+        if len(plans)>40:raise ValueError('本页已有 40 个方案，请先删除不再使用的方案')
+    elif len(plans)==len(catalog['plans']):
+        raise ValueError('此方案不存在，请刷新')
+    LOCAL.mkdir(exist_ok=True)
+    updated=dict(revision=secrets.token_hex(12),plans=plans)
+    save(path,updated)
+    return dict(**updated,message='本机方案已更新')
+
+
 def command(body):
     global worker
     if not isinstance(body,dict):
@@ -151,6 +220,19 @@ def command(body):
         return dict(message='已发送急停，请等待进程退出')
     with LOCK:
         roster=Roster(LOCAL)
+        if action in ('plan_list','plan_put','plan_remove'):
+            return plan_library(body)
+        if action=='ui_pref':
+            key,value=body.get('key'),body.get('value')
+            if not ((key=='simple' and type(value) is bool) or (key=='roster' and value in ('grid','list'))):
+                raise ValueError('无效的界面偏好')
+            LOCAL.mkdir(exist_ok=True)
+            path=LOCAL/'ui.json'
+            save(path,{**read(path),key:value})
+            return dict(message='显示偏好已保存')
+        if action=='device_check':
+            import emulator_profiles
+            return dict(check=emulator_profiles.check_foreground(),message='已核对当前设备')
         if action=='bond_plan':
             import bond
             cfg=settings.validate(body['config'])
@@ -175,8 +257,9 @@ def command(body):
                 if not result['ok']:raise ValueError(result['reason'])
                 LOCAL.mkdir(exist_ok=True)
                 save(LOCAL/'routine.json',cfg)
-            return dict(plan=result,message='已保存本轮配置' if action=='routine_save' else '已生成计划')
+            return dict(plan=result,message='已保存为默认日常，定时任务保持不变' if action=='routine_save' else '已生成计划')
         if action=='schedule_off':
+            _retain_schedule_days()
             (LOCAL/'schedule.json').unlink(missing_ok=True)
             return dict(message='已关闭定时任务，当前任务不变')
         if action in ('save','save_page'):
@@ -244,10 +327,11 @@ def command(body):
                 schedule=routine.schedule_config(body['routine'],body['hour'])
                 schedule.update(device=emulator_profiles.current(),settings=cfg,armed=time.time())
                 LOCAL.mkdir(exist_ok=True)
+                schedule['last']=_retain_schedule_days().get(routine.device_key(schedule['device']),'')
                 save(LOCAL/'schedule.json',schedule)
                 (LOCAL/'schedule-paused').unlink(missing_ok=True)
                 (ROOT/'STOP').unlink(missing_ok=True)
-                return dict(message='已启用按日执行，控制台服务须保持运行')
+                return dict(message='已更新定时，'+routine.schedule_view(schedule,(ROOT/'HANDOFF').exists())['next']+'。请保持控制台运行')
             profile=(emulator_profiles.select(body['device']) if action=='device' else emulator_profiles.reset())
             if (LOCAL/'schedule.json').exists():(LOCAL/'schedule-paused').touch()
             return dict(device=profile,message='当前设备 '+profile['serial']+'，请核对区服和账号')
@@ -263,7 +347,8 @@ def command(body):
             if not load_refs(LOCAL,cfg['burn_count']):
                 raise ValueError('请先按 README 保存种火及本批确认区样图，或改用暂停预设')
         if action=='routine_start':
-            routine.dispatch(body['routine'],LOCAL)
+            import emulator_profiles
+            routine.dispatch(body['routine'],LOCAL,device=emulator_profiles.current())
             (ROOT/'STOP').unlink(missing_ok=True)
             _start(['auto_grind.py','--routine'])
             return dict(message='本轮已启动，请查看运行总览')

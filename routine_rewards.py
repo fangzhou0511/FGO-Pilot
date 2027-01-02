@@ -89,6 +89,8 @@ class Decision:
     weekly: list = field(default_factory=list)
     free_friend: bool = False
     all_done: bool = False
+    # A finished screen check does not necessarily prove the reward was collected.
+    outcome: str = '待核实'
 
 
 def periods(when=None):
@@ -226,9 +228,9 @@ class Rewards:
     def _stop(self,message):
         return self._result('blocked',message)
 
-    def _done(self,message,all_done=False):
+    def _done(self,message,all_done=False,*,outcome='待核实'):
         return Decision('done',message,daily=list(self.tasks['daily'].values()),
-                        weekly=list(self.tasks['weekly'].values()),all_done=all_done)
+                        weekly=list(self.tasks['weekly'].values()),all_done=all_done,outcome=outcome)
 
     def _wait(self,message):
         return self._result('wait',message)
@@ -308,7 +310,8 @@ class Rewards:
             self.lock.replace(self.receipt)
         except OSError:
             return self._stop('已看到完成画面，记录异常，请核实')
-        return self._done('本月已兑换呼符'+str(self.ticket_count)+'张' if self.kind=='tickets' else '已确认免费友情十连结果')
+        return self._done('本月已兑换呼符'+str(self.ticket_count)+'张' if self.kind=='tickets' else '已确认免费友情十连结果',
+                          outcome='已完成')
 
     def safety_rows(self,rows):
         """Only the item's exact description names a summon. Keep every cost and warning."""
@@ -363,7 +366,7 @@ class Rewards:
     def _decide(self,p,im,now):
         text=p.text
         if self.kind in ('tickets','friend'):
-            if self.receipt.exists():return self._done('本周期已有完成记录')
+            if self.receipt.exists():return self._done('本周期已有完成记录',outcome='已跳过')
             if self.lock.exists() and not self.owner:return self._stop('已有预约或待核实结果，不重复兑换或召唤')
         checking=text
         if (self.kind=='tickets' and self.phase=='shop' and
@@ -461,7 +464,7 @@ class Rewards:
         if title and menu and not close:
             if self.kind=='home':return self._done('已到终端')
             if self.kind=='login':
-                if self.login_notes:return self._done('；'.join(self.login_notes))
+                if self.login_notes:return self._done('；'.join(self.login_notes),outcome='已完成')
                 return self._done('已到终端，未见待确认的登录奖励，未核实里程碑')
             if self.kind in QUESTS:
                 entry=p.one('御主任务|周常任务|日常任务|每日任务',287,322,363,390)
@@ -567,9 +570,9 @@ class Rewards:
         cost=p.one('消耗友情点0?',325,335,405,372)
         body=p.area(0,0,767,382)
         if not btn and re.search('今日已免费召唤|免费召唤次数已用完',body):
-            return self._done('今日免费次数已使用')
+            return self._done('今日免费次数已使用',outcome='已跳过')
         if not btn and cost and p.one('(?:召唤)?10次(?:召唤)?',330,285,445,335) and '免费' not in body:
-            return self._done('当前只有普通十连，跳过友情召唤')
+            return self._done('当前只有普通十连，跳过友情召唤',outcome='已跳过')
         if (not btn or not cost or not 32<=cost[2]-btn[2]<=50
                 or PAID.search(p.text) or p.modal()
                 or re.search('福袋|推荐召唤|剧情召唤|限定召唤|呼符|再次|非免费|不免费|已用|结束|剩余|使用|需要|额外|第[二2]次',body)
@@ -604,7 +607,7 @@ class Rewards:
         if PAID.search(p.text) or re.search(r'呼符|推荐召唤|限定召唤|圣品|福袋|剧情召唤|再次召唤|非免费|不免费|第[2二]次',p.text):
             return self._stop('友情点页混有其他卡池或付费货币')
         if re.search(r'今日免费(?:召唤|次数)?(?:已使用|已用完|已结束|剩余0)|今日已免费召唤',p.text):
-            return self._done('今日免费次数已使用')
+            return self._done('今日免费次数已使用',outcome='已跳过')
         area=p.area(100,168,712,414)
         if not re.search(r'(?:每日|每天|今日|本日|1日1次|一天一次).{0,12}(?:首次|免费)|首次.{0,8}免费|免费.{0,6}首次',p.text):
             return self._stop('未确认今日首次免费')
@@ -639,13 +642,13 @@ class Rewards:
             return self._stop('非每月常规呼符')
         qty=p.one(r'(?:剩余|剩余次数:?)?[0-5]次',516,y+15,649,y+83)
         price=p.one(r'(?:[×x]|魔力棱镜[×x]?)?20(?:个)?',649,y+9,747,y+83)
-        if re.search('已售罄|已兑换完|售[罄馨]|已交换完',row):return self._done('本月常规呼符已售罄')
+        if re.search('已售罄|已兑换完|售[罄馨]|已交换完',row):return self._done('本月常规呼符已售罄',outcome='已跳过')
         if not qty or not price:return self._stop('呼符剩余次数或单价20未确认')
         if '常规呼符说明' in p.text and (not p.one('常规呼符说明',506,y+22,574,y+38)
                 or abs(qty[2]-price[2])>5 or not _green_cube(im,634,price[2]-6)):
             return self._stop('未核实呼符行的普通魔力棱镜')
         count=int(re.search('[0-5]',qty[0])[0])
-        if count==0:return self._done('呼符剩余0次')
+        if count==0:return self._done('呼符剩余0次',outcome='已跳过')
         self._pending=count
         return self._tap('选择呼符',('',x,y+22))
 

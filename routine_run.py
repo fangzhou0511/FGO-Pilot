@@ -5,7 +5,7 @@ from pathlib import Path
 
 from event_guides import window
 from farm import Farm, START
-from routine import day, steps, follow_up
+from routine import day, steps, follow_up, record_step
 from routine_rewards import Rewards
 from store_ap import StoreAP, find
 from routine_routes import Route
@@ -14,7 +14,7 @@ from settings import LOCAL
 
 DONE='指定刷本次数已完成'
 NAMES={'login':'登录奖励','daily':'每日任务','weekly':'每周任务','friend':'免费友情十连',
-       'tickets':'每月呼符','store_ap':'存蓝苹果','home':'返回终端'}
+       'tickets':'每月呼符','store_ap':'存蓝苹果','home':'返回终端','launch':'启动模拟器与 FGO'}
 
 
 def new_session(folder=LOCAL):
@@ -49,7 +49,28 @@ class Batch(Farm):
         super().__init__(config,session.folder)
         self.enabled=True
         self.job={}
+        self.launch_pending=self.options['launch']
+        if self.launch_pending:self._step('进行中','核对游戏前台',kind='launch')
         self.next()
+
+    def _step(self,status,detail='',*,kind=None,name=None):
+        kind=kind or self.active.removeprefix('check_')
+        if kind=='home' and status=='进行中':return
+        name=name or NAMES.get(kind,self.session.state['quest'])
+        try:
+            record_step(self.folder,self.batch,self.session.run,kind,name,status,detail)
+        except (OSError,TypeError,ValueError,AttributeError):
+            self.info('今日记录无法写入，请核对日常日志')
+
+    def launched(self,message):
+        self._step('已完成',message,kind='launch')
+        self.launch_pending=False
+        if not self.problem:self._step('进行中')
+
+    def finished(self,reason,stop_note=''):
+        if reason!=DONE and (self.launch_pending or not self.problem):
+            self._step('失败' if reason else '已停止',reason or stop_note or '本轮已停止',
+                       kind='launch' if self.launch_pending else None)
 
     def record(self,line=''):
         if line:
@@ -61,6 +82,9 @@ class Batch(Farm):
 
     def next(self):
         if self.task:
+            done=self.job['done']
+            self._step('已完成' if done>=self.job['runs'] else '已跳过',
+                       f"结算 {done}/{self.job['runs']} 次"+('，剩余体力不足' if done<self.job['runs'] else ''))
             self.record(f"{self.task['quest']} 结算 {self.job['done']} 次")
         self.route=self.task=self.reward=self.decision=None
         self.job={}
@@ -76,9 +100,11 @@ class Batch(Farm):
                 self.session.state.update(key='routine/'+item,quest=NAMES[kind])
             else:
                 if not item.get('available_today',True):
+                    self._step('已跳过','常规轮换未开放',kind='farm',name=item['quest'])
                     self.record('常规轮换未开放，跳过 '+item['quest'])
                     continue
                 if self.left<=0:
+                    self._step('已跳过','本轮战斗次数已用完',kind='farm',name=item['quest'])
                     self.record('次数上限，跳过 '+item['quest'])
                     continue
                 self.active='farm'
@@ -94,6 +120,7 @@ class Batch(Farm):
                 self.session.state.update(key='route/'+str(item['id']),quest=item['quest'],farm=self.job)
                 save(self.path,self.job)
             self.session.event('日常步骤')
+            if not self.launch_pending:self._step('进行中')
             self.record('准备 '+self.session.state['quest'])
             return
         self.problem=DONE
@@ -122,6 +149,7 @@ class Batch(Farm):
             self.reward=None
             self.home=True
             return
+        note=''
         if kind in ('daily','weekly'):
             lines=getattr(d,kind)
             self.report['lines'][kind]=lines
@@ -131,6 +159,7 @@ class Batch(Farm):
                 extra,note=follow_up(kind,lines,self.left,recheck=self.active.startswith('check_'))
             if note:self.record(note)
             self.todo[:0]=extra
+        self._step('已完成' if d.all_done else d.outcome,d.reason+(' · '+note if note and not d.all_done else ''))
         self.record(NAMES[kind]+' '+d.reason)
         if self.todo and self.todo[0]!='home':self.todo.insert(0,'home')
         self.next()

@@ -66,7 +66,7 @@ const sample = () => ({
 let state = {config:defaults, roster:[], status:{}, logs:[], events:[]};
 let draft = structuredClone(defaults), baseline='', online=false, dirty=false, pending='', page=0;
 let previewWanted=true, renderedFrame=0;
-let editId='', frozen=false, noticeTimer, request=0, lastPreview=0, lastLog='', current='home';
+let editId='', frozen=false, noticeTimer, request=0, lastPreview=0, lastLog='', lastRecent='', current='home';
 const readOnly = () => demo || Boolean(state.demo);
 const selected = id => state.roster.find(x=>String(x.id)===id);
 const named = id => selected(id)?.name || '编号 '+id;
@@ -76,11 +76,60 @@ const clock = value => new Date(value*1000).toLocaleTimeString('zh-CN',{hour12:f
 const signature = obj => JSON.stringify(obj,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
   ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const configOf = obj => structuredClone({...defaults,...obj});
+// The desktop WebView runs in private mode. Keep these two display options
+// separately from the game configuration so they survive a window restart.
+let preferences={}, checkedDevice=null;
+const uiPref=(key,fallback)=>preferences[key]??fallback;
+function displayPreferences(){
+  const simple=uiPref('simple',false);
+  document.body.classList.toggle('simple',simple);
+  $('simpleMode').checked=simple;
+}
+let prefWrites=Promise.resolve();
+function setUiPref(key,value){
+  preferences[key]=value;
+  displayPreferences();
+  if(readOnly()||!online||!state.ui)return;
+  // Do not lock, refresh, or block the stop button for display-only requests.
+  const token=state.token;
+  prefWrites=prefWrites.then(async()=>{
+    const response=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json','X-Pilot-Token':token},
+      body:JSON.stringify({action:'ui_pref',key,value}),signal:AbortSignal.timeout(6000)});
+    if(!response.ok||!(await response.json()).ok)throw Error();
+  }).catch(()=>notify('显示偏好仅在本窗口生效，未能写入本机。',true));
+}
+$('simpleMode').onchange=()=>setUiPref('simple',$('simpleMode').checked);
+function guideMessage(box,message){
+  box.replaceChildren(document.createTextNode(message));
+  const route=[
+    [/资源保护/,'safe','查看资源设置'],
+    [/从者与编队/,'team','设置名单'],
+    [/模拟器|设备|ADB|前台|实例|区服/i,'devices','核对模拟器'],
+    [/助战名单|关注名单/,'supports','检查助战名单'],
+    [/名单|编队|队伍|仓库|强化对象|从者选择/,'team','检查编队'],
+    [/满仓|变还|种火|果实|苹果|体力|经验强化/,'safe','查看资源设置'],
+    [/定时|日常|周常|每日|每周/,'routine','查看日常'],
+    [/活动攻略|导入攻略/,'events','查看活动攻略'],
+    [/标记|连续返回助战|刷本|关卡列表/,'task','核对关卡'],
+    [/日志|异常退出|进程已退出/,'log','查看日志']
+  ].find(([pattern])=>pattern.test(message));
+  if(route && box.closest('section')?.id!==route[1]){
+    const link=node('a',route[2]+' →','guideLink');
+    link.href='#'+route[1];
+    box.append(link);
+  }
+}
 function notify(message,error=false) {
+  if($('library').open){
+    put('libraryNotice',message);
+    $('libraryNotice').classList.toggle('error',error);
+    return;
+  }
   clearTimeout(noticeTimer);
   $('notice').classList.toggle('error',error);
   $('notice').hidden=false;
-  put('notice',message);
+  if(error)guideMessage($('notice'),message);
+  else put('notice',message);
   noticeTimer=setTimeout(()=>$('notice').hidden=true,error?12000:5500);
 }
 const pageGuides={
@@ -133,11 +182,29 @@ for(const link of all('nav a')){
   const header=node('header');
   header.append(node('h1',link.textContent));
   const guide=pageGuides[section.id];
-  if(guide)header.append(node('p',guide));
+  if(guide)header.append(node('p',guide,'advanced-only'));
+  if(['task','routine'].includes(section.id)){
+    const library=node('button','我的方案','openPlans');
+    library.onclick=()=>openLibrary(section.id);
+    header.append(library);
+  }
   const actions=section.querySelector('[data-page-actions],[data-batch="routine_save"]');
   if(actions)header.append(actions);
   section.prepend(header);
 }
+const smallView=matchMedia('(max-width:960px), (max-height:720px)');
+function placeDock(){
+  const section=$(current);
+  const area=section.matches('[data-run-area]')?section:
+    section.querySelector('[data-run-area]')||section.parentElement;
+  const dock=$('runDock');
+  // Give compact windows a dedicated row outside the scroll area. In a large
+  // window the row stays attached to the cards, unless a live stop could be lost.
+  const separated=(smallView.matches||state.status.running)&&['task','routine','devices'].includes(current);
+  const parent=separated?section.parentElement:area;
+  if(dock.parentElement!==parent)parent.append(dock);
+}
+smallView.addEventListener('change',placeDock);
 function navigation() {
   const link=all('nav a').find(el=>el.hash===location.hash)||document.querySelector('nav a');
   const next=link.hash.slice(1);
@@ -146,9 +213,6 @@ function navigation() {
   const section=$(current);
   section.querySelector('header').after($('banner'),$('notice'));
   // Move one set of bound buttons. Polling never recreates or repositions them.
-  const area=section.matches('[data-run-area]')?section:
-    section.querySelector('[data-run-area]')||section.parentElement;
-  if($('runDock').parentElement!==area)area.append($('runDock'));
   controls();
   for (const a of all('nav a')) a===link?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
   for(const view of all('main > section'))view.hidden=view!==section;
@@ -164,11 +228,58 @@ function navigation() {
   if (current==='log') showLog(true);
   if(online)batchState();
 }
+function questControls(){
+  const farm=draft.mode==='farm', unsaved=edited('task');
+  const job=state.farmJob||{};
+  const marked=farm&&job.quest===draft.quest&&job.runs===draft.runs&&Number.isInteger(job.done)&&job.done>=0;
+  const done=marked&&job.done>=job.runs;
+  const blocked=marked&&!done&&!!state.farmReason;
+  const progress=marked?job.done+' / '+job.runs:'';
+  const mark=document.querySelector('[data-command=mark]');
+  mark.classList.toggle('primary',!marked&&!unsaved);
+  put('markLabel',marked?'重新标记':'标记关卡');
+  put('draftLabel',unsaved?'未保存':!farm?'已保存':done?'已完成':!marked?'待标记':blocked?'待核对':'已标记');
+  put('planTitle',farm?(draft.quest.trim()||'指定关卡'):'推进主线');
+  put('planSummary',[!farm?'自动跟随主线':marked?'已完成 '+progress+' 次':'重复 '+(draft.runs||'—')+' 次',
+    '第 '+state.config.party+' 队','助战'+(draft.support==='auto'?'自动判断':' · '+roles[draft.support])].join('　'));
+  put('markHint',unsaved?'先保存关卡，再核对标记。':!marked?
+    (state.farmReason||'打开游戏关卡列表，标记后即可启动。'):
+    (done?'本轮已完成。':blocked?state.farmReason+'。':job.done?'可继续本轮。':'可以启动。')+'重新标记将清零进度。');
+  put('startLabel',!farm?'启动主线':unsaved?'启动刷本':done?'已完成 '+progress:
+    blocked?'待核对关卡':!marked?'请先标记':job.done?'继续刷本 '+progress:'启动刷本');
+  return !farm||(marked&&!done&&!blocked);
+}
+function showDevice(){
+  const link=$('deviceHealth');
+  link.hidden=readOnly()||!online||current==='devices';
+  if(checkedDevice&&(checkedDevice.device!==state.directory?.device||!online))checkedDevice=null;
+  const c=checkedDevice;
+  if(!c){
+    put('deviceHealth','设备未核对 →');
+    put('deviceStatus','仅检查已连接的设备，不启动游戏。');
+    return;
+  }
+  const label=!c.connected?'未连接':c.foreground===true?'FGO 在前台':c.foreground===false?'FGO 不在前台':'前台未知';
+  const instance=c.index==null?'ADB':'MuMu '+c.index;
+  const stale=Date.now()-c.at>60000;
+  put('deviceHealth',stale?'设备待复核 →':instance+' · '+label+' →');
+  put('deviceStatus',[clock(c.at/1000)+' 核对',instance,c.serial,label,stale?'请重新核对':''].filter(Boolean).join(' · '));
+}
+$('checkDevice').onclick=async()=>{
+  const device=state.directory?.device;
+  checkedDevice=null;
+  const result=await execute('device_check',{});
+  if(result?.check&&device===state.directory?.device)checkedDevice={...result.check,device,at:Date.now()};
+  showDevice();
+};
 function controls() {
   supportView();
   batchControls();
   const live=state.status.running;
   const ro=readOnly();
+  placeDock();
+  for(const b of all('.openPlans'))b.disabled=ro||!online||!!pending;
+  $('checkDevice').disabled=ro||!online||!!pending||live;
   const stopOK=online && !ro && (live||['start','launch','routine_start','follow_apply'].includes(pending)) && pending!=='stop';
   const start=document.querySelector('[data-command="start"]');
   const daily=document.querySelector('[data-batch="routine_start"]');
@@ -177,8 +288,8 @@ function controls() {
   daily.hidden=current!=='routine';
   stop.hidden=!live&&!stopOK&&!['task','routine'].includes(current);
   $('runDock').classList.toggle('hasRun',!stop.hidden);
-  put('startLabel',draft.mode==='farm'?'启动刷本':'启动主线');
-  const locks={start:edited('task'),mark:edited('task'),compose:edited('team'),recommend:edited('team'),
+  const ready=questControls();
+  const locks={start:edited('task')||!ready,mark:edited('task')||draft.mode!=='farm',compose:edited('team'),recommend:edited('team'),
     train:edited('team')||edited('safe')||!state.config.auto_train||!state.config.train_ids.length};
   for(const b of all('[data-command]')){
     const cmd=b.dataset.command;
@@ -194,19 +305,23 @@ function controls() {
   if (live && !ro && Date.now()/1000-state.status.updated>30) warn.push('进程仍在运行，状态超过 30 秒没有更新。');
   $('banner').hidden=!warn.length;
   $('banner').textContent=warn.join(' ');
-  put('connection',ro?'演示模式 · 仅预览':!online?'已断开':pending?'正在处理…':live?'运行中':'本地已连接');
+  put('connection',ro?'演示模式 · 仅预览':!online?'控制台离线':pending?'正在处理…':live?'运行中':'控制台在线');
   $('connection').dataset.ok=online?'yes':'no';
+  showDevice();
 }
 function dashboard() {
   const s=state.status, live=s.running;
-  const title=(!s.routine&&state.config.mode==='farm' ? state.config.quest : s.quest)||'暂无关卡记录';
-  const farming=s.routine||state.config.mode==='farm';
-  const job=s.routine?s.farm:farming && s.farm?.quest===state.config.quest && s.farm?.runs===state.config.runs ? s.farm:null;
+  const job=s.farm?.runs?s.farm:null;
+  const farming=s.routine||!!job;
+  const title=s.quest||job?.quest||s.activity||(s.routine?'日常与材料':'暂无关卡记录');
   const phase=farming?null:title.match(/\s*·\s*(\d+)\s*\/\s*(\d+)\s*$/);
   put('quest',title.slice(0,phase?.index??title.length));
-  put('runState',!online?'状态未知':live?(s.activity||'运行中'):s.reason?'待接手':'已停止');
+  put('runState',!online?'状态未知':live?(s.activity||'运行中'):s.reason?'待接手':s.status==='已完成'?'已完成':'已停止');
   $('runState').dataset.live=online && live?'yes':'no';
-  put('runKind',(s.routine?'日常与材料':state.config.mode==='farm'?'重复刷本':'主线任务')+(live?'':' · 上次记录'));
+  put('runKind',(s.routine?'日常与材料':s.operation?'本机操作':job?'重复刷本':'主线任务')+(live?'':' · 上次记录'));
+  const cfg=state.config;
+  $('nextLine').hidden=live;
+  put('nextPlan',(cfg.mode==='farm'?cfg.quest+' · '+cfg.runs+' 次':'推进主线')+'　→');
   const step=Number(job?.done??phase?.[1]), total=Number(job?.runs??phase?.[2]);
   $('progress').hidden=!(step>=(job?0:1) && step<=total && total<=999);
   if (!$('progress').hidden) {
@@ -217,7 +332,10 @@ function dashboard() {
   }
   put('detail',[s.last && '最近动作 · '+s.last,s.updated && clock(s.updated)+' 更新'].filter(Boolean).join('　'));
   $('reason').hidden=!s.reason;
-  put('reason',s.reason);
+  if($('reason').dataset.last!==String(s.reason||'')){
+    $('reason').dataset.last=s.reason||'';
+    guideMessage($('reason'),s.reason||'');
+  }
   put('wins',metric(s.settlements));
   put('wave',s.wave?.replace('/',' / '));
   put('attempt',metric(s.attempt));
@@ -227,14 +345,19 @@ function dashboard() {
   put('strategy',roles[s.mode]||s.mode);
   put('support',s.support);
   put('loss',s.key||s.quest?(s.retries?.total||0)+' 次':null);
-  const list=state.logs.filter(l=>!l.includes('等待 ')).slice(-5).reverse().map(l=>{
-    const m=l.match(/^(?:\d{4}-\d\d-\d\d )?(\d\d:\d\d:\d\d)(?:[.,]\d+)?\s+(.*)$/);
-    const item=node('li');
-    item.append(node('time',m?.[1]||'--:--:--'),node('span',m?.[2]||l));
-    item.title=l;
-    return item;
-  });
-  $('latest').replaceChildren(...list.length?list:[node('li','暂无操作记录','empty')]);
+  const recent=state.logs.filter(l=>!l.includes('等待 ')).slice(-5).reverse();
+  const logKey=JSON.stringify(recent);
+  if(lastRecent!==logKey){
+    lastRecent=logKey;
+    const list=recent.map(l=>{
+      const m=l.match(/^(?:\d{4}-\d\d-\d\d )?(\d\d:\d\d:\d\d)(?:[.,]\d+)?\s+(.*)$/);
+      const item=node('li');
+      item.append(node('time',m?.[1]||'--:--:--'),node('span',m?.[2]||l));
+      item.title=l;
+      return item;
+    });
+    $('latest').replaceChildren(...list.length?list:[node('li','暂无操作记录','empty')]);
+  }
   $('togglePreview').disabled=!state.preview||readOnly()||!online;
   if ($('togglePreview').disabled) hidePreview();
   if (previewWanted && current==='home' && !document.hidden){
@@ -307,16 +430,12 @@ function syncForm() {
 }
 function summaries() {
   const saved=state.config;
-  put('draftLabel',edited('task')?'未保存':'已保存');
-  put('planTitle',draft.mode==='farm'?(draft.quest.trim()||'指定关卡'):'推进主线');
-  put('planSummary',[draft.mode==='farm'?'重复 '+(draft.runs||'—')+' 次':'自动跟随主线',
-    '第 '+saved.party+' 队', '助战'+(draft.support==='auto'?'自动判断':' · '+roles[draft.support])].join('　'));
+  $('task').classList.toggle('customEnemy',!!draft.enemy||draft.target==='single');
+  $('task').classList.toggle('customBonus',draft.farm_bonus!=='power');
   put('taskEnemyLabel',draft.mode==='story'&&!draft.enemy?'自动识别':(cls[draft.enemy]||'自动职阶')+' · '+(draft.target==='single'?'单体':'群体'));
   put('taskBonusLabel',byField('farm_bonus').selectedOptions[0]?.textContent||'战力优先');
   put('fruitHint',(saved.overflow==='auto'?'满仓自动变还 · ':'')+(saved.apples.length?'允许 '+saved.apples.length+' 种果实 →':'不使用果实 →'));
   $('farm').hidden=draft.mode!=='farm';
-  put('markHint',edited('task')?'先保存关卡，再打开游戏关卡列表。':
-    '在游戏列表标记后，点下方「启动刷本」。重新标记会清零进度。');
   $('storyHint').hidden=draft.mode==='farm';
   put('formationHint','第 '+saved.party+' 队 · '+(saved.auto_party?'自动选人':'自定义 '+saved.team.length+' 人'));
   put('trainHint','管理强化名单（'+saved.train_ids.length+' 人）→');
@@ -350,6 +469,7 @@ function changed(refresh=false) {
       refresh=true;
     }
   }
+  safeFields();
   dirty=Object.keys(pages).some(edited);
   $('recommended').hidden=true;
   if (refresh) syncForm(); else summaries();
@@ -418,7 +538,41 @@ $('bondPlan').onclick=async()=>{
     node('p','从者 COST '+p.cost+' · 预计 '+p.runs+' 场后首位达标，再规划轮换。'),apply,count);
   box.hidden=false;
 };
+function safeFields(){
+  const burn=draft.overflow==='auto';
+  $('burnOptions').hidden=$('burnWarning').hidden=!burn;
+  $('trainOptions').hidden=!draft.auto_train;
+  // Retain valid drafts across toggles. Unfinished numbers must not block a safer choice.
+  for(const el of all('#safe [hidden] [data-field][type=number]')){
+    const key=el.dataset.field,value=draft[key];
+    if(Number.isInteger(value)&&value>=Number(el.min)&&value<=Number(el.max))continue;
+    el.value=draft[key]=original[key];
+  }
+}
+function rosterView(view){
+  if(view===uiPref('roster','list'))return;
+  setUiPref('roster',view);
+  roster();
+}
+for(const button of all('[data-roster-view]'))button.onclick=()=>rosterView(button.dataset.rosterView);
+function focusRosterList(){
+  rosterView('list');
+  for(const key of ['filter','classFilter','listFilter'])$(key).value='';
+  page=0;
+  roster();
+  $('warehouse').scrollIntoView({block:'start'});
+  $('filter').focus({preventScroll:true});
+}
+$('bondList').onclick=focusRosterList;
+$('trainHint').onclick=e=>{
+  if(e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;
+  if(location.hash==='#team')focusRosterList();
+  else window.addEventListener('hashchange',()=>{if(current==='team')focusRosterList();},{once:true});
+};
 function roster() {
+  const view=uiPref('roster','list'),grid=view==='grid';
+  $('roster').dataset.view=view;
+  for(const button of all('[data-roster-view]'))button.setAttribute('aria-pressed',String(view===button.dataset.rosterView));
   const q=$('filter').value.toLowerCase(), c=$('classFilter').value, list=$('listFilter').value;
   const units=state.roster.filter(u=>(!q||(u.name+' '+u.id).toLowerCase().includes(q))&&
     (!c||c===u.class_name)&&(!list||has(list,String(u.id))));
@@ -429,30 +583,46 @@ function roster() {
   $('prev').disabled=!page;
   $('next').disabled=page+1>=pages;
   const rows=units.slice(12*page,12*page+12).map(u=>{
-    const id=String(u.id), name=u.name||'待校正', row=node('tr');
-    const td=node('td'),identity=node('div',null,'unitIdentity');
+    const id=String(u.id), name=u.name||'待校正', row=node('li');
+    const identity=node('div',null,'unitIdentity'),job=cls[u.class_name]||u.class_name||'未知';
+    const badge=node('span',job.slice(0,1),'portrait classBadge');
+    badge.setAttribute('aria-hidden','true');
     if (!readOnly() && /^portraits\/[a-zA-Z0-9_-]+\.png$/.test(u.portrait)) {
       const avatar=node('img',null,'portrait');
       avatar.alt='';
       avatar.loading='lazy';
       const art=/^portraits\/card_[a-zA-Z0-9_-]+\.png$/.test(u.art)?u.art:null;
       avatar.onerror=()=>{
-        if(avatar.getAttribute('src')==='/'+u.portrait)avatar.remove();
+        if(avatar.getAttribute('src')==='/'+u.portrait)avatar.replaceWith(badge);
         else avatar.src='/'+u.portrait;
       };
       avatar.src='/'+(art||u.portrait);
       identity.append(avatar);
-    }
+    }else identity.append(badge);
     const edit=node('button',name,'name');
     edit.title='校正 '+id;
     edit.onclick=()=>editUnit(u);
     const copy=node('div');
-    copy.append(edit,node('small',u.locked?'已锁定':u.locked===false?'未锁定':'锁定未知'));
+    const lock=u.locked?'已锁定':u.locked===false?'未锁定':'锁定未知';
+    copy.append(edit,node('small',[job,roles[u.role]||'待校正',grid?'Lv.'+(u.level??'?'):lock].join(' · ')));
+    if(!grid){
+      const levels=Array.isArray(u.skills)&&u.skills.length===3&&u.skills.every(v=>Number.isInteger(v)&&v>=0&&v<=10);
+      copy.append(node('small','等级 '+(u.level??'?')+' / '+(u.max_level??'?')+' · COST '+(u.cost??'—')),
+        node('small',levels?'技能 '+u.skills.map(v=>v||'未解锁').join(' / '):'技能未记录'));
+    }
     identity.append(copy);
-    td.append(identity);
-    const classes=node('td',cls[u.class_name]||u.class_name||'未知');
-    classes.append(node('small',roles[u.role]||'待校正'));
-    row.append(td,classes,node('td',(u.level??'?')+' / '+(u.max_level??'?')),node('td',u.cost??'—'));
+    const member=has('team',id);
+    const add=node('button',member?'移除':'加入','rosterPick');
+    add.setAttribute('aria-label',member?'移除 '+name:'加入 '+name);
+    add.disabled=!member&&(!allowed(id)||draft.team.length>=5);
+    if(add.disabled)add.title=!allowed(id)?'名单或锁定条件不符':'已选满 5 名自有从者';
+    add.onclick=()=>{toggle('team',id,!member);draft.auto_party=false;changed(true);};
+    row.classList.toggle('inTeam',member);
+    row.append(identity);
+    if(grid){
+      row.append(add);
+      return row;
+    }
     const policy=node('select');
     policy.setAttribute('aria-label',name+' 名单');
     options(policy,{'':'默认',allow:'白名单',deny:'黑名单'});
@@ -466,16 +636,10 @@ function roster() {
     train.checked=has('train_ids',id);
     train.setAttribute('aria-label','允许强化 '+name);
     train.onchange=()=>{toggle('train_ids',id,train.checked);changed(Boolean(list));};
-    const member=has('team',id);
-    const add=node('button',member?'移除':'加入');
-    add.disabled=!member&&(!allowed(id)||draft.team.length>=5);
-    add.onclick=()=>{toggle('team',id,!member);draft.auto_party=false;changed(true);};
-    for (const field of [policy,train,add]) {
-      const cell=node('td');
-      cell.append(field);
-      row.append(cell);
-    }
-    const goal=draft.bond_goals[id], cell=node('td'), left=node('input'), rank=node('select');
+    const restrictions=node('div',null,'unitRules'),training=node('label',null,'inline');
+    training.append(train,'可强化');
+    restrictions.append(node('small','名单'),policy,training);
+    const goal=draft.bond_goals[id], cell=node('div',null,'unitBond'), left=node('input'), rank=node('select');
     left.type='number';left.min=1;left.max=100000000;left.placeholder='未设置';
     left.setAttribute('aria-label',name+' 羁绊差值');
     left.value=goal?.left??'';
@@ -495,15 +659,13 @@ function roster() {
       update();changed();
     };
     rank.onchange=()=>{draft.bond_goals[id].priority=Number(rank.value);changed();};
-    update();cell.append(left,rank,hint);row.append(cell);
+    update();
+    cell.append(node('small','羁绊差值 / 优先级'),left,rank,hint);
+    row.append(restrictions,cell,add);
     return row;
   });
   if (!rows.length) {
-    const td=node('td',state.roster.length?'没有符合条件的从者。':'暂无从者记录，请先扫描仓库。','empty');
-    td.colSpan=8;
-    const tr=node('tr');
-    tr.append(td);
-    rows.push(tr);
+    rows.push(node('li',state.roster.length?'没有符合条件的从者。':'暂无从者记录，请先扫描仓库。','empty'));
   }
   $('roster').replaceChildren(...rows);
 }
@@ -583,6 +745,85 @@ async function confirmAction(title, message) {
   el.showModal();
   return new Promise(resolve=>el.onclose=()=>resolve(el.returnValue==='accept'));
 }
+let libraryScope='',libraryRevision='';
+function planDetails(p){
+  if(p.mode)return [p.mode==='story'?'主线':p.quest+' × '+p.runs,
+    '助战'+(roles[p.support]||'自动'),cls[p.enemy],p.mode==='farm'&&p.farm_bonus!=='power'?
+      byField('farm_bonus').querySelector('option[value="'+p.farm_bonus+'"]')?.textContent:''].filter(Boolean).join(' · ');
+  const extra=p.kind==='event'?('活动 · '+p.stage):p.kind==='resource'?p.resource:p.kind==='servant'?p.servant:'';
+  return [p.stockpile?'囤资源 · 不吃苹果':Object.keys(flagLabels).filter(k=>p[k]).map(k=>flagLabels[k]).join('、'),
+    extra,'最多 '+p.limit+' 战'].filter(Boolean).join(' · ');
+}
+function libraryBusy(value){
+  for(const el of all('#library button,#library input'))el.disabled=value;
+}
+async function changeLibrary(action,attrs={}){
+  const scope=libraryScope;
+  libraryBusy(true);
+  try{
+    const result=await execute(action,{scope,revision:libraryRevision,...attrs});
+    if(!$('library').open||libraryScope!==scope)return;
+    if(!result){
+      if(action==='plan_list'){
+        $('library').close();
+        notify($('libraryNotice').textContent||'读取方案失败，请检查控制台连接后重试。',true);
+      }
+      return;
+    }
+    libraryRevision=result.revision;
+    $('planName').value='';
+    const rows=result.plans.map(({name,plan})=>{
+      const row=node('div',null,'planRow'), use=node('button','载入'),remove=node('button','删除');
+      const desc=node('div');
+      desc.append(node('strong',name),node('small',planDetails(plan)));
+      row.append(desc,use,remove);
+      use.onclick=async()=>{
+        if((scope==='task'?edited('task'):routineDirty)&&
+          !await confirmAction('载入「'+name+'」','本页有未保存的更改。载入后将替换本页草稿。'))return;
+        libraryBusy(true);
+        try{
+          if(scope==='task'){
+            for(const k of pages.task.keys)draft[k]=plan[k];
+            changed(true);
+          }else await applyRoutineDraft(plan);
+          $('library').close();
+          notify('已载入「'+name+'」。'+(scope==='task'?'核对后保存关卡。':'预览后可仅运行一次。'));
+        }catch(e){notify(e.message,true);}
+        finally{libraryBusy(false);}
+      };
+      remove.onclick=async()=>{
+        if(await confirmAction('删除「'+name+'」','只删除本机收藏，当前设置、任务进度和定时不变。'))
+          await changeLibrary('plan_remove',{name});
+      };
+      return row;
+    });
+    $('libraryList').replaceChildren(...(rows.length?rows:[node('p','暂无方案，可在上方保存本页设置。','empty')]));
+    $('planForm').onsubmit=async event=>{
+      event.preventDefault();
+      const name=$('planName').value.trim();
+      if(!name)return notify('请先填写方案名称。',true);
+      const issue=scope==='task'?validate('task'):dailyIssue();
+      if(issue)return notify(issue,true);
+      const plan=scope==='task'?Object.fromEntries(pages.task.keys.map(k=>[k,draft[k]])):readBatch();
+      if(result.plans.some(p=>p.name===name)&&
+        !await confirmAction('替换「'+name+'」','同名方案将更新为本页当前设置。'))return;
+      await changeLibrary('plan_put',{name,plan});
+    };
+  }finally{libraryBusy(false);}
+}
+async function openLibrary(scope){
+  libraryScope=scope;
+  libraryRevision='';
+  put('libraryTitle',scope==='task'?'我的关卡方案':'我的日常方案');
+  put('libraryHelp',scope==='task'?'保存本页关卡和助战设置。载入后请核对标记，编队和资源设置不变。':
+    '保存日常、材料或活动目标。载入只改本页草稿，默认方案和定时不变。');
+  $('libraryNotice').textContent='';
+  $('libraryList').replaceChildren();
+  $('planForm').onsubmit=e=>e.preventDefault();
+  $('library').showModal();
+  await changeLibrary('plan_list');
+}
+$('libraryClose').onclick=()=>$('library').close();
 const confirms={
   scan:()=> '请打开从者选择页。脚本将翻页读取仓库，扫描时请勿操作游戏。',
   train:()=> '将从 '+draft.train_ids.map(named).join('、')+' 中选择一名符合条件的从者强化一批。等级上限 '+draft.level_cap+'，可能消耗经验卡和量子。请确认已打开强化对象选择页。',
@@ -666,7 +907,7 @@ async function execute(action, extra) {
       changed(true);
     }
     if (action==='recommend' && Array.isArray(data.team)) recommend(data.team);
-    if(action!=='catalog')notify(data.message||'操作已完成。');
+    if(!['catalog','plan_list'].includes(action))notify(data.message||'操作已完成。');
     return data;
   } catch(e) {
     notify(e.name==='TimeoutError'?'请求超时，实际结果未知。请核对日志，勿重复提交。':e.message,true);
@@ -681,7 +922,11 @@ function present(data) {
     logs:data.logs||[],events:data.events||[]};
   online=true;
   const sig=signature(state.config);
-  if(!baseline)reset();
+  if(!baseline){
+    preferences={...state.ui,...preferences};
+    displayPreferences();
+    reset();
+  }
   else if(sig!==baseline){
     baseline=sig;
     changed(true);
@@ -715,7 +960,7 @@ async function poll() {
   if (!demo) setTimeout(poll,document.hidden?7000:2200);
 }
 // Batches have a separate, finite execution budget and an independent draft.
-const flagLabels={launch:'启动游戏',login:'登录奖励',daily:'每日任务',weekly:'每周任务',tickets:'每月呼符',friend:'免费友情十连',store_ap:'存蓝苹果'};
+const flagLabels={launch:'启动游戏',login:'登录奖励',friend:'免费友情十连',weekly:'每周任务',daily:'每日任务',tickets:'每月呼符',store_ap:'存蓝苹果'};
 const field=k=>$('r-'+k);
 let proofPolicy='', initialized=false, guideCache=[], loadedCatalog=false, guideProof='', batchProof='', reportSig='';
 const blockedLive=new Set(['device','device_reset','launch','routine_start','schedule']);
@@ -723,14 +968,39 @@ function policyKey(){
   const {mode,quest,runs,story_claims,...settings}=state.config;
   return signature([settings,state.directory?.device]);
 }
+function dailyIssue(dailyOnly=false){
+  let r;
+  try{r=readBatch(dailyOnly);}catch(e){return e.message;}
+  if(r.kind==='none'&&!Object.keys(flagLabels).some(k=>k!=='launch'&&r[k]))
+    return dailyOnly?'请先勾选要定时执行的日常。':'勾选日常、加刷关卡，或选「囤资源」。';
+  if(!r.limit||!field('limit').validity.valid)return '战斗上限须为 1 至 999 的整数。';
+  if(r.store_ap&&r.store_limit&&(!field('store_reserve').value||!field('store_reserve').validity.valid))
+    return '请填写保留 AP，范围为 0 至 999。';
+  if(r.kind==='resource'&&!r.resource)return '请输入要收集的资源名。';
+  if(r.kind==='servant'&&!r.servant)return '请输入从者名或别名。';
+  if(r.kind==='servant'&&!r.target_level&&!r.target_skills)return '请填写目标等级，或填入当前和目标技能。';
+  if(r.target_level<r.level||r.target_skills?.some((goal,i)=>goal<r.skills[i]))return '目标等级或技能不能低于当前值。';
+  if('runs'in r&&(!r.runs||!field('runs').validity.valid))return '请填写加刷次数，范围为 1 至 999。';
+  for(const k of ['amount','max_war','level','target_level','ascension']){
+    if(k in r&&!field(k).validity.valid)return '请检查「'+field(k).parentElement.textContent.trim()+'」的数值范围。';
+  }
+  if(dailyOnly&&(!field('hour').value||!field('hour').validity.valid))return '定时仅支持北京时间 4 至 23 点整。';
+  return '';
+}
 function batchControls(){
-  $('goPreview').disabled=!online||readOnly()||!!pending;
+  const issue=dailyIssue(),scheduled=dailyIssue(true);
+  $('goPreview').disabled=!online||readOnly()||!!pending||!!issue;
+  $('scheduleIssue').hidden=!scheduled;
+  if(scheduled)put('scheduleIssue',scheduled);
   for(const b of all('[data-batch]')){
     const operation=b.dataset.batch;
     b.disabled=!online||readOnly()||!!pending||
       (blockedLive.has(operation)&&state.status.running)||
+      (operation==='schedule'&&!!scheduled)||
+      (operation==='schedule_off'&&!state.schedule?.enabled)||
+      (operation==='routine_save'&&(!routineDirty||!!issue))||
       (operation==='guide_update'&&(!guideProof||guideProof!==$('guideText').value))||
-      (operation==='routine_start'&&!batchProof);
+      (operation==='routine_start'&&(!batchProof||!!issue));
   }
 }
 let customCycle,quickStockRequested=false, routineBaseline='', routineDirty=false;
@@ -760,37 +1030,98 @@ function batchFields(){
   $('storeCap').hidden=!field('store_ap').checked;
   $('storeKeep').hidden=!field('store_ap').checked||field('store_limit').value==='0';
   $('eventLink').hidden=field('kind').value!=='event';
-  $('dataHint').hidden=!['servant','resource'].includes(field('kind').value);
-  put('targetHeading',saving?'2 · 确认战斗上限':'2 · 加刷关卡（可选）');
-  const steps=['launch','login','friend','weekly','daily','tickets','store_ap'].filter(k=>field(k).checked).map(k=>flagLabels[k]);
-  if(field('kind').value!=='none')steps.splice(steps.filter(s=>['启动游戏','登录奖励','免费友情十连'].includes(s)).length,0,field('kind').selectedOptions[0].textContent);
-  $('routineSummary').hidden=saving;
-  put('routineSummary',steps.length?steps.join(' → '):'请至少选一项日常或额外目标');
   const kind=field('kind').value;
+  $('runsPicker').hidden=kind!=='event'&&(kind!=='resource'||!!field('amount').value);
+  field('runs').disabled=$('runsPicker').hidden;
+  $('dataHint').hidden=!['servant','resource'].includes(kind);
+  $('ticketCost').hidden=!field('tickets').checked;
+  $('dailySafety').hidden=saving||!field('friend').checked;
+  const extra=kind!=='none',dynamic=field('weekly').checked||field('daily').checked;
+  $('budgetHint').hidden=!dynamic;
+  $('dailyBudget').hidden=!dynamic&&!extra&&field('limit').validity.valid&&!!field('limit').value;
+  put('budgetHint',extra?'先加刷，再做周常与每日。三项共用战斗上限。':'按任务进度补足场次，已完成的任务不会重刷。');
+  const steps=['launch','login','friend','farm','weekly','daily','tickets','store_ap']
+    .filter(k=>k==='farm'?extra:field(k).checked)
+    .map(k=>k==='farm'?field('kind').selectedOptions[0].textContent:flagLabels[k]);
+  const issue=dailyIssue();
+  $('routineSummary').hidden=saving&&!issue;
+  $('routineSummary').classList.toggle('needsInput',!!issue);
+  put('routineSummary',issue||steps.join(' → '));
   for(const el of all('[data-kinds]'))el.hidden=!el.dataset.kinds.split(' ').includes(kind);
-  field('runs').disabled=kind==='resource'&&!!field('amount').value;
 }
 function invalidate(){
   batchProof='';
   $('planList').replaceChildren();
   trackRoutine();
-  put('planMeta','选好任务后点「下一步 · 预览日常」，核对后点下方「运行本轮」。');
+  put('planMeta','预览后可运行本轮。');
   batchControls();
+}
+function fillRoutine(r){
+  // Clear fields omitted by this profile, including optional inventory and skill targets.
+  customCycle=null;
+  for(const el of all('#routineSetup [id^="r-"]')){
+    if(el.type==='checkbox')el.checked=false;
+    else if(el.tagName==='SELECT')el.selectedIndex=0;
+    else if('defaultValue' in el)el.value=el.defaultValue;
+  }
+  field('preset').value=r.stockpile?'stockpile':'custom';
+  if(r.kind==='servant'&&r.target_level==null)field('target_level').value='';
+  for(const [k,v] of Object.entries(r)){
+    if(!field(k)||k==='hour'||k==='preset'||k==='stage'||(r.stockpile&&k!=='limit'))continue;
+    if(k in flagLabels)field(k).checked=v;
+    else if(k==='inventory')field(k).value=Object.entries(v).map(([key,n])=>key+'='+n).join('\n');
+    else field(k).value=Array.isArray(v)?v.join('/'):v;
+  }
+  if(guideCache.length)stages(r.stage);
+  batchFields();
+}
+async function applyRoutineDraft(r){
+  if(!initialized||pending)throw Error('请等当前操作完成再载入方案。');
+  if(!r||!['none','event','resource','servant'].includes(r.kind))throw Error('日常方案格式有误。');
+  if(r.kind!=='none'&&!loadedCatalog)await loadCatalog();
+  if(r.kind==='event'&&!guideCache.some(g=>g.id===r.event&&g.version===r.version&&g.stages.some(t=>t.id===r.stage)))
+    throw Error('活动攻略或关卡已变更，请在「活动攻略」核实后重新选关。');
+  if(r.difficulty&&![...field('difficulty').options].some(o=>o.value===r.difficulty))
+    throw Error('当前资料中找不到该难度，请重新选择。');
+  fillRoutine(r);
+  invalidate();
+}
+let todaySig='';
+function dailyTracking(){
+  const s=state.schedule||{},report=state.report||{},today=state.today||{};
+  put('scheduleState',s.enabled?(s.paused?'已暂停':'下次 · '+(s.next||'每天 '+s.hour+':00')):'未开启');
+  put('scheduleDetail',s.enabled?[
+    '每天 '+String(s.hour).padStart(2,'0')+':00',
+    s.config?.stockpile?'囤资源 · 不吃苹果':Object.keys(flagLabels).filter(k=>s.config?.[k]).map(k=>flagLabels[k]).join('、'),
+    '上限 '+s.config?.limit+' 次',s.ranToday?'今日已提交':'',s.paused?'请核实执行记录后再启用':''
+  ].filter(Boolean).join(' · '):'保存默认方案不会启用或更新定时。');
+  document.querySelector('[data-batch="schedule"]').textContent=s.enabled&&!s.paused?'更新定时':'启用定时';
+  if(todaySig!==JSON.stringify(today)){
+    todaySig=JSON.stringify(today);
+    put('todayDate',[today.day,'北京时间每天 04:00 刷新'].filter(Boolean).join(' · '));
+    const rows=(today.items||[]).map(item=>{
+      const row=node('div',null,'dailyRecord');
+      row.dataset.result=item.status;
+      row.append(node('time',item.time),node('span',item.name||flagLabels[item.kind]),node('strong',item.status));
+      if(item.detail)row.append(node('small',item.detail));
+      return row;
+    });
+    $('todayItems').replaceChildren(...(rows.length?rows:[node('p','今天暂无执行记录')]));
+  }
+  $('latestBatch').hidden=!report.day;
+  if(report.day&&reportSig!==JSON.stringify(report)){
+    reportSig=JSON.stringify(report);
+    $('batchReport').replaceChildren(node('strong',report.day+' · 已结算 '+report.done+' / '+report.limit+' 次'),
+      ...[...(report.notes||[])].reverse().map(line=>node('p',line)),
+      ...Object.entries(report.lines||{}).flatMap(([key,lines])=>[node('strong',flagLabels[key]||key),...lines.map(line=>node('p',line))]));
+  }
 }
 function batchState(){
   if(!initialized){
-    const r=state.routine||{};
-    field('preset').value=r.stockpile?'stockpile':'custom';
     options(field('class_name'),{'':'自动匹配',...cls});
-    for(const [k,v] of Object.entries(r)){
-      if(!field(k)||['difficulty','event','stage'].includes(k))continue;
-      if(k in flagLabels)field(k).checked=v;
-      else if(k==='inventory')field(k).value=Object.entries(v).map(([key,n])=>key+'='+n).join('\n');
-      else field(k).value=Array.isArray(v)?v.join('/'):v;
-    }
+    fillRoutine(state.routine||{});
     if(state.schedule?.hour)field('hour').value=state.schedule.hour;
     initialized=true;
-    batchFields();
     // An event selector is populated only after loading the local catalog.
     try{routineBaseline=signature(readBatch());}catch{routineBaseline='';}
     if(quickStockRequested){
@@ -799,16 +1130,8 @@ function batchState(){
       trackRoutine();
     }
   }
-  const s=state.schedule||{},report=state.report||{};
-  put('scheduleState',s.enabled?(s.paused?'已暂停 · 重新启用前请先核实执行记录':
-    '每天 '+s.hour+':00 · '+(s.config?.stockpile?'囤资源 · 不吃苹果 · ': '')+Object.keys(flagLabels).filter(k=>s.config?.[k]).map(k=>flagLabels[k]).join('、')+
-    ' · 上限 '+s.config?.limit+' 次'+(s.last?' · 上次提交 '+s.last:'')):'未开启');
-  if(report.day&&reportSig!==JSON.stringify(report)){
-    reportSig=JSON.stringify(report);
-    $('batchReport').replaceChildren(node('strong',report.day+' · 已结算 '+report.done+' / '+report.limit+' 次'),
-      ...[...(report.notes||[])].reverse().map(line=>node('p',line)),
-      ...Object.entries(report.lines||{}).flatMap(([key,lines])=>[node('strong',flagLabels[key]),...lines.map(line=>node('p',line))]));
-  }
+  dailyTracking();
+  batchControls();
   if((current==='events'||(current==='routine'&&field('kind').value!=='none'))&&!loadedCatalog&&!readOnly()&&!pending)loadCatalog();
 }
 function readBatch(dailyOnly=false){
@@ -858,7 +1181,6 @@ function readBatch(dailyOnly=false){
 function renderPlan(plan,r){
   const box=$('planList');
   box.replaceChildren();
-  const steps=plan.steps.map(s=>flagLabels[s]);
   let left=r.limit,ap=0,planned=0;
   for(const t of plan.tasks){
     const runs=t.available_today===false?0:Math.min(left,t.runs);
@@ -869,7 +1191,11 @@ function renderPlan(plan,r){
       node('p',[t.reason,t.requires,t.available_today===false?'常规轮换未开放，跳过':''].filter(Boolean).join(' · ')));
     box.append(line);
   }
-  put('planMeta',[steps.join(' → '),planned?'额外刷本 '+planned+' 次 · '+ap+' AP':r.weekly||r.daily?'实际场次按游戏内任务进度决定':'','含动态任务最多 '+r.limit+' 次',
+  const order=plan.order||plan.steps;
+  const steps=order.map(s=>s==='farm'?'加刷 '+(plan.extraRuns??planned)+' 次（约 '+ap+' AP）':flagLabels[s]);
+  const budget=order.includes('farm')||r.weekly||r.daily?'战斗上限 '+r.limit+' 次':'';
+  const remaining=order.includes('farm')&&(r.weekly||r.daily)?'周常与每日预计剩余 '+(plan.remainingRuns??left)+' 次':'';
+  put('planMeta',[steps.join(' → '),budget,remaining,
     savedPolicy(r.stockpile)].filter(Boolean).join('　'));
   if(plan.needs.length)box.append(node('p','缺口 · '+(plan.needs.filter(n=>n.missing).map(n=>n.resource+' '+metric(n.missing)+' '+n.unit).join('、')||'库存已满足')));
   for(const w of [...plan.warnings,plan.reason].filter(Boolean))box.append(node('p',w,'line'));
@@ -889,11 +1215,20 @@ function stages(value){
   stageDetails();
 }
 function setGuides(list){
-  const selectedId=field('event').value||state.routine?.event;
-  const stage=field('stage').value||state.routine?.stage;
+  const current=field('event').value;
+  const selectedId=current||state.routine?.event;
+  const stage=current?field('stage').value:state.routine?.stage;
+  const version=current?guideCache.find(g=>g.id===current)?.version:state.routine?.version;
   guideCache=list;
   options(field('event'),Object.fromEntries(list.map(g=>[g.id,g.name+' · v'+g.version])));
-  if(list.some(g=>g.id===selectedId))field('event').value=selectedId;
+  if(selectedId){
+    const match=list.find(g=>g.id===selectedId&&g.version===version&&g.stages.some(t=>t.id===stage));
+    if(match)field('event').value=match.id;
+    else{
+      field('event').add(new Option('攻略已变更，请重新选择',''),0);
+      field('event').value='';
+    }
+  }
   stages(stage);
   $('guideList').replaceChildren(...list.map(g=>{
     const line=node('div',null,'line'),b=node('button','载入编辑');
@@ -916,9 +1251,11 @@ async function loadCatalog(){
   if(level)field('difficulty').value=level;
   put('dataHint',c.limited?'使用基础资料。运行 python routine_planner.py --build 补全数据。':c.servants.length+' 位从者 · '+c.resources.length+' 种资源');
   setGuides(data.guides);
+  batchFields();
   if(!routineDirty){
     try{routineBaseline=signature(readBatch());}catch{routineBaseline='';}
-  }
+  }else trackRoutine();
+  batchControls();
 }
 function setGuide(obj){
   $('guideText').value=JSON.stringify(obj,null,2);
@@ -955,16 +1292,22 @@ async function batchAction(action,device){
     const policy=policyKey();
     const extra={};
     const text=$('guideText').value;
-    if(['preview','routine_save','routine_start','schedule'].includes(action))extra.routine=readBatch(action==='schedule');
+    if(['preview','routine_save','routine_start','schedule'].includes(action)){
+      const issue=dailyIssue(action==='schedule');
+      if(issue)throw Error(issue);
+      extra.routine=readBatch(action==='schedule');
+    }
     if(action==='schedule'){
       extra.hour=Number(field('hour').value);
-      const list=['launch','login','friend','weekly','daily','tickets','store_ap'].filter(k=>extra.routine[k]).map(k=>flagLabels[k]);
+      const list=Object.keys(flagLabels).filter(k=>extra.routine[k]).map(k=>flagLabels[k]);
       if(extra.routine.stockpile)list.push('全程不吃苹果');
-      if(!await confirmAction('按日自动执行','每天 '+extra.hour+' 点起执行 '+list.join('、')+'，上限 '+extra.routine.limit+' 次。现在已过设定时间会在空闲时补跑。指定目标不会重复。使用已保存设置，'+savedPolicy(extra.routine.stockpile)))return;
+      if(extra.routine.tickets)list.push('最多花 100 绿方块');
+      const when=state.schedule?.ranToday?'本游戏日已提交，下个游戏日起按新时间执行。':'若已过设定时间，本游戏日未提交时会在空闲时补跑。';
+      if(!await confirmAction('按日自动执行','每天 '+extra.hour+' 点执行 '+list.join('、')+'，上限 '+extra.routine.limit+' 次。'+when+'不含加刷关卡。使用已保存设置，'+savedPolicy(extra.routine.stockpile)))return;
     }
     if(action==='routine_start'){
       if(!batchProof||batchProof!==JSON.stringify(extra.routine))throw Error('请重新预览。');
-      if(!await confirmAction('运行本轮',$('planMeta').textContent+'\n请核对设备与账号。本轮采用已保存的编队与资源设置，重新计数。'))return;
+      if(!await confirmAction('仅运行一次',$('planMeta').textContent+'\n请核对设备与账号。本轮重新计数，不修改默认日常和定时任务。'))return;
     }
     if(action==='discover'){extra.adb=$('deviceAdb').value.trim();extra.manager=$('deviceManager').value.trim();}
     if(action==='device')extra.device=device;
@@ -975,10 +1318,11 @@ async function batchAction(action,device){
     }
     if(blockedLive.has(action)&&state.status.running)throw Error('请先停止当前任务。');
     if(['schedule','routine_start'].includes(action)&&policy!==policyKey())throw Error('设备或执行设置有更新，请重新核对。');
+    if(['device','device_reset','launch','routine_start'].includes(action))checkedDevice=null;
     const data=await execute(action,extra);
     if(!data)return;
-    if(action==='routine_save'||action==='routine_start')trackRoutine(extra.routine);
-    if(data.plan)renderPlan(data.plan,extra.routine);
+    if(action==='routine_save')trackRoutine(extra.routine);
+    if(data.plan&&signature(readBatch())===signature(extra.routine))renderPlan(data.plan,extra.routine);
     if(data.devices)devices(data.devices);
     if(data.device)await batchAction('discover');
     if(action==='routine_start'){invalidate();location.hash='home';}
@@ -987,7 +1331,7 @@ async function batchAction(action,device){
       guideProof=action==='guide_preview'?text:'';
       if(action==='guide_update'){
         setGuides([...guideCache.filter(g=>g.id!==extra.guide.id),extra.guide]);
-        invalidate();
+        batchFields();invalidate();
       }
     }
     batchControls();
@@ -1004,12 +1348,13 @@ $('goPreview').onclick=async()=>{
   if(batchProof)$('previewTitle').parentElement.scrollIntoView({block:'start'});
 };
 $('routine').oninput=e=>{
-  if(e.target===field('hour'))return;
+  if(!e.target.id.startsWith('r-'))return;
+  if(e.target===field('hour'))return batchControls();
   if(e.target===field('login') && field('login').checked)field('friend').checked=true;
+  if(e.target===field('event'))stages();
   batchFields();invalidate();
   if(e.target===field('kind')&&online)batchState();
 };
-field('event').onchange=()=>{stages();trackRoutine();};
 field('stage').onchange=stageDetails;
 
 // Recruitment IDs are public. No live nickname, login or user identifier

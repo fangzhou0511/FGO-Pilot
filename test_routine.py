@@ -90,6 +90,28 @@ class Isolated(unittest.TestCase):
 
 
 class RoutineAPI(Isolated):
+    def test_single_run_keeps_both_default_and_daily_schedule(self):
+        self.post('routine_save',routine={'stockpile':True})
+        self.arm(login=True)
+        saved=server.read(self.schedule)
+        self.post('routine_start',routine=QP)
+        self.assertEqual(server.read(self.batch)['config'],routine.validate(QP))
+        self.assertEqual(server.snapshot()['routine'],routine.validate(dict(stockpile=True)))
+        self.assertEqual(server.read(self.schedule),saved)
+        self.assertEqual(server.snapshot()['today']['items'],[])
+
+    def test_preview_matches_run_order_and_available_budget(self):
+        cfg=dict(QP,launch=True,login=True,friend=True,daily=True,weekly=True,tickets=True,store_ap=True)
+        plan=self.post('preview',routine=cfg)['plan']
+        self.assertEqual(plan['order'],['launch','login','friend','farm','weekly','daily','tickets','store_ap'])
+        self.assertEqual((plan['extraRuns'],plan['remainingRuns']),(2,0))
+        self.assertTrue(any('无法再追加' in warning for warning in plan['warnings']))
+        with patch.object(planner,'plan',return_value=dict(ok=True,warnings=[],tasks=[
+                dict(runs=8,available_today=False),dict(runs=1)])):
+            plan=self.post('preview',routine=cfg)['plan']
+        self.assertEqual((plan['extraRuns'],plan['remainingRuns']),(1,1))
+        self.assertFalse(any('无法再追加' in warning for warning in plan['warnings']))
+
     def test_save_page_merges_only_its_fields(self):
         old=settings.load()
         settings.write(dict(old,party=7))
@@ -254,6 +276,46 @@ class RoutineAPI(Isolated):
 
 
 class Schedule(Isolated):
+    def test_rearm_and_toggle_keep_todays_reservation_per_device(self):
+        self.arm()
+        self.assertEqual(server.snapshot()['schedule']['next'],'今天空闲时补跑')
+        server.scheduled_tick(NOW)
+        self.arm(weekly=True)
+        server.scheduled_tick(NOW)
+        self.assertEqual(server.snapshot()['schedule']['next'],'明天 04:00')
+        self.post('schedule_off')
+        self.assertEqual(server.snapshot()['schedule']['next'],'未启用')
+        self.assertTrue(server.snapshot()['schedule']['ranToday'])
+        self.arm()
+        server.scheduled_tick(NOW)
+        self.start.assert_called_once()
+        with patch.object(devices,'current',return_value=dict(self.device,serial='emulator-5570')):
+            self.assertTrue(server.snapshot()['schedule']['paused'])
+            self.assertFalse(server.snapshot()['schedule']['ranToday'])
+            self.arm()
+            self.assertFalse(server.snapshot()['schedule']['ranToday'])
+            server.scheduled_tick(NOW)
+        self.arm()
+        server.scheduled_tick(NOW)
+        self.assertEqual(self.start.call_count,2)
+        self.assertTrue(server.snapshot()['schedule']['ranToday'])
+        routine.datetime.now.return_value=NOW+timedelta(days=1)
+        self.assertFalse(server.snapshot()['schedule']['ranToday'])
+        server.scheduled_tick(NOW+timedelta(days=1))
+        self.assertEqual(self.start.call_count,3)
+
+    def test_schedule_next_label_uses_local_date_and_game_day(self):
+        self.post('schedule',routine={'login':True},hour=6)
+        self.assertEqual(server.snapshot()['schedule']['next'],'今天 06:00')
+        server.scheduled_tick(NOW+timedelta(hours=2))
+        self.assertEqual(server.snapshot()['schedule']['next'],'明天 06:00')
+        routine.datetime.now.return_value=NOW+timedelta(days=1,seconds=-1)
+        self.assertTrue(server.snapshot()['schedule']['ranToday'])
+        self.assertEqual(server.snapshot()['schedule']['next'],'今天 06:00')
+        self.paused.touch()
+        self.assertEqual(server.snapshot()['schedule']['next'],'已暂停')
+        self.assertEqual(self.start.call_count,1)
+
     def test_schedule_only_repeats_opted_in_steps(self):
         for hour in (3,24,4.0,'4',True,None):
             self.post('schedule', routine={'login':True}, hour=hour, status=400)
@@ -364,6 +426,35 @@ class Schedule(Isolated):
 
 
 class BatchBoundaries(Isolated):
+    def test_malformed_history_does_not_hide_controls_or_create_completions(self):
+        for old in ('invalid',{'entry':None},{'entry':{'kind':'friend','status':'已完成'}}):
+            save(self.local/'routine_today.json',dict(day=routine.day(),devices={self.device['serial']:old}))
+            self.assertEqual(server.snapshot()['today']['items'],[])
+
+    def test_today_consolidates_runs_without_guessing_results_or_crossing_devices(self):
+        b=self.new_batch(dict(login=True,launch=True))
+        server.worker=SimpleNamespace(poll=lambda: None)
+        entry,=server.snapshot()['today']['items']
+        self.assertEqual((entry['kind'],entry['status']),('launch','进行中'))
+        b.launched('启动成功')
+        server.worker=None
+        launch,login=server.snapshot()['today']['items']
+        self.assertEqual((launch['status'],login['status']),('已完成','待核实'))
+        b.finished('模拟失败')
+        self.assertEqual(server.snapshot()['today']['items'][-1]['status'],'失败')
+        self.new_batch(dict(friend=True)).finished('','手动接管')
+        self.assertEqual(server.snapshot()['today']['items'][-1]['status'],'已停止')
+        self.new_batch(dict(login=True)).finished('','临时停止')
+        items=server.snapshot()['today']['items']
+        self.assertEqual([i['kind'] for i in items],['launch','friend','login'])
+        self.assertEqual(items[-1]['detail'],'临时停止')
+        with patch.object(devices,'current',return_value=dict(self.device,serial='emulator-5570')):
+            self.assertFalse(server.snapshot()['today']['items'])
+        self.assertEqual(server.snapshot()['today']['items'],items)
+        routine.datetime.now.return_value=NOW+timedelta(days=1)
+        b.finished('过期结果')
+        self.assertFalse(server.snapshot()['today']['items'])
+
     def new_batch(self, cfg):
         self.post('routine_start', routine=cfg)
         session = new_session(self.local)
@@ -389,6 +480,8 @@ class BatchBoundaries(Isolated):
             batch.sent('下一步')
             self.assertEqual(server.snapshot()['report']['done'], n)
         self.assertEqual(batch.left, 0)
+        entry,=server.snapshot()['today']['items']
+        self.assertEqual((entry['kind'],entry['status'],entry['detail']),('farm','已完成','结算 2/2 次'))
         self.assertFalse(batch.allow('指定关卡'))
         self.assertFalse(batch.allow('开始战斗'))
 

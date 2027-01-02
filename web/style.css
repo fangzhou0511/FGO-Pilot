@@ -57,7 +57,7 @@ nav a.modified[aria-current]:before{background:#a96415}
 #connection{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:8px;padding:4px 6px}
 #routine #planList:empty{display:none}
 #routine [data-run-area]{scroll-margin-block:80px 16px}
-/* Only secondary views scroll above the emergency stop. No floating overlay. */
+/* Small windows and running tasks have a separate row below the scroll area. */
 main>#runDock{margin-top:14px}
 body:has(main>#runDock.hasRun){display:flex;flex-direction:column;height:100dvh}
 body:has(main>#runDock.hasRun) aside{flex:none}
@@ -68,6 +68,57 @@ main:has(>#runDock.hasRun)>section{
 }
 main:has(>#runDock.hasRun)>section:focus-visible{outline:2px solid #adbedc;outline-offset:1px}
 main:has(>#runDock.hasRun)>section>header{margin-top:0}
+main:has(>#runDock.hasRun)>section{grid-auto-rows:max-content}
+main>#runDock.hasRun{flex:none;align-self:flex-start}
+#deviceHealth,.guideLink{font-size:13px}
+.guideLink{display:inline-block;margin-left:12px}
+.deviceCheck,.nextLine{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.deviceCheck{border-top:1px solid var(--border);padding-top:12px}
+.nextLine{margin-left:4px;overflow-wrap:anywhere}
+.openPlans{font-size:13px;padding:6px 12px;min-height:34px;color:var(--blue)}
+aside .simpleSwitch{flex:none;display:flex;flex-direction:row;justify-content:space-between;
+  gap:6px;align-items:center;padding:8px 14px;color:#ecebfa;font-size:13px;cursor:pointer}
+.simpleSwitch input{cursor:pointer;appearance:none;width:30px;height:18px;background:#757b9d;border-radius:20px;
+  display:grid;align-items:center;padding:0 3px}
+.simpleSwitch input:before{content:'';height:12px;width:12px;border-radius:50%;background:white}
+.simpleSwitch input:checked{background:#fed89e}
+.simpleSwitch input:checked:before{background:#574260;justify-self:end}
+body.simple .advanced-only,body.simple #home .timeline li:nth-child(n+4),
+body.simple #home .shortcuts small,body.simple #team .inlineHelp,body.simple #safe article:first-of-type p,
+body.simple #supports .supportIntro p,body.simple #routine #dataHint:not(.warning),
+body.simple #task .switch small,body.simple #task .taskRoute{display:none}
+body.simple #task:not(.customEnemy) .enemyOptions:not([open]),
+body.simple #task:not(.customBonus) .taskBonus:not([open]){display:none}
+body.simple main>section{gap:12px}
+body.simple #task .fields,body.simple #safe .fields{gap:9px}
+dialog{width:min(490px,94vw);max-height:88dvh;padding:22px;border:1px solid var(--border);border-radius:18px;
+  color:var(--ink);background:var(--paper);box-shadow:0 12px 48px #2520362b;overflow-wrap:anywhere}
+dialog::backdrop{background:#27243d59}
+dialog .actions{justify-content:flex-end}
+#library{width:min(580px,94vw)}
+#libraryHelp,#libraryNotice{font-size:13px;margin-top:9px}
+#libraryNotice.error{color:#ad3949}
+#planForm,.planRow{display:grid;align-items:center;gap:10px;grid-template-columns:minmax(0,1fr) auto}
+#planForm{margin-block:16px 8px}
+#libraryList{max-height:45dvh;overflow:auto}
+.planRow{grid-template-columns:minmax(0,1fr) auto auto;padding:13px 0;border-bottom:1px solid var(--border)}
+.planRow small{display:block}
+.planRow button,#libraryClose{font-size:13px;min-height:32px;padding:5px 10px;color:var(--blue)}
+.planRow button:last-child{color:#9e4655}
+@media(max-width:890px){
+  aside .simpleSwitch{position:absolute;right:90px;top:19px;padding-inline:4px;font-size:12px}
+}
+@media(max-width:385px){
+  aside .simpleSwitch{right:94px;gap:4px;padding-inline:0}
+  aside .brand{gap:4px;font-size:17px}
+  dialog{padding:14px}
+  .planRow{gap:5px}
+}
+@media(max-width:960px),(max-height:720px){
+  main>#runDock.hasRun{margin-top:8px;gap:6px 10px}
+  main>#runDock #connection,main>#runDock #deviceHealth{font-size:12px}
+  main>#runDock button{padding-inline:12px}
+}
 main{margin-left:var(--side);padding:26px clamp(18px,3vw,60px) 36px;max-width:1560px}
 header,.actions,.bar,.toolbar,.inline,.safe{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .bar{justify-content:space-between}
@@ -140,13 +191,6 @@ legend{margin-bottom:8px}
 #slots button,.name{padding:0;background:none;border:0;color:var(--blue);font-weight:600;min-height:28px;text-align:left;justify-self:start}
 #recommended{padding:15px 18px;border-radius:12px;background:#eaf2ff;overflow-wrap:anywhere}
 #recommended button{margin:10px 0 0}
-.table{overflow:auto}
-table{width:100%;min-width:710px;border-collapse:collapse;text-align:left}
-th{white-space:nowrap;background:var(--bg);font-size:13px;color:var(--muted)}
-th,td{padding:11px 10px;border-bottom:1px solid var(--border)}
-td select,td button{min-height:34px;padding:4px 7px}
-td small{display:block}
-td input{vertical-align:middle}
 .unitIdentity{display:flex;align-items:center;gap:12px;min-width:204px}
 .unitIdentity .name{line-height:1.45;overflow-wrap:anywhere}
 .unitIdentity small{font-size:12px;letter-spacing:.04em}
@@ -246,8 +290,6 @@ label.offer{position:relative;display:flex;flex-flow:column;align-items:stretch;
 .offerResult{border-top:1px solid var(--border);margin-top:auto;padding-top:8px;font-weight:600;color:#194f88}
 @media(max-width:680px){.supportCount,.supportTools .primary{width:100%}.supportFilters{grid-template-columns:1fr}.supportTools strong{width:100%}.supportIntro h2{font-size:18px}.supportTools .actions{gap:8px}}
 
-#roster td:nth-child(8){min-width:144px}
-#roster td:nth-child(8) input,#roster td:nth-child(8) select{display:block;width:100%;margin:3px 0}
 #bondResult button{margin:4px}
 
 /* Task navigation and daily planner */
@@ -375,4 +417,111 @@ label.offer{position:relative;display:flex;flex-flow:column;align-items:stretch;
   #home #progress{width:100%}
   #home .battleRecord summary span{font-size:12px}
   #home .battleRecord:not([open]) .waveStatus{display:none}
+}
+
+/* Roster */
+#team .fields,#safe .fields{gap:13px}
+#warehouse{container-type:inline-size;scroll-margin-top:94px}
+@media(max-width:680px){#warehouse{scroll-margin-top:138px}}
+#warehouse .toolbar{gap:8px}
+#warehouse .actions{gap:8px}
+#warehouse .actions button{min-height:35px;padding:6px 11px;font-size:13px}
+.rosterViews{display:flex;gap:2px;padding:2px;background:#efedf6;border-radius:12px}
+.rosterViews button{background:none;border-color:transparent;color:var(--muted);box-shadow:none}
+.rosterViews [aria-pressed=true]{background:var(--paper);color:var(--blue);box-shadow:0 1px 3px #34355724;border-color:#dedcef}
+.rosterViews .icon{width:15px;height:15px}
+#roster{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr);font-size:13px}
+#roster li:not(.empty){
+  min-width:0;display:grid;align-items:center;gap:14px;padding:12px 0;
+  grid-template-columns:minmax(0,1fr) 96px 175px 62px;
+  grid-template-areas:"unit rules bond pick";border-top:1px solid var(--border);
+}
+#roster li:last-child{border-bottom:1px solid var(--border)}
+#roster .unitIdentity{grid-area:unit;min-width:0;overflow-wrap:anywhere}
+#roster .unitIdentity>div{min-width:0}
+#roster .name{font-size:14px;min-height:23px}
+#roster small{display:block;font-size:12px;letter-spacing:normal}
+#roster .classBadge{display:grid;place-items:center;font-family:serif;font-size:22px;color:#72576a}
+#roster input[type=number],#roster select{width:100%;min-height:35px;padding:5px 7px;border-radius:9px}
+.unitRules{grid-area:rules;display:grid;gap:5px}
+.unitRules .inline{gap:6px;cursor:pointer}
+.unitBond{grid-area:bond;display:grid;grid-template-columns:minmax(0,1fr) 73px;gap:5px;align-self:stretch;align-content:start}
+.unitBond small{grid-column:1/-1}
+.unitBond small:last-child{color:var(--blue)}
+.rosterPick{grid-area:pick;min-height:36px;padding:6px;color:var(--blue)}
+.inTeam .rosterPick{background:#f0f3ff;border-color:#cbd4ee}
+#roster[data-view=grid]{grid-template-columns:repeat(auto-fill,minmax(min(100%,158px),1fr));gap:10px}
+#roster .empty{grid-column:1/-1}
+#roster[data-view=grid] li:not(.empty){
+  grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;grid-template-areas:"unit" "pick";
+  border:1px solid var(--border);border-radius:14px;padding:12px 10px;gap:9px;
+}
+#roster[data-view=grid] li.inTeam{background:#f5f7ff;border-color:#a4b5db}
+#roster[data-view=grid] .unitIdentity{flex-direction:column;text-align:center;align-self:start;gap:8px}
+#roster[data-view=grid] .portrait{width:min(100%,126px);height:auto;aspect-ratio:2/1}
+#roster[data-view=grid] .name{text-align:center}
+#roster[data-view=grid] .rosterPick{width:100%}
+@container(max-width:642px){
+  #roster[data-view=list] li:not(.empty){
+    grid-template-columns:minmax(0,1fr) 68px;
+    grid-template-areas:"unit pick" "rules rules" "bond bond";gap:8px;
+  }
+  #roster .unitRules{grid-template-columns:96px minmax(0,1fr) 80px;align-items:center;gap:8px}
+  #roster .unitBond{grid-template-columns:96px minmax(0,1fr) 80px;gap:8px;align-items:center}
+  #roster .unitBond small:first-child{grid-column:auto}
+  #roster .unitBond small:empty{display:none}
+}
+@container(max-width:350px){
+  #roster[data-view=list] li:not(.empty){grid-template-areas:"unit unit" "rules rules" "bond bond" "pick pick"}
+  #roster .unitRules,#roster .unitBond{grid-template-columns:minmax(0,1fr) 85px;gap:5px}
+  #roster .unitRules small,#roster .unitBond small:first-child{grid-column:1/-1}
+  #warehouse .actions button{padding-inline:8px}
+  #warehouse .toolbar>*{flex:1 1 auto}
+}
+#safe .pair:has(#burnOptions[hidden]){grid-template-columns:minmax(0,1fr)}
+#safe #burnWarning{padding:10px 13px;color:#8d491c;background:#fff3da;border-radius:10px}
+
+/* Daily */
+#routine{gap:14px}
+#routine .card{padding:17px 19px}
+#routine .stack{gap:11px}
+#routineSetup,#dailyTracking{gap:14px;align-items:start}
+#routineSetup>.card,#dailyTracking>.card{height:auto}
+#routine label.dailyField,#dailyBudget:has(#runsPicker[hidden]) label:last-child{
+  display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:14px
+}
+#dailyBudget:has(#runsPicker[hidden]){grid-template-columns:minmax(0,1fr)}
+#dailyBudget:has(#runsPicker[hidden]) input{width:100px;justify-self:end}
+#cycles{grid-template-columns:repeat(2,minmax(0,1fr))}
+#cycles label{padding:8px;gap:7px;font-weight:500;cursor:pointer}
+#cycles #storeCap,#cycles #storeKeep,#ticketCost{grid-column:1/-1}
+#ticketCost,#routineSummary.needsInput{color:#82521e;background:#fff5dd;border-radius:9px;padding:8px 11px}
+#routineSummary,#stockHint{font-size:13px;padding:10px 12px;line-height:1.65}
+#stockHint ol{padding-left:20px}
+#stockHint li+li{margin-top:7px}
+#stockHint strong{display:block;border-top:1px solid #dce2f2;color:#16715c;margin-top:10px;padding-top:9px}
+#routine #planList .line:first-child{margin-top:0}
+#routine #planMeta{color:var(--ink)}
+#dailyTracking .schedulePanel:not([open]) summary{margin-bottom:0}
+#todayItems{display:grid;gap:8px}
+.dailyRecord{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.dailyRecord time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dailyRecord small{grid-column:2/-1}
+.dailyRecord strong{font-size:13px;color:var(--blue)}
+.dailyRecord[data-result="已完成"] strong{color:#177059}
+.dailyRecord[data-result="已跳过"] strong{color:var(--muted)}
+.dailyRecord:is([data-result="失败"],[data-result="待核实"]) strong{color:#a44235}
+@media(min-width:740px){
+  #routineSetup,#dailyTracking{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1020px){
+  #routine .card{padding:14px}
+  #cycles label{font-size:13px;padding:7px 6px;gap:5px}
+}
+@media(max-width:739px){
+  #routineSetup,#dailyTracking{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:410px){
+  #cycles{grid-template-columns:minmax(0,1fr)}
+  #routine label.dailyField{grid-template-columns:minmax(0,1fr);gap:6px}
 }

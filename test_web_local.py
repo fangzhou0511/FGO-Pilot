@@ -34,8 +34,39 @@ def run():
         stop.write_text("previous stop",encoding="ascii")
         stamp=server.stop_stamp(root)
         command = server.command
+        # History belongs to the run, not the current settings or the latest marker.
+        from session_state import save
+        save(root/'status.json',dict(quest='A',reason='检查队伍',updated=10))
+        save(root/'local'/'farm.json',dict(quest='B',runs=3,done=1))
+        server.settings.write(dict(mode='farm',quest='B',runs=3))
+        snapshot=server.snapshot()
+        assert snapshot['status']['quest']=='A' and 'farm' not in snapshot['status']
+        assert snapshot['farmJob']['done']==1 and not snapshot['farmReason']
+        server.settings.write({})
+        save(root/'local'/'operation.json',dict(activity='扫码',updated=11))
+        assert not server.snapshot()['status'].get('quest')
+        # Invalid names, page cross-writes, races and invalid settings are rejected.
+        def rejects(**args):
+            try:command(args)
+            except ValueError:return
+            raise AssertionError(args)
+        task={key:server.settings.DEFAULT[key] for key in server.settings.PAGES['task']}
+        args=dict(action='plan_put',scope='task',name='推进主线',plan=task,revision='')
+        rejects(**{**args,'scope':'safe'})
+        rejects(**{**args,'name':'  '})
+        rejects(**{**args,'plan':dict(task,apples=['gold'])})
+        rejects(**{**args,'plan':dict(task,mode='farm')})
+        revision=command(args)['revision']
+        rejects(**args)
+        rejects(action='plan_remove',scope='task',name=args['name'],revision='')
+        command(dict(action='plan_remove',scope='task',name=args['name'],revision=revision))
+        rejects(action='ui_pref',key='roster',value='unknown')
+        rejects(action='ui_pref',key='simple',value=1)
+        assert not server.snapshot()['routine'] and server.settings.load()==server.settings.DEFAULT
         def guarded(body):
             action = body.get("action")
+            if action in {'plan_list','plan_put','plan_remove','ui_pref'}:
+                return command(body)
             if action not in {"save_page", "recommend", "rename", "catalog", "preview", "routine_save", "guide_preview", "guide_update", "follow_apply"}:
                 raise ValueError("no game input")
             sent.append(action)
@@ -66,6 +97,29 @@ def run():
         document.querySelector("#task .pageSave").click();
         for(let i=0;i<50&&state.config.quest!=="fake quest";i++) await new Promise(r=>setTimeout(r,100));
         check(!dirty&&state.config.quest==="fake quest","save");
+        check(document.querySelector("[data-command=start]").disabled,"unmarked farm");
+        setUiPref("simple",true);
+        rosterView("grid");
+        await prefWrites;
+        await refresh();
+        check(state.ui.simple&&state.ui.roster==="grid","persistent UI preferences");
+        $("simpleMode").click();
+        rosterView("list");
+        await prefWrites;
+        await openLibrary("task");
+        check($("library").open&&!$("planSave").disabled,"open library");
+        $("planName").value="演示 <img>";
+        await $("planForm").onsubmit({preventDefault(){}});
+        check(!$("libraryList").querySelector("img")&&$("libraryList").textContent.includes("<img>"),"literal saved name");
+        $("libraryClose").click();
+        draft.quest="other";
+        changed(true);
+        await openLibrary("task");
+        const use=$("libraryList").querySelector("button").onclick();
+        check($("confirm").open,"confirm draft replacement");
+        $("confirm").close("accept");
+        await use;
+        check(!edited("task")&&draft.quest==="fake quest"&&!$("library").open,"task library round trip");
         editUnit(state.roster[0]);
         for(const [key,value] of Object.entries({name:"test",role:"aoe",class_name:"saber",cost:"16"}))
           $("editForm").elements[key].value=value;
@@ -96,12 +150,29 @@ def run():
         await batchAction("routine_save");
         check(state.routine.store_ap&&state.routine.store_limit===0,"store until AP insufficient");
         check(state.routine.runs===2&&state.routine.daily,"batch profile");
+        await openLibrary("routine");
+        check(!$("libraryList").querySelector("button"),"independent daily library");
+        $("planName").value="演示 QP";
+        await $("planForm").onsubmit({preventDefault(){}});
+        check($("libraryList").textContent.includes("演示 QP"),"save named routine");
+        $("libraryClose").click();
         field("preset").value="stockpile";
         field("preset").dispatchEvent(new Event("input",{bubbles:true}));
         await batchAction("preview");
         check(batchProof&&$("planMeta").textContent.includes("不吃苹果"),"stockpile preview");
         await batchAction("routine_save");
         check(!routineDirty&&state.routine.stockpile&&state.routine.kind==="none"&&state.routine.store_limit===0,"stockpile save");
+        await openLibrary("routine");
+        await $("libraryList").querySelector("button").onclick();
+        check(routineDirty&&!batchProof&&readBatch().resource==="QP"&&state.routine.stockpile,"apply only to draft");
+        check(draft.train_ids[0]==="qa"&&state.config.quest==="fake quest","other pages unchanged");
+        await openLibrary("routine");
+        const del=$("libraryList").querySelector("button:last-child").onclick();
+        $("confirm").close("accept");
+        await del;
+        check(!$("libraryList").querySelector("button"),"remove named routine");
+        $("libraryClose").click();
+        await applyRoutineDraft(state.routine);
         field("preset").value="custom";
         field("preset").dispatchEvent(new Event("input",{bubbles:true}));
         $("guideExample").click();

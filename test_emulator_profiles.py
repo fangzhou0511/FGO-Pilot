@@ -57,6 +57,19 @@ class Profiles(unittest.TestCase):
         if argv==[self.adb,'devices','-l']:return self.online
         self.fail('Unexpected query')
 
+    def test_foreground_check_is_read_only_and_uses_selected_transport(self):
+        target=[self.adb,'-t','1','shell','dumpsys','window']
+        for window,expected in [('com.bilibili.fatego/Unity',True),
+                                ('other.com.bilibili.fatego/Main',False),('null',None)]:
+            self.query.side_effect=lambda args: ('mCurrentFocus=Window{123 u0 '+window+'}'
+                                            if args==target else self.fake_query(args))
+            result=ep.check_foreground()
+            self.assertTrue(result['connected'])
+            self.assertIs(result['foreground'],expected)
+        self.online=''
+        self.assertFalse(ep.check_foreground()['connected'])
+        self.assertFalse(ep.PROFILE.exists())
+
     def test_discover_no_writes_and_persist(self):
         result=ep.discover()
         self.assertEqual(result['warnings'],[])

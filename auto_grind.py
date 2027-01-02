@@ -2829,10 +2829,13 @@ def main():
   launched=launch(stop,info)
   if not launched['ok']:
    session.finish('' if stop.is_set() else launched['message'],stop_note=stop_note)
+   farm.finished(session.reason,stop_note)
    return
+  farm.launched(launched['message'])
  try:reconnect()
  except ValueError as exc:
   session.finish(str(exc))
+  if batch:farm.finished(session.reason)
   return
  except (OSError,subprocess.SubprocessError):info('等待 ADB 连接')
  fruit.permitted={settings.APPLES[k] for k in cfg['apples']}
@@ -3302,6 +3305,7 @@ def main():
    stop.wait(8)
  if game_touch is not None:game_touch.close()
  session.finish(exit_reason,stop_note=stop_note)
+ if batch:farm.finished(exit_reason,stop_note)
  if exit_reason=='战败' and not batch and not farm.enabled and session.state.get('activity')=='战败':
   try:
    from roster import Roster

@@ -21,6 +21,7 @@ class Storage(unittest.TestCase):
         d=self.s.decide(self.base,None,0)
         if ap<40+reserve:
             self.assertEqual(d.status,'done')
+            self.assertEqual(d.outcome,'已跳过')
             return
         self.send(d,0)
         self.send(self.s.decide(self.base+self.listing,None,2),2)
@@ -43,7 +44,8 @@ class Storage(unittest.TestCase):
             self.assertEqual(d.action[1],546 if n<3 else 488)
             self.send(d,n*2+2)
             self.assertFalse(self.s.decide(self.offer(n),None,n*2+3).action)
-        self.assertEqual(self.s.decide(self.base[:2]+[('行动力7/133',146,405)],None,11).status,'done')
+        result=self.s.decide(self.base[:2]+[('行动力7/133',146,405)],None,11)
+        self.assertEqual((result.status,result.outcome),('done','已完成'))
 
     def test_limits(self):
         for limit,reserve,stock in [(1,0,3),(3,80,3),(0,0,1)]:

@@ -219,6 +219,7 @@ class BatchTests(unittest.TestCase):
         self.assertIsNone(b.task)
         self.assertEqual((b.left,b.report['done']),(12,0))
         self.assertFalse(b.path.exists())
+        self.assertEqual(routine.today(self.folder,'')['items'][-1]['status'],'待核实')
 
     def test_all_done_blocks_replanning_from_an_earlier_page(self):
         # The recognizer retains all pages for reporting. Obsolete partial
@@ -250,6 +251,7 @@ class BatchTests(unittest.TestCase):
                 self.step((rows,image),'查看'+label+'任务')
                 with patch('routine_run.follow_up',return_value=([],'')) as plan:
                     self.assertEqual(self.decide((rows,image)),([],DONE))
+                self.assertEqual(routine.today(self.folder,'')['items'][-1]['status'],'已完成')
                 plan.assert_not_called()
                 self.assertFalse(b.path.exists())
 
@@ -296,6 +298,8 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(self.decide(HOME),([],DONE))
         self.assertTrue(any('次数上限' in n for n in b.notes))
         self.assertEqual(b.report['done'],1)
+        entry,=routine.today(self.folder,'')['items']
+        self.assertEqual((entry['status'],entry['detail']),('已跳过','本轮战斗次数已用完'))
         self.assertFalse(b.allow('指定关卡'))
 
     def test_gate_popup_and_wrong_ap_do_not_start_a_farm(self):
@@ -344,6 +348,7 @@ class BatchTests(unittest.TestCase):
         self.assertFalse(reward.receipt.exists())
         self.assertEqual(self.decide([('兑换完成',383,91),('呼符×5',380,221),('关闭',383,320)]),([],DONE))
         self.assertTrue(reward.receipt.exists())
+        self.assertEqual(routine.today(self.folder,'')['items'][-1]['status'],'已完成')
         self.assertEqual(b.report['done'],0)
         self.start(login=True)
         actions,reason=self.decide([('礼物盒',700,19),('累计登录100天',355,115),('领取',474,313)])

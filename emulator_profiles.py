@@ -251,6 +251,26 @@ def instance(profile):
     return row
 
 
+def check_foreground():
+    """Read the already connected target only. No reconnect, launch or input."""
+    profile=current()
+    result=dict(index=profile['index'],serial=profile['serial'],connected=False,foreground=None)
+    if profile['manager'] and not instance(profile)['running']:
+        return result
+    adb=executable(profile['adb'])
+    online=connected(adb)
+    if profile['serial'] not in online:
+        return result
+    transport=online[profile['serial']]
+    target=['-t',transport] if transport else ['-s',profile['serial']]
+    text=_query([adb,*target,'shell','dumpsys','window'])
+    match=re.search(r'mCurrentFocus=.*?(?<![\w.])([\w.]+)/',text)
+    if current()!=profile:
+        raise ValueError('所选设备已改变，请重新核对')
+    result.update(connected=True,foreground=match.group(1)=='com.bilibili.fatego' if match else None)
+    return result
+
+
 def discover(adb='',manager=''):
     warnings=[]
     try:

@@ -46,6 +46,9 @@ const testCode=async function(){
     const where=el=>el.getBoundingClientRect();
     assert(window.scrollY<2,'initial section scroll '+window.scrollY);
     const nav=document.querySelector('nav'), side=document.querySelector('aside');
+    const mode=where(document.querySelector('.simpleSwitch'));
+    if(innerWidth<=890)assert(mode.right<=where(art).left&&mode.left>=where(document.querySelector('.brand')).right,'mode toggle overlaps illustration or brand');
+    else assert(mode.top>=where(nav).bottom&&(!where(art).height||mode.bottom<=where(art).top),'mode toggle overlaps navigation or drawing');
     assert(!side.querySelector('button')&&$('runDock').closest('main'),'run controls must follow the page cards, not the sidebar');
     assert(nav.querySelector('a[href="#log"]').previousElementSibling.hash==='#devices','emulator directly above log');
     if(window.innerWidth>890){
@@ -72,7 +75,16 @@ const testCode=async function(){
       const before=daily?($('planList').childElementCount?$('planList'):$('planMeta')):document.querySelector('#task .taskSetup');
       const start=document.querySelector(daily?'[data-batch=routine_start]':'[data-command=start]');
       const box=where(before), rect=where(start), gap=rect.top-box.bottom;
-      assert(start.closest('section')===$(current)&&where(stop).left>=rect.right&&Math.abs(rect.top-where(stop).top)<3,'actions share a row');
+      assert(where(stop).left>=rect.right&&Math.abs(rect.top-where(stop).top)<3,'actions share a row');
+      if(innerWidth<=960||innerHeight<=720||state.status.running){
+        const section=$(current), viewport=where(section);
+        assert(start.closest('main')&&!start.closest('section')&&viewport.bottom<=rect.top+1&&rect.bottom<=innerHeight,'separate run row must stay visible');
+        section.scrollTop=section.scrollHeight;
+        assert(where(section.lastElementChild).bottom<=rect.top+1&&where(start).top===rect.top,'scroll to end without covering cards');
+        section.scrollTop=0;
+        return;
+      }
+      assert(start.closest('section')===$(current),'start belongs to settings');
       assert(Math.abs(rect.left-box.left)<2&&gap>=0&&gap<32,'run buttons just below and aligned with cards '+current+' gap '+gap);
       assert(getComputedStyle($('runDock')).position==='static','buttons scroll with settings');
       if(daily)assert($('previewTitle').parentElement.contains(start),'run within daily review');
@@ -80,7 +92,7 @@ const testCode=async function(){
     if(current==='task'||current==='routine')checkRunRow();
     else if(current==='devices'){
       const launch=document.querySelector('[data-batch=launch]');
-      assert(launch.parentElement.firstElementChild===launch&&launch.parentElement.contains(stop),'device controls in card');
+      assert(launch.parentElement.firstElementChild===launch&&where(stop).bottom<=innerHeight,'device controls accessible');
     }else if(demo){
       assert(where(stop).width>0&&where(stop).left<innerWidth/2&&where(stop).bottom<=innerHeight,'accessible stop on running pages');
       assert(where($(current)).bottom<=where(stop).top,'stop must not cover the active page');
@@ -110,6 +122,19 @@ const testCode=async function(){
       for(const section of all('main > section')){
         section.hidden=false;
         assert(document.documentElement.scrollWidth<=window.innerWidth,'overflow '+section.id);
+        if(section.id==='team'){
+          // The page used to fit while the table itself clipped its rightmost fields.
+          const host=$('roster');
+          for(const view of ['list','grid','list']){
+            document.querySelector('[data-roster-view="'+view+'"]').click();
+            assert(host.dataset.view===view&&host.scrollWidth<=host.clientWidth+1,'roster overflow '+view);
+            assert(all('#roster .rosterPick').every(b=>where(b).width&&where(b).right<=where(host).right+1),'team action reachable');
+            if(view==='list'){
+              const rank=host.querySelector('select[aria-label$="羁绊优先级"]');
+              assert(where(rank).width&&where(rank).right<=where(host).right+1,'bond priority clipped');
+            }
+          }
+        }
         section.hidden=section.id!==current;
       }
       if(current==='task') {
@@ -122,9 +147,21 @@ const testCode=async function(){
         checkRunRow();
         const picker=$('farm').querySelector('details'), top=where($('runDock')).top;
         picker.open=true;
-        assert(where($('runDock')).top>top,'actions must follow expanded options');
+        assert(where($('runDock')).top>=top&&where($('runDock')).bottom<=innerHeight,'live controls must stay visible when expanding options');
         checkRunRow();
         picker.open=false;
+      }
+      if(current==='routine'&&innerWidth>=1200){
+        // Documentation fixture: no account, real profile or network requests.
+        $('quickStock').onclick();
+        present({...state,status:{running:false,quest:'示例日常',routine:true},
+          schedule:{enabled:true,hour:6,next:'明天 06:00',ranToday:true,config:{stockpile:true,limit:12}},
+          today:{items:[{name:'免费友情十连',status:'已完成',time:'06:02'},
+            {name:'每周任务',status:'已跳过',detail:'本周任务已完成',time:'06:04'},
+            {name:'每日任务',status:'已完成',time:'06:11'}]}});
+        renderPlan({steps:['launch','login','friend','weekly','daily','store_ap'],tasks:[],needs:[],warnings:[],ok:true},readBatch());
+        assert(document.querySelector('[data-batch=routine_start]').disabled,'demo daily remains read only');
+        checkRunRow();
       }
     }else{
       present({...state,preview:true,previewAt:Date.now()/1000-61});
@@ -157,7 +194,15 @@ const testCode=async function(){
       document.querySelector('[name=mode][value=farm]').click();
       history.replaceState(null,'','#routine');
       navigation();
-      assert(edited('task')&&draft.mode==='farm'&&!document.querySelector('[data-batch=schedule]').disabled,'farm draft must not block routine');
+      const dailyEnabled=op=>!document.querySelector('[data-batch="'+op+'"]').disabled;
+      assert(!dailyEnabled('routine_save')&&!dailyEnabled('schedule')&&$('goPreview').disabled,'empty daily selection');
+      const toggleDaily=(key,on)=>{field(key).checked=on;field(key).dispatchEvent(new Event('input',{bubbles:true}));};
+      toggleDaily('launch',true);
+      assert(!dailyEnabled('schedule')&&$('goPreview').disabled,'launch alone is not a daily task');
+      toggleDaily('weekly',true);
+      assert(edited('task')&&draft.mode==='farm'&&dailyEnabled('schedule')&&dailyEnabled('routine_save')&&!$('goPreview').disabled,'farm draft must not block routine');
+      toggleDaily('weekly',false);
+      toggleDaily('launch',false);
       assert(document.querySelector('[data-command=start]').hidden&&!document.querySelector('[data-batch=routine_start]').hidden,'daily controls');
       checkRunRow();
       draft.apples=['gold'];
@@ -170,12 +215,41 @@ const testCode=async function(){
       $('quickStock').click();
       assert(routineDirty&&document.querySelector('nav a[href="#routine"]').classList.contains('modified'),'daily draft indicator');
       assert(readBatch().stockpile&&$('cycles').hidden&&$('kindPicker').hidden,'guided stockpile');
+      assert(!$('goPreview').disabled&&dailyEnabled('schedule')&&$('stockHint').textContent.includes('不吃苹果'),'stockpile ready');
       field('preset').value='custom';
       batchFields();trackRoutine();
       assert(!routineDirty,'daily draft restored');
       field('kind').value='event';
       assert(readBatch(true).kind==='none','daily schedule ignores incomplete bonus target');
+      toggleDaily('weekly',true);
+      assert(dailyEnabled('schedule')&&$('goPreview').disabled,'incomplete extra target only blocks manual run');
       field('kind').value='none';
+      toggleDaily('weekly',false);
+      await applyRoutineDraft({kind:'none',login:true,weekly:true,daily:true,limit:3});
+      assert(routineDirty&&!batchProof&&field('friend').checked===false,'daily draft loaded without implicit summons');
+      field('kind').value='resource';
+      field('runs').value=3;
+      batchFields();invalidate();
+      renderPlan({steps:['login','weekly','daily'],order:['login','farm','weekly','daily'],tasks:[{quest:'QP',runs:3,ap:40}],
+        extraRuns:3,remainingRuns:0,needs:[],warnings:[],ok:true},readBatch());
+      const summary=$('planMeta').textContent;
+      assert(summary.indexOf('加刷')>summary.indexOf('登录')&&summary.indexOf('加刷')<summary.indexOf('每周')&&
+        summary.includes('剩余 0 次')&&batchProof,'actual extra quest order and exhausted battle budget');
+      field('kind').value='none';
+      toggleDaily('weekly',false);
+      assert(!batchProof,'edit invalidates preview');
+      present({...state,schedule:{enabled:true,next:'明天 06:00',hour:6,ranToday:true,config:{daily:true,limit:3}},
+        today:{day:'2026-01-01',items:[{kind:'daily',name:'每日任务',time:'06:03',status:'已完成',detail:'<svg>测试'}]}});
+      assert($('scheduleState').textContent.includes('明天 06:00')&&$('todayItems').textContent.includes('已完成')&&
+        !$('todayItems').querySelector('svg'),'daily history and next run');
+      fillRoutine({kind:'servant',servant:'阿拉什',skills:[1,1,1],target_skills:[1,1,6],limit:4});
+      assert(!('target_level' in readBatch()),'skill-only profile must not gain a level target');
+      state.routine={kind:'event',event:'old',stage:'old',version:1,limit:12};
+      fillRoutine(state.routine);
+      setGuides([{id:'different',name:'示例',version:1,stages:[{id:'stage-x',quest:'新关卡',drops:[],ap:30}]}]);
+      assert(!field('event').value&&!field('stage').value&&dailyIssue(),'stale event must not switch quests');
+      state.routine={};setGuides([]);
+      await applyRoutineDraft({kind:'none',login:true,limit:12});
       reset();
       history.replaceState(null,'','#home');
       navigation();
@@ -183,9 +257,17 @@ const testCode=async function(){
       left.value='3000';
       left.dispatchEvent(new Event('change'));
       assert(draft.bond_goals['demo-1'].left===3000&&edited('team'),'bond goal');
-      const add=$('roster').querySelector('td:nth-child(7) button');
+      document.querySelector('[data-roster-view=grid]').click();
+      roster();
+      assert($('roster').dataset.view==='grid'&&!$('roster').querySelector('select'),'remember portrait mode');
+      const add=$('roster').querySelector('.rosterPick');
       add.click();
       assert(draft.team[0]==='demo-1' && !draft.auto_party,'team');
+      document.querySelector('[data-roster-view=list]').click();
+      assert($('roster').querySelector('input[aria-label$="羁绊差值"]').value==='3000','retain bond goal across views');
+      assert($('roster').textContent.includes('技能未记录'),'missing skills must not be invented');
+      state.roster[0].skills=[10,6,0];roster();
+      assert($('roster').textContent.includes('10 / 6 / 未解锁'),'recorded skills and locked slot');
       const radio=document.querySelector('[value=farm]');
       radio.click();
       assert(!$('farm').hidden,'farm');
@@ -202,6 +284,18 @@ const testCode=async function(){
       await savePage('team');
       assert(!batchProof,'saved team change invalidates daily preview');
       assert(!dirty&&state.config.team[0]==='demo-1','save team');
+      const start=document.querySelector('[data-command=start]');
+      const farmJob={quest:'自定义关卡',runs:5,done:2};
+      present({...state,status:{...state.status,reason:'检查队伍'},config:{...state.config,runs:5},farmJob:{}});
+      assert($('quest').textContent.includes('炎之村')&&$('nextPlan').textContent.includes('自定义关卡')&&
+        $('reason').querySelector('a').hash==='#team','history and next quest must not mix');
+      assert(start.disabled&&!document.querySelector('[data-command=mark]').disabled,'no marker yet');
+      present({...state,farmJob});
+      assert(!start.disabled&&start.textContent.includes('2 / 5'),'resume progress');
+      present({...state,farmReason:'连续返回助战页，请重新核实关卡'});
+      assert(start.disabled&&$('markHint').textContent.includes('助战'),'support loop');
+      present({...state,farmReason:'',farmJob:{...farmJob,done:5}});
+      assert(start.disabled&&start.textContent.includes('已完成'),'completed farm');
       present({...state,status:{...state.status,farm:{quest:'自定义关卡',runs:1,done:1,phase:'list'}}});
       assert($('step').textContent.includes('已完成 1 / 1'),'farm progress');
       present({...state,status:{...state.status,running:true}});
@@ -217,9 +311,43 @@ const testCode=async function(){
       present({...state,config:{...state.config,party:7}});
       draft.party=9;changed();
       assert(!dirty&&draft.party===7&&byField('party').value==='7','reverted conflict must use current saved value');
+      $('simpleMode').click();
+      assert(document.body.classList.contains('simple')&&getComputedStyle(document.querySelector('.battleRecord')).display==='none','simple mode');
+      $('simpleMode').click();
+      assert(!document.body.classList.contains('simple')&&$('connection').textContent==='控制台在线'&&$('deviceHealth').textContent.includes('未核对'),'control plane distinct from device');
+      checkedDevice={index:0,serial:'test',connected:true,foreground:false,at:Date.now()};
+      showDevice();
+      assert($('deviceHealth').textContent.includes('FGO 不在前台'),'inactive game');
+      checkedDevice.foreground=true;
+      showDevice();
+      assert($('deviceHealth').textContent.includes('FGO 在前台'),'active game');
+      checkedDevice.at-=61000;
+      showDevice();
+      assert($('deviceHealth').textContent.includes('待复核'),'check expired');
+      present({...state,status:{status:'已完成',running:false}});
+      assert($('runState').textContent==='已完成','completed run label');
+      const changeField=(key,value)=>{
+        const input=byField(key);
+        if(input.type==='checkbox')input.checked=value;
+        else input.value=value;
+        input.dispatchEvent(new Event('input'));
+      };
+      assert($('burnOptions').hidden&&$('trainOptions').hidden,'hide inactive resource choices');
+      changeField('overflow','auto');
+      assert(!$('burnOptions').hidden&&!$('burnWarning').hidden,'show automatic burn warning');
+      changeField('burn_count',8);changeField('overflow','review');
+      assert($('burnOptions').hidden&&$('burnWarning').hidden,'review has no burn batch');
+      changeField('overflow','auto');
+      assert(byField('burn_count').value==='8','preserve valid burn choice');
+      changeField('burn_count','');changeField('overflow','stop');
+      assert(!validate('safe')&&draft.burn_count===state.config.burn_count,'inactive invalid burn value');
+      changeField('auto_train',true);
+      assert(!$('trainOptions').hidden,'show caps when active');
       byField('skill_cap').value=7;
       byField('skill_cap').dispatchEvent(new Event('input'));
       assert(validate('safe').includes('普通技能'),'caps');
+      changeField('auto_train',false);
+      assert(!validate('safe')&&draft.skill_cap===state.config.skill_cap,'inactive invalid skill cap');
       reset();
       const real=window.fetch;
       window.fetch=async()=>new Response('Unavailable',{status:503});
@@ -308,7 +436,8 @@ try{
   await check('narrow',320,844,'?demo=1',false);
   await check('mobile',390,844,'?demo=1',false);
   await check('laptop',1280,720,'?demo=1',false);
-  await check('routine',1280,800,'?demo=1#routine',false);
+  await check('routine',1280,940,'?demo=1#routine',true);
+  await check('daily-small',1000,660,'?demo=1#routine',false);
   await check('small-task',375,812,'?demo=1#task',false);
   await check('compact',920,640,'?demo=1#routine',false);
   await check('devices',1280,800,'?demo=1#devices',false);

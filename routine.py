@@ -67,7 +67,7 @@ def plan(cfg,folder=LOCAL):
         result['tasks']=[Guides(folder).task(cfg)]
     if cfg.get('stockpile'):
         result['warnings'].append('囤资源 · 全程只用自然体力。先做周常并领取，再补每日并领取，最后存蓝苹果。')
-    planned=sum(t['runs'] for t in result['tasks'])
+    planned=sum(t['runs'] for t in result['tasks'] if t.get('available_today',True))
     if planned>cfg['limit']:
         result['warnings'].append(f'计划 {planned} 次，本轮最多 {cfg["limit"]} 次。后续任务可能未执行。')
     if cfg['store_ap']:
@@ -75,6 +75,13 @@ def plan(cfg,folder=LOCAL):
         result['warnings'].append('最后存蓝苹果，每颗消耗 40 AP 和 1 棵青铜树苗。'+
             (f"最多 {cap} 颗，保留 {cfg['store_reserve']} AP。" if cap else '换到体力不足或树苗用完。'))
     result['steps']=(['launch'] if cfg['launch'] else [])+steps(dict(config=cfg,tasks=[]))
+    # Use the runner's ordering: fixed targets precede dynamic mission checks.
+    result['order']=(['launch'] if cfg['launch'] else [])+steps(
+        dict(config=cfg,tasks=['farm'] if result['tasks'] else []))
+    result['extraRuns']=min(planned,cfg['limit'])
+    result['remainingRuns']=cfg['limit']-result['extraRuns']
+    if planned and not result['remainingRuns'] and (cfg['weekly'] or cfg['daily']):
+        result['warnings'].append('额外关卡预计用完战斗次数。仍会核对并领取任务奖励，未完成的任务无法再追加战斗。')
     return result
 
 
@@ -87,14 +94,18 @@ def profile(folder=LOCAL):
     return json.loads(path.read_text('utf8')) if path.exists() else {}
 
 
-def dispatch(cfg,folder=LOCAL,*,remember=True):
+def device_key(device):
+    return device['serial'].replace('localhost:', '127.0.0.1:')
+
+
+def dispatch(cfg,folder=LOCAL,*,device):
     """Only server-created routes are trusted. Snapshot so edits can't extend an active run."""
     cfg=validate(cfg)
     result=plan(cfg,folder)
     if not result['ok']:raise ValueError(result['reason'] or '无法制定计划')
     folder.mkdir(exist_ok=True,parents=True)
-    if remember:save(folder/'routine.json',cfg)
-    save(folder/'batch.json',dict(config=cfg,tasks=result['tasks'],day=day()))
+    # Only an explicit save may replace the default routine.
+    save(folder/'batch.json',dict(config=cfg,tasks=result['tasks'],day=day(),device=device_key(device)))
 
 
 def schedule_config(cfg,hour):
@@ -108,6 +119,56 @@ def schedule_config(cfg,hour):
 def due(schedule,now=None):
     now=now or datetime.now(CN)
     return bool(schedule.get('enabled') and now.hour>=schedule['hour'] and schedule.get('last')!=day(now))
+
+
+def schedule_view(schedule,paused,now=None):
+    now=now or datetime.now(CN)
+    ran=schedule.get('last')==day(now)
+    if not schedule.get('enabled'):label='未启用'
+    elif paused:label='已暂停'
+    elif due(schedule,now):label='今天空闲时补跑'
+    else:
+        # 00:00–03:59 still belongs to the previous game day.
+        label=('明天' if ran and now.hour>=4 else '今天')+f" {schedule['hour']:02}:00"
+    return dict(schedule,paused=paused,ranToday=ran,next=label)
+
+
+def _today_log(folder,date):
+    try:
+        data=json.loads((folder/'routine_today.json').read_text('utf8'))
+        if isinstance(data,dict) and data.get('day')==date and isinstance(data.get('devices'),dict):
+            return data
+    except (OSError,ValueError):pass
+    return dict(day=date,devices={})
+
+
+def record_step(folder,batch,run,kind,name,status,detail):
+    """One latest observation per step and device. Never use this for authorizing a tap."""
+    now=datetime.now(CN)
+    if day(now)!=batch['day']:return
+    data=_today_log(folder,batch['day'])
+    items=data['devices'].setdefault(batch.get('device',''),{})
+    key=kind+'/'+name
+    items.pop(key,None)
+    items[key]=dict(kind=kind,name=name,status=status,detail=detail,time=now.strftime('%H:%M'),run=run)
+    save(folder/'routine_today.json',data)
+
+
+def today(folder,device,live_run=''):
+    date=day()
+    data=_today_log(folder,date)
+    items=[]
+    history=data['devices'].get(device,{})
+    if not isinstance(history,dict):return dict(day=date,items=[])
+    for row in history.values():
+        if not isinstance(row,dict) or not all(isinstance(row.get(k),str)
+                for k in ('kind','name','status','time','detail')):continue
+        item=dict(row)
+        run=item.pop('run','')
+        if item['status']=='进行中' and (not live_run or live_run!=run):
+            item.update(status='待核实',detail='没有收到该步骤的结束记录')
+        items.append(item)
+    return dict(day=date,items=items)
 
 
 def daily_left(lines):

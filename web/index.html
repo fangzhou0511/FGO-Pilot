@@ -23,6 +23,9 @@
     <a href="#devices" data-icon="device">模拟器</a>
     <a href="#log" data-icon="logs">运行日志</a>
   </nav>
+  <label class="simpleSwitch inline" title="收起进阶选项和次要说明，保留当前设置">
+    简洁模式<input id="simpleMode" type="checkbox" role="switch">
+  </label>
   <img class="companions" width="200" height="200" src="companions.webp" alt="" aria-hidden="true">
 </aside>
 <main>
@@ -36,6 +39,9 @@
       </div>
       <h2 id="quest">等待读取关卡</h2>
       <div id="reason" class="warning" role="status" hidden></div>
+    </div>
+    <div class="nextLine" id="nextLine" hidden>
+      <span>已保存关卡</span><a id="nextPlan" href="#task"></a>
     </div>
     <div class="shortcuts">
       <a href="#task" data-icon="compass"><span>主线与指定关卡<small>推主线，或在游戏列表标记关卡</small></span></a>
@@ -53,7 +59,7 @@
         <ol id="latest" class="timeline"></ol>
       </article>
     </div>
-    <details class="card battleRecord">
+    <details class="card battleRecord advanced-only">
       <summary>战斗详情
         <span>累计结算 <b id="wins">—</b></span>
         <span>苹果确认 <b id="apples">—</b></span>
@@ -100,7 +106,7 @@
             </div>
           </details>
           <div class="taskMark">
-            <button data-command="mark" data-icon="flag">标记关卡</button>
+            <button data-command="mark" data-icon="flag"><span id="markLabel">标记关卡</span></button>
             <p id="markHint">先保存关卡，再打开游戏关卡列表。</p>
           </div>
         </div>
@@ -113,7 +119,7 @@
           <a href="#supports">常用助战 →</a>
         </div>
         <label>优先借谁<select data-field="support"><option value="auto">自动判断</option><option value="single">单体输出</option><option value="aoe">群体输出</option><option value="castoria">阿尔托莉雅·卡斯特</option></select></label>
-        <details>
+        <details class="enemyOptions">
           <summary>敌方设置<span id="taskEnemyLabel"></span></summary>
           <div class="fields">
             <div class="pair">
@@ -142,38 +148,42 @@
     </div>
     <div id="runDock" role="group" aria-label="运行控制">
       <button data-command="start" data-icon="play" class="primary" hidden disabled><span id="startLabel">启动主线</span></button>
-      <button data-batch="routine_start" class="primary" data-icon="play" hidden disabled>运行本轮</button>
+      <button data-batch="routine_start" class="primary" data-icon="play" hidden disabled>仅运行一次</button>
       <button data-command="stop" data-icon="stop" class="danger" hidden disabled>停止</button>
       <span id="connection" role="status">正在连接</span>
+      <a href="#devices" id="deviceHealth" hidden>设备未核对 →</a>
     </div>
   </section>
   <section id="routine" class="planner" hidden>
-    <button data-batch="routine_save" class="primary">保存日常</button>
+    <button data-batch="routine_save" class="primary" title="下次打开日常页时载入这套配置，不改变定时任务" disabled>保存为默认</button>
     <div class="split" id="routineSetup">
       <div class="card stack">
-        <div class="bar"><h2>1 · 选日常</h2><a href="#devices">核对模拟器 →</a></div>
-        <p>想省体力就选「囤资源」，想自己勾选就用「自定义」。</p>
-        <label>日常预设<select id="r-preset"><option value="custom">自定义</option><option value="stockpile">囤资源 · 不吃苹果</option></select></label>
-        <p id="stockHint" hidden>签到 → 免费友情十连 → 周常领奖 → 补齐每日并领奖 → 每 40 AP 存一颗蓝苹果。全程不吃苹果，不换呼符。体力或树苗不足时不补充。</p>
+        <div class="bar"><h2>日常任务</h2><a href="#devices">核对模拟器 →</a></div>
+        <label class="dailyField">预设<select id="r-preset"><option value="custom">自定义</option><option value="stockpile">囤资源 · 不吃苹果</option></select></label>
+        <div id="stockHint" hidden>
+          <ol><li>启动游戏，签到并抽免费友情十连</li><li>先做周常，再补足每日并领奖</li><li>剩余体力存蓝苹果，每颗 40 AP</li></ol>
+          <strong>不吃苹果，不换呼符。体力或树苗不足就停。</strong>
+        </div>
         <div id="cycles">
           <label><input type="checkbox" id="r-launch">启动模拟器和 FGO</label>
           <label><input type="checkbox" id="r-login">领取登录奖励</label>
-          <label><input type="checkbox" id="r-daily">每日补足 3 次并领奖</label>
-          <label><input type="checkbox" id="r-weekly">完成周常并领奖</label>
-          <label><input type="checkbox" id="r-tickets">每月呼符 · 最多 5 张，最多用 100 绿方块</label>
           <label><input type="checkbox" id="r-friend">免费友情十连</label>
-          <label><input type="checkbox" id="r-store_ap">存蓝苹果 · 40 AP / 颗</label>
+          <label><input type="checkbox" id="r-weekly">完成周常并领奖</label>
+          <label><input type="checkbox" id="r-daily">每日补足 3 次领奖</label>
+          <label><input type="checkbox" id="r-tickets">每月兑换呼符</label>
+          <p id="ticketCost" hidden>最多兑换 5 张，消耗不超过 100 个绿方块。</p>
+          <label><input type="checkbox" id="r-store_ap">存蓝苹果 · 40 AP</label>
           <label id="storeCap">每次最多<select id="r-store_limit"><option value="1">1 颗</option><option value="2">2 颗</option><option value="3">3 颗</option><option value="0">换到体力不足（忽略保留值）</option></select></label>
           <label id="storeKeep">限量时保留 AP<input type="number" id="r-store_reserve" min="0" max="999" value="0"></label>
         </div>
-        <p>只抽免费十连，不消耗友情点或圣晶石。登录时不清空礼物盒。</p>
+        <small id="dailySafety">只抽免费十连，不消耗友情点或圣晶石。</small>
       </div>
       <div class="card stack" id="r-targets">
-        <div class="bar"><h2 id="targetHeading">2 · 加刷关卡（可选）</h2><a id="eventLink" href="#events">管理活动攻略 →</a></div>
-        <label id="kindPicker">额外目标<select id="r-kind"><option value="none">只做已选日常</option><option value="resource">指定资源</option><option value="servant">指定从者养成</option><option value="event">指定活动关卡</option></select></label>
+        <div class="bar"><h2 id="targetHeading">本轮安排</h2><a id="eventLink" href="#events">管理活动攻略 →</a></div>
+        <label id="kindPicker" class="dailyField">加刷目标<select id="r-kind"><option value="none">不加刷</option><option value="resource">指定资源</option><option value="servant">指定从者养成</option><option value="event">指定活动关卡</option></select></label>
         <div data-kinds="resource" class="fields" hidden>
           <label>资源<input id="r-resource" list="resources" value="QP" maxlength="80"></label><datalist id="resources"></datalist>
-          <label>目标库存（留空按次数）<input id="r-amount" type="number" min="1" placeholder="件数或 QP"></label>
+          <label>目标库存（留空按次数）<input id="r-amount" type="number" min="1" max="1000000000000" placeholder="件数或 QP"></label>
         </div>
         <div data-kinds="servant" class="fields" hidden>
           <label>从者名或别名<input id="r-servant" list="servants" placeholder="如 水伊吹" maxlength="80"></label><datalist id="servants"></datalist>
@@ -196,29 +206,34 @@
           <label>本机攻略<select id="r-event"></select></label>
           <label>目标关卡<select id="r-stage"></select></label><p id="eventAdvice"></p>
         </div>
-        <div class="fields"><label data-kinds="event resource" hidden>指定次数<input type="number" min="1" max="999" value="1" id="r-runs"></label>
-          <label>本轮战斗总上限<input id="r-limit" type="number" min="1" max="999" value="12"></label></div>
-        <p id="dataHint"></p>
-        <p id="budgetHint">上限用于限制战斗次数，已完成的日常不会重刷。</p>
+        <div class="fields" id="dailyBudget"><label id="runsPicker" hidden>加刷次数<input type="number" min="1" max="999" value="1" id="r-runs"></label>
+          <label>战斗总上限（次）<input id="r-limit" type="number" min="1" max="999" value="12"></label></div>
+        <small id="dataHint"></small>
+        <small id="budgetHint">已完成的任务不会重刷。</small>
         <div id="routineSummary" aria-live="polite"></div>
-        <button id="goPreview" class="primary">下一步 · 预览日常</button>
+        <button id="goPreview" class="primary" disabled>预览本轮</button>
       </div>
     </div>
     <div class="card stack" data-run-area>
-      <h2 id="previewTitle">3 · 核对并运行</h2>
-      <p id="planMeta">预览后核对计划，再点下方「运行本轮」。</p>
+      <div id="previewTitle" class="bar"><h2>运行确认</h2><small>仅运行一次不会改动默认方案和定时任务</small></div>
+      <p id="planMeta">预览后可运行本轮。</p>
       <div id="planList" aria-live="polite"></div>
     </div>
-    <div class="split">
-      <details class="card schedulePanel"><summary>每天自动执行　<span id="scheduleState">未开启</span></summary>
+    <div class="split" id="dailyTracking">
+      <details class="card schedulePanel"><summary>每日定时　<span id="scheduleState">未开启</span></summary>
         <div class="stack">
+        <p id="scheduleDetail"></p>
         <label>北京时间 · 每日整点<input id="r-hour" type="number" min="4" max="23" value="6"></label>
-        <p>只重复勾选的日常，不含额外关卡。保持控制台开启，错过时会在当天空闲后补跑一次。</p>
-        <div class="actions"><button data-batch="schedule">启用或更新</button><button data-batch="schedule_off">关闭定时</button></div>
+        <p>按当前勾选的日常定时执行，排除加刷关卡。请保持控制台开启，错过时当天空闲后补跑。</p>
+        <p id="scheduleIssue" class="warning" hidden></p>
+        <div class="actions"><button data-batch="schedule" disabled>启用定时</button><button data-batch="schedule_off" disabled>关闭定时</button></div>
         </div>
       </details>
-      <div class="card stack"><div class="bar"><h2>最近一轮</h2><a href="#log">查看日志 →</a></div>
-        <div id="batchReport">暂无执行记录</div></div>
+      <div class="card stack"><div class="bar"><h2>今日记录</h2><a href="#log">查看日志 →</a></div>
+        <small id="todayDate">北京时间每天 04:00 刷新</small>
+        <div id="todayItems">暂无执行记录</div>
+        <details id="latestBatch" hidden><summary>最近一轮详情</summary><div id="batchReport"></div></details>
+      </div>
     </div>
   </section>
   <section id="events" class="planner" hidden>
@@ -241,6 +256,10 @@
         <label>MuMu 管理器<input id="deviceManager" placeholder="可选 MuMuManager.exe"></label>
       </div></details>
       <p id="deviceCurrent">尚未查询</p><div id="deviceList"></div>
+      <div class="deviceCheck">
+        <button id="checkDevice" disabled>核对前台应用</button>
+        <span id="deviceStatus" role="status">仅检查已连接的设备，不启动游戏。</span>
+      </div>
       <div class="bar">
         <div class="actions" data-run-area>
           <button data-batch="launch" class="primary" data-icon="play">启动 FGO</button>
@@ -248,7 +267,7 @@
         <button data-batch="device_reset">恢复默认设备</button>
       </div>
     </div>
-    <div class="card stack"><h2>明日方舟特制版</h2>
+    <div class="card stack advanced-only"><h2>明日方舟特制版</h2>
       <p>核对实例和前台应用后，启动流程会关闭自动打开的明日方舟并启动国服 FGO。遇到其他游戏或账号验证时停下。切换设备后请核实 iOS 区服、账号及队伍。</p></div>
   </section>
   <section id="team" hidden>
@@ -268,7 +287,7 @@
     <details class="card optionalPanel">
       <summary>羁绊周回 <small id="bondSummary"></small></summary>
       <div class="fields"><div class="bar"><h2>安排后排</h2><button id="bondPlan">规划后排</button></div>
-      <p>扫描仓库后，先加入两名前排，再在下表给想培养的从者填写距目标还差的点数。优先填满后排，再按优先级和预计达标时间选择。第三位留给助战。</p>
+      <p>先加入两名前排，再到<button class="name" id="bondList">从者列表</button>填写羁绊差值和优先级。第 3 位留给助战，规划会尽量填满后排。</p>
       <div class="pair">
         <label>每场羁绊估值<input type="number" data-field="bond_rate" min="1" max="100000"></label>
         <label>自有从者总 COST（先扣除礼装）<input type="number" data-field="bond_budget" min="1" max="999"></label>
@@ -277,19 +296,27 @@
       <p>按自定义队伍的刷本和日常结算估算，主线不计。请按关卡修正估值。重新填写差值会校准进度，清空则移除目标。</p>
       <div id="bondResult" hidden></div></div>
     </details>
-    <article class="card fields">
-      <div class="bar"><h2>从者仓库 <small id="unitCount"></small></h2><button data-command="scan" data-icon="scan">扫描仓库</button></div>
-      <p>打开游戏的从者选择页再扫描。点击姓名可校正。</p>
-      <details class="inlineHelp"><summary>名单与推荐规则</summary>
-        <p>消耗值未知的从者不参与推荐。白名单留空表示不限制，黑名单始终排除。关闭锁定选项也会排除未核实锁定状态的从者。</p>
-      </details>
+    <article class="card fields" id="warehouse">
+      <div class="bar"><h2>从者仓库 <small id="unitCount"></small></h2>
+        <div class="actions">
+          <div role="group" aria-label="仓库视图" class="rosterViews">
+            <button data-roster-view="grid" aria-controls="roster" data-icon="home">头像</button>
+            <button data-roster-view="list" aria-controls="roster" data-icon="logs">列表</button>
+          </div>
+          <button data-command="scan" data-icon="scan">扫描仓库</button>
+        </div>
+      </div>
+      <p>在游戏的从者选择页扫描。点击姓名可校正，切到列表可设置名单和羁绊。</p>
       <div class="toolbar">
         <input type="search" id="filter" aria-label="查找从者" placeholder="搜索名字或编号">
         <select id="classFilter" aria-label="按职阶筛选"></select>
         <select id="listFilter" aria-label="按名单筛选"><option value="">全部名单</option><option value="allow">白名单</option><option value="deny">黑名单</option><option value="train_ids">可强化</option></select>
       </div>
-      <div class="table"><table><thead><tr><th>从者</th><th>职阶 / 定位</th><th>等级</th><th>消耗</th><th>名单</th><th>可强化</th><th>编队</th><th>羁绊差值 / 优先级</th></tr></thead><tbody id="roster"></tbody></table></div>
+      <ul id="roster" aria-label="已扫描从者"></ul>
       <div class="bar"><small id="pageCount"></small><div class="actions"><button id="prev">上一页</button><button id="next">下一页</button></div></div>
+      <details class="inlineHelp"><summary>名单与推荐规则</summary>
+        <p>消耗值未知的从者不参与推荐。白名单留空表示不限制，黑名单始终排除。关闭锁定选项也会排除未核实锁定状态的从者。</p>
+      </details>
     </article>
   </section>
   <section id="supports" hidden>
@@ -332,9 +359,9 @@
           <option value="review">进入变还页面，交给我处理</option>
           <option value="auto">按本机样图自动变还种火</option>
         </select></label>
-        <label>每批张数<input type="number" min="1" max="10" data-field="burn_count"></label>
+        <label id="burnOptions" hidden>每批张数<input type="number" min="1" max="10" data-field="burn_count"></label>
       </div>
-      <p>变还不可撤销。自动模式需提前按 README 保存同一种种火的卡面和整批确认区样图。每次满仓至多一批，数量不足或画面不符即暂停。概念礼装不处理。</p>
+      <p id="burnWarning" hidden>变还不可撤销。自动模式需提前按 README 保存同一种种火的卡面和整批确认区样图。每次满仓至多一批，数量不足或画面不符即暂停。概念礼装不处理。</p>
     </article>
     <article class="card fields">
       <div class="bar"><h2>体力恢复</h2><strong class="safe" data-icon="shield">禁止使用圣晶石</strong></div>
@@ -348,13 +375,15 @@
     </article>
     <article class="card fields">
       <div class="bar"><h2>强化策略</h2><label class="inline"><input type="checkbox" data-field="auto_train">允许名单内经验强化</label></div>
-      <div class="pair caps">
-        <label>从者等级上限<input data-field="level_cap" type="number" min="1" max="120"></label>
-        <label>普通技能上限<input data-field="skill_cap" type="number" min="1" max="6"></label>
-        <label>充能技能上限<input data-field="np_cap" type="number" min="1" max="10"></label>
+      <div class="fields" id="trainOptions" hidden>
+        <div class="pair caps">
+          <label>从者等级上限<input data-field="level_cap" type="number" min="1" max="120"></label>
+          <label>普通技能上限<input data-field="skill_cap" type="number" min="1" max="6"></label>
+          <label>充能技能上限<input data-field="np_cap" type="number" min="1" max="10"></label>
+        </div>
+        <p>在从者列表勾选「可强化」并保存编队。保存本页后，停机并打开游戏的强化对象选择页，每次只给一名从者喂一批经验卡，可能消耗量子。技能上限仅用于计划。</p>
+        <div class="bar"><a href="#team" id="trainHint">管理强化名单 →</a><button data-command="train">强化一批</button></div>
       </div>
-      <p>先到从者仓库勾选可强化对象，再启用许可并保存。停机后打开强化对象选择页，手动发起一次强化。每次最多为一名符合条件的从者喂一批经验卡，可能消耗量子，完成后请重新扫描。技能上限仅用于计划。</p>
-      <div class="bar"><a href="#team" id="trainHint">管理强化名单 →</a><button data-command="train">强化一批</button></div>
     </article>
   </section>
   <section id="log" hidden>
@@ -374,6 +403,16 @@
     <button type="button" class="pageSave primary"></button>
   </template>
 </main>
+<dialog id="library" aria-labelledby="libraryTitle">
+  <div class="bar"><h2 id="libraryTitle">我的方案</h2><button id="libraryClose">关闭</button></div>
+  <p id="libraryHelp"></p>
+  <form id="planForm">
+    <input required id="planName" aria-label="方案名称" placeholder="给当前设置取个名字" maxlength="32" autocomplete="off">
+    <button class="primary" id="planSave">存为方案</button>
+  </form>
+  <p id="libraryNotice" role="status"></p>
+  <div id="libraryList"></div>
+</dialog>
 <dialog id="confirm">
   <form method="dialog" class="fields">
     <h2 id="confirmTitle">确认操作</h2>

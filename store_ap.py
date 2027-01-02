@@ -29,6 +29,7 @@ class StoreAP:
         self.phase='start'
         self.pending=self.prepared=None
         self.count=0
+        self.outcome='已跳过'
         self.at=None
 
     def safety_rows(self,rows):
@@ -64,7 +65,7 @@ class StoreAP:
             if self.at is not None and now-self.at>20:
                 return Decision('blocked','存蓝苹果未核实画面，停止重试')
             return Decision('wait')
-        if self.phase=='done':return Decision('done',self.note)
+        if self.phase=='done':return Decision('done',self.note,outcome=self.outcome)
         if self.at is not None and now-self.at<1:return wait()
         ap=find(rows,r'行动力([0-9]{1,3})/[0-9]{1,3}',146,405)
         current=int(ap[0][1]) if ap else None
@@ -75,7 +76,7 @@ class StoreAP:
                 if d.status=='action':self.pending=(d,'start')
                 if d.status=='done':return Decision('blocked','未识别行动力')
                 return d
-            if current<40+self.reserve:return Decision('done','可用体力不足 40')
+            if current<40+self.reserve:return Decision('done','可用体力不足 40',outcome='已跳过')
             self.before=current
             return tap('打开行动力列表',('',99,416),'list')
         if self.phase=='list' and chooser(rows):
@@ -83,9 +84,10 @@ class StoreAP:
         if self.phase=='result':
             if current is not None and self.ap-40*self.count<=current<=self.ap-40*self.count+1:
                 self.note=f'已核对体力扣减，存入 {self.count} 颗蓝苹果'
+                self.outcome='已完成'
                 if chooser(rows):return tap('关闭行动力列表',find(rows,'关闭',384,370),'done')
                 if find(rows,'菜单',710,391) and not find(rows,'取消',281,357):
-                    return Decision('done',self.note)
+                    return Decision('done',self.note,outcome=self.outcome)
             return wait()
         if self.phase=='close' and chooser(rows):
             return tap('关闭行动力列表',find(rows,'关闭',384,370),'done')

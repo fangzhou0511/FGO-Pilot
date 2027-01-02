@@ -1,4 +1,4 @@
-# Deny by default. Only reviewed code and four redacted examples belong in Git.
+# Deny by default. Only reviewed code, documentation and safe examples belong in Git.
 /*
 !/web/
 /web/*
@@ -104,5 +104,6 @@
 !/docs/images/dashboard.png
 !/docs/images/quest.png
 !/docs/images/settings.png
+!/docs/images/routine.png
 
 !/mystic_codes.py
