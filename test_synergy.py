@@ -3253,6 +3253,20 @@ class SupportRouting(unittest.TestCase):
             for row in rows:
                 self.assertFalse(logic.launch_formation([r for r in rows if r!=row],None))
 
+    def test_kintoki_rider_only(self):
+        import auto_grind as g
+        from unittest.mock import Mock
+        import numpy as np
+        im=np.zeros((432,768,3),dtype=np.uint8)
+        engine=Mock()
+        with (patch.object(g,'ocr',engine,create=True),patch.object(g,'skill_times',{}),
+              patch.object(g,'bright_button',return_value=True)):
+            engine.text_rec.return_value=([('狂战士',.96),('80坂田金时',.95)],0)
+            self.assertFalse(g.rider_kintoki(im,1,1,[],100))
+            engine.text_rec.return_value=([('骑兵',.96),('80坂田金时',.95)],0)
+            self.assertEqual(g.rider_kintoki(im,1,1,[],100)[0][0],b.PREFIX+'动物会话')
+            self.assertEqual(g.rider_kintoki(im,1,1,[1],103)[0][0],b.PREFIX+'千里疾走')
+
     def test_short_guest_ocr(self):
         import auto_grind as g
         from unittest.mock import Mock

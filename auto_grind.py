@@ -1443,6 +1443,22 @@ def ibuki_team(im,hp,ready,danger,*,protect=False,guard_turn=0):
 
 LANES=((45,97,150),(235,288,341),(426,478,532))
 
+def rider_kintoki(im,i,hp,ready,now):
+ # Check the class separately because the Berserker has the same name.
+ x=8+192*i
+ labels=ocr.text_rec([cv.resize(im[414:432,x:x+53],(212,72)),
+                      cv.resize(im[412:432,x+63:x+150],(348,80))])[0]
+ if len(labels)!=2 or min(r[1] for r in labels)<.84 or labels[0][0]!='骑兵':return []
+ if not re.fullmatch(r'(?:等级)?[0-9]{0,3}坂田金时',labels[1][0]):return []
+ for slot,title in [(2,'动物会话'),(1,'千里疾走'),(3,'天性的肉体')]:
+  if (slot==2 and i in ready) or (slot==3 and hp>.72):continue
+  button=LANES[i][slot-1]
+  if now-skill_times.get(button,-999)>35 and bright_button(im,button):
+   skill_times[button]=now
+   return [(borrowed_skills.PREFIX+title,button,349)]
+ return []
+
+
 def story_step(im,hp,ready,danger,now):
  global pending
  key=party_ai.quest_key
@@ -1453,6 +1469,9 @@ def story_step(im,hp,ready,danger,now):
  names=frontline_names(im)
  for i,display in enumerate(names):
   if not hp[i]:continue
+  if key=='3000607-2' and display.endswith('坂田金时'):
+   action=rider_kintoki(im,i,hp[i],ready,now)
+   if action:return action
   name=story_guests.identify(key,display)
   if fallback:
    if not display or not Path('samples/frame493.png').is_file() or not guest_badge(im,i):continue
