@@ -89,6 +89,8 @@
         </fieldset>
         <p id="storyHint">跟随主线标记推进。遇到无法确认的关卡时，等待接手。</p>
         <div id="farm" class="fields" hidden>
+          <button type="button" id="readStrength">读取当前页强化任务</button>
+          <label>按从者选择<select id="strengthChoice" disabled><option>请先在游戏中打开强化任务列表</option></select></label>
           <label>关卡标题<input data-field="quest" maxlength="80" placeholder="完整填写游戏中显示的关卡名"></label>
           <label>计划次数<input data-field="runs" type="number" min="1" max="999"></label>
           <p>先保存配置。停机后打开对应的关卡列表，再标记目标。重新标记会将已完成次数清零。</p>

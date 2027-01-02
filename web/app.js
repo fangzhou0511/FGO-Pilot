@@ -475,6 +475,21 @@ for (const button of all('[data-command]')) button.onclick=async()=>{
   if (button.disabled||atOpen!==baseline) return notify('配置或运行状态已改变，请检查后重试。',true);
   execute(cmd,cmd==='save'?{config:structuredClone(draft)}:{});
 };
+$('readStrength').onclick=async()=>{
+  const picker=$('strengthChoice');
+  picker.disabled=true;
+  picker.replaceChildren(new Option('请选择当前页的从者',''));
+  const data=await execute('strength_list',{});
+  if(!data?.options?.length)return;
+  for(const [name,ap] of data.options)picker.add(new Option(name.slice(4)+' · AP '+ap,name));
+  picker.disabled=false;
+};
+$('strengthChoice').onchange=e=>{
+  if(!e.target.value)return;
+  draft.quest=e.target.value;
+  draft.runs=1;
+  changed(true);
+};
 async function execute(action, extra) {
   if (readOnly() || !online || !state.token || (pending && action!=='stop')) return;
   if (action==='rename' && (dirty||state.status.running)) return;

@@ -9,6 +9,17 @@ from farm import Farm
 
 
 class FarmTransitions(unittest.TestCase):
+    def test_strength_picker(self):
+        from farm import strength_options, locate
+        rows=[('强化任务',690,21)]
+        for y,name,ap in [(89,'甲',21),(202,'乙',23),(315,'丙',18)]:
+            rows.extend([('强化关卡 '+name,509,y),('任务进行度',579,y+28),(f'AP {ap}',488,y+46)])
+        self.assertEqual(strength_options(rows),[('强化关卡甲',21),('强化关卡乙',23),('强化关卡丙',18)])
+        self.assertEqual(locate(rows,'强化关卡乙'),(509,214))
+        for bad in (rows[1:],rows+[('是否',400,200)],rows+[('强化关卡甲',510,90)],rows+[('AP10',500,132)]):
+            self.assertIsNone(locate(bad,'强化关卡甲'))
+        self.assertIsNone(locate(rows,'甲'))
+
     cfg=dict(mode='farm',quest='练习场',runs=2)
     listing=[('练习场',510,101),('AP20',430,145)]
     team=[('队伍确认',690,21),('开始任务',700,403),('总消耗',560,393),('攻略提示',369,403)]

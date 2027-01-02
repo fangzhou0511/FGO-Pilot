@@ -232,4 +232,14 @@ def run(action):
 
 
 if __name__=='__main__':
-    run(sys.argv[1])
+    if sys.argv[1]=='strength_list':
+        from farm import strength_options
+        with open('grind.lock','a+b') as lock:
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+            guard()
+            game.ocr=game.RapidOCR(intra_op_num_threads=2,inter_op_num_threads=1)
+            rows=game.read(game.capture())
+            guard()
+            print(json.dumps(strength_options(rows)))
+    else:
+        run(sys.argv[1])

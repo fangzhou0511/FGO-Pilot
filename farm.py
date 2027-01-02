@@ -32,7 +32,28 @@ def title(s):
     return ''.join(unicodedata.normalize('NFKC',s).lower().split())
 
 
+def strength_options(rows):
+    if not any(title(s)=='强化任务' and x>550 and y<45 for s,x,y in rows):
+        return []
+    if re.search('未开放|未解锁|没有相关任务|是否|申请好友|好友申请|确定要|暂无相关任务|取消|连接中', '|'.join(s for s,_,_ in rows)) or any(RISK.search(s) for s,_,_ in rows):
+        return []
+    options=[]
+    for s,x,y in rows:
+        name=''.join(s.split())
+        if not (name.startswith('强化关卡') and len(name)>4 and 385<=x<=688 and 45<=y<=368):
+            continue
+        if sum(title(t)==title(name) for t,_,_ in rows)!=1:
+            continue
+        costs=[int(m[1]) for t,u,v in rows if 385<=u<620 and 24<=v-y<65
+               and (m:=re.fullmatch(r'ap(\d{1,2})',title(t)))]
+        if len(costs)==1 and costs[0] and any('任务进行度' in title(t) and u>400 and 10<v-y<42 for t,u,v in rows):
+            options.append((name,costs[0]))
+    return options
+
+
 def locate(rows,name):
+    if title(name).startswith('强化关卡') and not any(title(s)==title(name) for s,_ in strength_options(rows)):
+        return None
     # A bare name elsewhere on a map or in a message is never a quest.
     if not title(name) or RISK.search('|'.join(s for s,_,_ in rows)):
         return None

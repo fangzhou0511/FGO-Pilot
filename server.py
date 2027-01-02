@@ -187,6 +187,16 @@ def command(body):
             return dict(message=result['reason'],team=result['team'])
         if busy():
             raise ValueError('当前有任务占用模拟器，请先停止')
+        if action=='strength_list':
+            try:
+                proc=subprocess.run([sys.executable,'operations.py',action],cwd=ROOT,
+                                    capture_output=True,timeout=30,creationflags=subprocess.CREATE_NO_WINDOW)
+                options=json.loads(proc.stdout.splitlines()[-1]) if proc.returncode==0 and proc.stdout else []
+            except (ValueError,subprocess.TimeoutExpired):
+                options=[]
+            if not options:
+                raise ValueError('请核对急停状态、设备和 FGO 前台，打开强化任务列表并完整显示目标行后重读。')
+            return dict(options=options,message='请选择从者并核对剩余战斗次数。')
         if action=='follow_apply':
             stamp=stop_stamp(ROOT)
             if (ROOT/'HANDOFF').exists() or body.get('stopStamp')!=stamp:
