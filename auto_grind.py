@@ -2487,7 +2487,12 @@ def formation_notice(rows):
  if not title:return None
  body=''.join(s for s,x,y in rows if 95<x<675 and 90<y<205)
  close=[(x,y) for s,x,y in rows if s=='关闭' and 346<x<422 and 342<y<378]
- if (not guest and party_ai._auto_encounter() in party_ai.OLYMPUS_MASH
+ dynamic_mash=(party_ai._auto_encounter().startswith(('30006','30007','30008','30009','30010'))
+               and any(s=='队伍确认' and x>580 and y<50 for s,x,y in rows)
+               and any(s=='返回' and x<110 and y<50 for s,x,y in rows)
+               and any(s=='编成限制' and 280<x<490 and 36<y<82 for s,x,y in rows)
+               and bool(party_ai._portraits(11)))
+ if (not guest and (party_ai.mash_required() or dynamic_mash)
      and party_ai._can_switch() and len(close)==1
      and re.fullmatch('请将玛修设置为首发队员[。.]?',body)
      and not any(re.search('确定|取消|是否|圣晶|支付|购买|决定|确认$|消耗(?!值)',s) and y>40 for s,x,y in rows)):
@@ -3044,6 +3049,10 @@ def main():
        info('所选助战技能等级 %s（0 为未知）',party_ai.borrowed_levels)
      if last_action=='取消未发起技能':revoke_prompt(plan)
      resume.sent(last_action)
+     if last_action=='关闭玛修首发说明':
+      party_ai.mash_required_for=party_ai._auto_encounter()
+     elif last_action in ('主线任务','进入主线章节','战斗结算'):
+      party_ai.mash_required_for=''
      apples.sent(action[0],last_sent)
      if LOCAL_PROFILE and (action[0]=='攻击' or action[0].startswith('技能')):
       w,total=wave_pair(im)

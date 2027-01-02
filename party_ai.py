@@ -157,6 +157,11 @@ def lord_team():
     return 0
 
 OLYMPUS_MASH=('3000602-1','3000602-2','3000602-3')
+mash_required_for=''
+
+def mash_required():
+    key=_auto_encounter()
+    return bool(key and (key in OLYMPUS_MASH or key==mash_required_for))
 
 def formation(im):
     requested=preferences.get('party',1)
@@ -173,7 +178,7 @@ def formation(im):
         return saved_party(im,requested)
     number = 14 if (ibuki and own) or ibuki_single_guest() else 15 if own else 1
     number=lord_team() or number
-    if _auto_encounter() in OLYMPUS_MASH:
+    if mash_required():
         number=11
     if _auto_encounter()=='3000207-4' and napoleon_required():
         if borrowed_name!='拿破仑':return []

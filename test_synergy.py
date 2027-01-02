@@ -2616,6 +2616,14 @@ class Synergy(unittest.TestCase):
                 self.assertEqual(session.state['party'],'XI')
             party.quest_key='3000531-1'
             self.assertEqual(g.formation_notice(rows),[])
+            party.quest_key='3000605-2'
+            live=rows+[('队伍确认',696,21),('返回',65,25)]
+            self.assertEqual(g.formation_notice(live),[('关闭玛修首发说明',384,360)])
+            self.assertEqual(g.formation_notice(live+[('取消',263,335)]),[])
+            with patch.object(party,'mash_required_for',party.quest_key):
+                self.assertEqual(party.formation(None),[('切换玛修队',429,30)])
+                party.quest_key='3000605-3'
+                self.assertFalse(party.mash_required())
 
     def test_nordic_mash_front_only(self):
         import auto_grind as g
