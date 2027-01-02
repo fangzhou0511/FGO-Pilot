@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Install', 'Data', 'Check', 'Console', 'Functions')]
+    [ValidateSet('Install', 'Data', 'Check', 'Console', 'Web', 'Functions')]
     [string] $Action = 'Install',
     [switch] $SkipData
 )
@@ -65,9 +65,15 @@ if ($Action -eq 'Data' -or ($Action -eq 'Install' -and -not $SkipData)) {
     Invoke-PilotPython -Arguments @('build_bosses.py')
 }
 if ($Action -eq 'Console') {
+    $pythonw = Join-Path (Split-Path $script:PilotPython) 'pythonw.exe'
+    if (-not (Test-Path -LiteralPath $pythonw)) { throw 'pythonw.exe missing' }
+    Start-Process -FilePath $pythonw -ArgumentList 'desktop.py' -WorkingDirectory $PSScriptRoot
+}
+if ($Action -eq 'Web') {
     Invoke-PilotPython -Arguments @('server.py')
 }
 if ($Action -eq 'Check') {
+    Invoke-PilotPython -Arguments @('-m','unittest','test_desktop')
     Invoke-PilotPython -Arguments @('-m','unittest','test_public','test_map','test_portable','test_roster','test_training','test_skills','test_babylonia','test_babylonia_choices','test_solomon','test_synergy','test_support_levels','test_support_follow','test_borrowed_catalog','test_borrowed_skills','test_borrowed_portable','test_emulator_profiles','test_routine','test_routine_planner','test_routine_rewards','test_routes','test_batch','test_store_ap')
     Invoke-PilotPython -Arguments @('test_session.py')
     if ((Test-Path -LiteralPath 'samples\frame522.png') -and (Test-Path -LiteralPath 'test_grind.py')) {
