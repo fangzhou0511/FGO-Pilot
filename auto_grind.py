@@ -2541,6 +2541,8 @@ def main():
  session=new_session() if batch else Session()
  session.begin()
  cfg=settings.load()
+ import overflow
+ overflow_at=None
  farm=Batch(cfg,session,info) if batch else Farm(cfg)
  claims=None
  if cfg['story_claims'] and not farm.enabled:
@@ -2705,6 +2707,18 @@ def main():
     rows=read(a)
    safety_rows=farm.reward.safety_rows(rows) if batch and exclusive and farm.reward else rows
    reason=danger_reason(safety_rows)
+   if not reason and overflow.full(rows):
+    if overflow_at==state['settlements']:
+     exit_reason='本轮已变还，仍满仓，请手动核对'
+     break
+    overflow_at=state['settlements']
+    exit_reason=overflow.handle(cfg,settings.LOCAL,capture,small,read,tap,stop,info)
+    if exit_reason:break
+    nav=Navigation()
+    last_action=''
+    previous=[]
+    since=last_sent=time.monotonic()
+    continue
    if reason=='等待加载小贴士':
     plan=restore_skills(before_skills)
     if now-since>90:

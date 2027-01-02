@@ -264,6 +264,18 @@
       <p>只在识别到主线地图和任务入口时查看。不额外刷本，不碰特殊任务或圣晶片交换。确认全部领取后，等下个周期再检查。</p>
     </article>
     <article class="card fields">
+      <div class="bar"><h2>从者栏满仓处理</h2></div>
+      <div class="pair">
+        <label>出发前选择预设<select data-field="overflow">
+          <option value="stop">暂停，保留全部卡片</option>
+          <option value="review">进入变还页面，交给我处理</option>
+          <option value="auto">按本机样图自动变还种火</option>
+        </select></label>
+        <label>每批张数<input type="number" min="1" max="10" data-field="burn_count"></label>
+      </div>
+      <p>变还不可撤销。自动模式需提前按 README 保存同一种种火的卡面和整批确认区样图。每次满仓至多一批，数量不足或画面不符即暂停。概念礼装不处理。</p>
+    </article>
+    <article class="card fields">
       <div class="bar"><h2>体力恢复</h2><strong class="safe" data-icon="shield">禁止使用圣晶石</strong></div>
       <p>只允许使用勾选的果实。全部取消后不使用苹果。</p>
       <div class="fruit">

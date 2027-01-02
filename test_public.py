@@ -19,6 +19,50 @@ import settings
 
 
 class PublicTests(unittest.TestCase):
+    def test_overflow(self):
+        import overflow
+        self.assertEqual(settings.validate({})['overflow'],'stop')
+        for bad in [dict(overflow='all'),dict(burn_count=True),dict(burn_count=11)]:
+            with self.assertRaises(ValueError):settings.validate(bad)
+        self.assertFalse(overflow.full([('概念礼装数已超上限',385,100)]))
+        rows=[('从者数已超上限。',380,100),('变还',205,285),('强化',383,285),('灵基保管室',560,285)]
+        self.assertTrue(overflow.full(rows))
+        stop=unittest.mock.Mock()
+        stop.wait.return_value=False
+        rng=np.random.default_rng(45)
+        card=rng.integers(0,255,(90,80,3),dtype=np.uint8)
+        modal=rng.integers(0,255,(110,400,3),dtype=np.uint8)
+        blank=np.zeros((432,768,3),np.uint8)
+        grid=blank.copy()
+        grid[110:200,50:130]=card
+        confirm=blank.copy()
+        confirm[90:200,180:580]=modal
+        title=[('灵基变还',660,20)]
+        scenes=[(rows,blank),(title+[('已选中:0/100',270,78)],grid),
+                (title+[('已选中:1/100',270,78),('决定',690,402)],blank),
+                ([('是否变还',385,215),('取消',260,350),('决定',500,350)],confirm),
+                ([('变还完成',380,80),('关闭',380,350)],blank),
+                (title+[('返回',55,20)],blank)]
+        def run(mode):
+            actions=[]
+            with patch.object(overflow,'load_refs',return_value=[card,modal]):
+                reason=overflow.handle(settings.validate(dict(overflow=mode,burn_count=1)),Path('.'),
+                    lambda:scenes[len(actions)],lambda a:a[1],lambda a:a[0],
+                    lambda act:actions.append(act) or True,stop,lambda *args:None)
+            return len(actions),reason
+        self.assertEqual(run('stop')[0],0)
+        self.assertEqual(run('review')[0],1)
+        self.assertEqual(run('auto'),(6,''))
+        scenes[3][0].append(('圣晶石',80,80))
+        self.assertEqual(run('auto')[0],3)
+        scenes[3][0].pop()
+        confirm[120:136,230:246]=0
+        self.assertEqual(run('auto')[0],3)
+        scenes[3]=(scenes[3][0],blank)
+        self.assertEqual(run('auto')[0],3)
+        scenes[1]=(title+[('已选中:1/100',270,78)],grid)
+        self.assertEqual(run('auto')[0],1)
+
     def test_live_ocr_keeps_background_budget_and_override(self):
         for available,workers in ((None,2),(2,2),(4,2),(8,3),(12,4),(16,6),(20,8),(64,8)):
             with patch.object(g.os,'cpu_count',return_value=available), \

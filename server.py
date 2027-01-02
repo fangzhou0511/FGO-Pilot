@@ -216,6 +216,10 @@ def command(body):
             result=json.loads(p.stdout)
             if p.returncode or not result['ok']:raise ValueError(result['message'])
             return dict(message=result['message'])
+        if action in ('start','routine_start') and cfg['overflow']=='auto':
+            from overflow import load_refs
+            if not load_refs(LOCAL,cfg['burn_count']):
+                raise ValueError('请先按 README 保存种火及本批确认区样图，或改用暂停预设')
         if action=='routine_start':
             routine.dispatch(body['routine'],LOCAL)
             (ROOT/'STOP').unlink(missing_ok=True)

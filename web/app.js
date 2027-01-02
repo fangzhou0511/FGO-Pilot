@@ -49,7 +49,7 @@ options($('editForm').elements.class_name,{'':'未识别',...cls});
 options($('editForm').elements.role,{'':'未识别',aoe:roles.aoe,single:roles.single,support:roles.support});
 
 const demo = new URLSearchParams(location.search).get('demo') === '1';
-const defaults = {story_claims:false,mode:'story',quest:'',runs:1,party:1,auto_party:true,team:[],allow:[],deny:[],locked:true,
+const defaults = {overflow:'stop',burn_count:5,story_claims:false,mode:'story',quest:'',runs:1,party:1,auto_party:true,team:[],allow:[],deny:[],locked:true,
   apples:[],auto_train:false,level_cap:80,skill_cap:6,np_cap:10,support:'auto',enemy:'',target:'aoe',train_ids:[]};
 const sample = () => ({
   demo:true, preview:false, status:{running:true,quest:'第 12 节  炎之村 · 2/5',activity:'战斗',status:'运行中',wave:'2/3',
@@ -240,7 +240,7 @@ function summaries() {
   put('draftLabel',dirty?'执行预览 · 未保存':'执行预览');
   put('planTitle',draft.mode==='farm'?(draft.quest.trim()||'请选择刷本关卡'):'推进主线');
   put('planSummary',[(draft.mode==='farm'?'计划 '+(draft.runs||'—')+' 次':'跟随主线标记'),
-    '第 '+draft.party+' 队', '助战'+(draft.support==='auto'?'自动判断':' · '+roles[draft.support])].join('　'));
+    '满仓'+({stop:'暂停',review:'进入变还后暂停',auto:'按样图变还 '+draft.burn_count+' 张种火'})[draft.overflow], '第 '+draft.party+' 队', '助战'+(draft.support==='auto'?'自动判断':' · '+roles[draft.support])].join('　'));
   put('fruitHint',draft.apples.length?'允许 '+draft.apples.length+' 种果实 →':'不使用果实 →');
   $('farm').hidden=draft.mode!=='farm';
   $('storyHint').hidden=draft.mode==='farm';
