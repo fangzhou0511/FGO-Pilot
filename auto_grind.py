@@ -3173,6 +3173,14 @@ def main():
    stop.wait(8)
  if game_touch is not None:game_touch.close()
  session.finish(exit_reason,stop_note=stop_note)
+ if exit_reason=='战败' and not batch and not farm.enabled and session.state.get('activity')=='战败':
+  try:
+   from roster import Roster
+   advice=Roster(settings.LOCAL).suggest(cfg,session.state)['reason']
+   info('战败攻略 %s',advice)
+   session.event('战败攻略',note=advice)
+  except (ValueError,KeyError,OSError,TypeError,ImportError):
+   log.exception('无法生成战败攻略，保留战败交接')
  if exit_reason and exit_reason!='指定刷本次数已完成':
   if a is not None and not unfocused and '重启' not in exit_reason:cv.imwrite(str(session.folder/'handoff.png'),a)
   info('请接手 %s %s',session.reason,state['key'])

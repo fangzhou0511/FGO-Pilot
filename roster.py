@@ -424,10 +424,57 @@ class Roster:
         policy=dict(cfg)
         if auto and status['key'] in CAMELOT_CLASSES:
             policy['encounter']=status['key']
+        lost=auto and status.get('activity')=='战败'
+        if lost:
+            policy['retry_key']=status['key']
+            if status['key']=='3000607-2':
+                enemy,mode='caster','single'
         result=self.recommend(enemy,mode,policy=policy)
+        if lost:
+            result['reason']=self.retry_advice(result,status,enemy,mode)
+            if status.get('party')=='剧情固定队':
+                result.update(team=[],cost=0)
         if auto:
             result['reason']='按当前主线关底推荐。'+result['reason']
         return result
+
+    def retry_advice(self,result,status,enemy,mode):
+        key=status['key']
+        team=result['team']
+        if status.get('party')=='剧情固定队':
+            return '剧情固定队，先核对编成限制，不自动套用普通队伍。'
+        if not team:return result['reason']
+        lead=team[0]
+        notes=[result['reason']]
+        if key=='3000607-2':
+            notes.append('固定凯妮斯首发，不能借好友。第一条打破后会清强化并施加强化无效，先用普通增益消耗无效次数，后上核心增益。末条每回合回复1万，复活15万，留第二轮输出。')
+        else:
+            from story_guests import PHASES
+            if key in PHASES:
+                notes.append('本关有剧情助战记录，先核对编成限制。')
+            elif lead['role']!=mode or not any(e['role']=='support' for e in team):
+                notes.append('可自由借人时，优先借'+(('单体' if mode=='single' else '群体')+'输出。' if lead['role']!=mode else '充能辅助。'))
+        from tactics import strip_risk
+        if key!='3000607-2' and any(strip_risk(key,w,True) for w in range(1,4)):
+            notes.append('有强化解除风险，关键增益留到宝具回合。')
+        if (lead['name'],lead['class_name'])==('坂田金时','rider'):
+            levels=lead.get('skills') or []
+            if len(levels)==3 and levels[1]:
+                charge=(30,32,34,36,38,40,42,44,46,50)[levels[1]-1]
+                notes.append(f'骑金时二技能按记录补{charge}% NP，需另备{100-charge}%。')
+            else:
+                notes.append('骑金时二技能等级未核实或未解锁，不预支充能。')
+        if len(team)>1 and team[1]['name']=='诸葛孔明':
+            notes.append('孔明群充后再看主攻缺口，单充给能立刻开宝具的输出。')
+        reserves=[e['name'] for e in team[2:] if e['role']==mode]
+        if reserves:notes.append('后排接力可用'+ '、'.join(reserves[:2])+'。')
+        if key=='3000607-2':
+            notes.append('攻略 https://fgo.gamepress.gg/boss-guide-ch7-2-olympus')
+        elif status.get('quest'):
+            from urllib.parse import quote
+            query=' '.join([status['quest'].split('·')[0].strip(),lead['name'],'攻略'])
+            notes.append('查找相近打法 https://fgo.wiki/w/特殊:搜索?search='+quote(query))
+        return ' '.join(notes)
 
     def recommend(self, enemy='', mode='aoe', budget=100, policy=None, slots=5):
         """Choose owned servants. Caller reserves the borrowed slot and CE costs."""
@@ -457,6 +504,11 @@ class Roster:
                     value = entry['level'] + 35 * (entry['id'] in preferred)
                     if not support:
                         value += 20*(entry['role']==mode)
+                        if (policy.get('retry_key') and not encounter and advantage==cls
+                                and entry['role']==mode and entry['level']>=60):
+                            value+=45
+                            skills=entry.get('skills') or []
+                            if len(skills)==3:value+=sum(skills)//3
                         value += duel_bonus(encounter,cls,entry['role'],entry['name'])
                         special = camelot_score(encounter, cls)
                         if special is not None:

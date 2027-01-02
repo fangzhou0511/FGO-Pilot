@@ -8,6 +8,31 @@ from roster import Roster
 from farm import Farm
 
 
+class DefeatGuide(unittest.TestCase):
+    def test_adapt_to_inventory(self):
+        with tempfile.TemporaryDirectory() as root:
+            roster=Roster(Path(root))
+            roster.add('r','坂田金时','single','rider',80,80,12)
+            roster.add('v','弗拉德三世','single','berserker',90,90,16)
+            roster.add('w','诸葛孔明','support','caster',90,90,16)
+            status=dict(key='3000607-2',activity='战败',mode='single',enemy='caster')
+            cfg=dict(mode='story',enemy='',target='aoe')
+            result=roster.suggest(cfg,status)
+            self.assertEqual(result['team'][0]['id'],'r')
+            self.assertIn('凯妮斯',result['reason'])
+            self.assertIn('未核实',result['reason'])
+            roster.profile('r',skills=[1,6,1])
+            self.assertIn('补40%',roster.suggest(cfg,status)['reason'])
+            other=roster.suggest(dict(cfg,deny=['r']),status)
+            self.assertNotIn('骑金时',other['reason'])
+            self.assertEqual(other['team'][0]['id'],'v')
+            self.assertFalse(roster.suggest(cfg,dict(status,party='剧情固定队'))['team'])
+            self.assertNotIn('凯妮斯',roster.suggest(dict(cfg,mode='farm'),status)['reason'])
+            generic=roster.suggest(cfg,dict(status,key='3000609-1',quest='第9节 · 1/3'))
+            self.assertIn('fgo.wiki',generic['reason'])
+            self.assertNotIn('凯妮斯',generic['reason'])
+
+
 class FarmTransitions(unittest.TestCase):
     def test_strength_picker(self):
         from farm import strength_options, locate
