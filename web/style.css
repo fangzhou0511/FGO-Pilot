@@ -242,3 +242,24 @@ label.offer{position:relative;display:flex;flex-flow:column;align-items:stretch;
 #roster td:nth-child(8){min-width:144px}
 #roster td:nth-child(8) input,#roster td:nth-child(8) select{display:block;width:100%;margin:3px 0}
 #bondResult button{margin:4px}
+
+/* Task navigation and daily planner */
+#pageGuide{margin:-4px 0 16px;font-size:14px}
+#draftRoute,#routineSummary,#stockHint{padding:12px 16px;border-radius:12px;background:#eff3fc;color:#354e7c;line-height:1.8}
+#draftRoute{margin-bottom:14px}
+#draftLink{white-space:nowrap}
+.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.shortcuts a{display:flex;align-items:center;gap:12px;padding:16px;background:var(--paper);border:1px solid var(--border);border-radius:16px;color:var(--ink);font-size:16px}
+.shortcuts a:hover,.shortcuts a:focus-visible{border-color:#aa9dc7;background:#faf6ff;text-decoration:none}
+.shortcuts .icon{width:24px;height:24px;color:#655990;flex:none}
+.shortcuts small{display:block;margin-top:3px}
+#quickStock,#stockHint{background:#edf6ef;color:#295b48}
+#quickStock .icon{color:#418066}
+#routineSetup>*{height:auto}
+#cycles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:6px}
+#cycles label{font-size:14px;border:0;background:#f8f6f3;padding:10px;border-radius:10px;line-height:1.5;gap:8px}
+#cycles label:has(input:checked){background:#eef1fa;color:#374e85}
+#cycles #storeCap,#cycles #storeKeep{grid-column:1/-1;display:grid;background:none;padding:4px}
+#goPreview{justify-self:stretch}
+#previewTitle{scroll-margin-top:130px}
+@media(max-width:780px){.shortcuts{grid-template-columns:1fr}.shortcuts a{padding:10px 14px}}

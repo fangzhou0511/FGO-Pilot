@@ -14,7 +14,7 @@
   <a class="brand" href="#home"><img width="42" height="42" src="crest.svg" alt="">FGO 脚本</a>
   <nav aria-label="控制台页面">
     <a href="#home" data-icon="home">运行总览</a>
-    <a href="#task" data-icon="compass">任务配置</a>
+    <a href="#task" data-icon="compass">主线与指定关卡</a>
     <a href="#routine" data-icon="repeat">日常与刷本</a>
     <a href="#events" data-icon="flag">活动攻略</a>
     <a href="#devices" data-icon="device">模拟器</a>
@@ -31,13 +31,15 @@
     <h1 id="title">运行总览</h1>
     <div class="actions">
       <span id="connection" role="status">正在连接</span>
-      <button data-command="start" data-icon="play" class="primary" disabled>启动</button>
+      <button data-command="start" data-icon="play" class="primary" disabled><span id="startLabel">启动</span></button>
       <button data-command="stop" data-icon="stop" class="danger" disabled>停止</button>
     </div>
   </header>
+  <p id="pageGuide"></p>
   <div id="banner" class="warning" role="status" hidden></div>
   <div id="conflict" class="warning" hidden>配置已在其他页面更改。请重新载入后再编辑。 <button id="reload">重新载入</button></div>
   <div id="notice" role="status" hidden></div>
+  <div id="draftRoute" hidden><span id="draftMessage"></span> <a id="draftLink" href="#task">查看草稿 →</a></div>
   <section id="home">
     <div class="hero">
       <div class="eyebrow"><span id="runState">等待连接</span><span id="runKind">任务进度</span></div>
@@ -46,6 +48,11 @@
       <div id="detail"></div>
     </div>
     <div id="reason" class="warning" hidden></div>
+    <div class="shortcuts">
+      <a href="#task" data-icon="compass"><span>推主线或重复刷<small>选择模式和队伍</small></span></a>
+      <a href="#routine" id="quickStock" data-icon="fruit"><span>囤资源<small>只用自然体力，余量存蓝苹果</small></span></a>
+      <a href="#routine" data-icon="repeat"><span>安排日常与刷本<small>自选任务、材料或活动</small></span></a>
+    </div>
     <div class="metrics card">
       <div><span data-icon="flag">累计结算</span><strong id="wins">—</strong></div>
       <div><span data-icon="layers">战斗波次</span><strong id="wave">—</strong></div>
@@ -120,28 +127,28 @@
     </div>
   </section>
   <section id="routine" class="planner" hidden>
-    <div class="split">
+    <div class="split" id="routineSetup">
       <div class="card stack">
-        <div class="bar"><h2>周期任务</h2><a href="#devices">核对模拟器 →</a></div>
-        <p>手动运行一次，或在下方单独启用每日计划。</p>
+        <div class="bar"><h2>1 · 选日常</h2><a href="#devices">核对模拟器 →</a></div>
+        <p>想省体力就选「囤资源」，想自己勾选就用「自定义」。</p>
         <label>日常预设<select id="r-preset"><option value="custom">自定义</option><option value="stockpile">囤资源 · 不吃苹果</option></select></label>
         <p id="stockHint" hidden>签到 → 免费友情十连 → 周常领奖 → 补齐每日并领奖 → 每 40 AP 存一颗蓝苹果。全程不吃苹果，不换呼符。体力或树苗不足时不补充。</p>
         <div id="cycles">
-          <label><input type="checkbox" id="r-launch">先启动模拟器和 FGO</label>
-          <label><input type="checkbox" id="r-login">确认登录奖励与累计天数</label>
-          <label><input type="checkbox" id="r-daily">每日任务 · 补足 3 次并领取</label>
-          <label><input type="checkbox" id="r-weekly">识别周常 · 规划关卡并领取</label>
+          <label><input type="checkbox" id="r-launch">启动模拟器和 FGO</label>
+          <label><input type="checkbox" id="r-login">领取登录奖励</label>
+          <label><input type="checkbox" id="r-daily">每日补足 3 次并领奖</label>
+          <label><input type="checkbox" id="r-weekly">完成周常并领奖</label>
           <label><input type="checkbox" id="r-tickets">每月呼符 · 最多 5 张，最多用 100 绿方块</label>
-          <label><input type="checkbox" id="r-friend">登录后免费友情十连 · 每日一次，可单独取消</label>
-          <label><input type="checkbox" id="r-store_ap">最后用青铜树苗存蓝苹果 · 每颗 40 AP，不补体力</label>
-          <label>每次最多<select id="r-store_limit"><option value="1">1 颗</option><option value="2">2 颗</option><option value="3">3 颗</option><option value="0">换到体力不足（忽略保留值）</option></select></label>
-          <label>限量时保留 AP<input type="number" id="r-store_reserve" min="0" max="999" value="0"></label>
+          <label><input type="checkbox" id="r-friend">免费友情十连</label>
+          <label><input type="checkbox" id="r-store_ap">存蓝苹果 · 40 AP / 颗</label>
+          <label id="storeCap">每次最多<select id="r-store_limit"><option value="1">1 颗</option><option value="2">2 颗</option><option value="3">3 颗</option><option value="0">换到体力不足（忽略保留值）</option></select></label>
+          <label id="storeKeep">限量时保留 AP<input type="number" id="r-store_reserve" min="0" max="999" value="0"></label>
         </div>
-        <p>不使用圣晶石，不动用友情点。登录里程碑只核对提示，不会一键领空礼物盒。</p>
+        <p>只抽免费十连，不消耗友情点或圣晶石。登录时不清空礼物盒。</p>
       </div>
       <div class="card stack" id="r-targets">
-        <div class="bar"><h2>本轮刷本目标</h2><a href="#events">管理活动攻略 →</a></div>
-        <label>目标类型<select id="r-kind"><option value="none">仅执行周期任务</option><option value="resource">指定资源</option><option value="servant">指定从者养成</option><option value="event">指定活动关卡</option></select></label>
+        <div class="bar"><h2 id="targetHeading">2 · 加刷关卡（可选）</h2><a id="eventLink" href="#events">管理活动攻略 →</a></div>
+        <label id="kindPicker">额外目标<select id="r-kind"><option value="none">仅执行周期任务</option><option value="resource">指定资源</option><option value="servant">指定从者养成</option><option value="event">指定活动关卡</option></select></label>
         <div data-kinds="resource" class="fields" hidden>
           <label>资源<input id="r-resource" list="resources" value="QP" maxlength="80"></label><datalist id="resources"></datalist>
           <label>目标库存（留空按次数）<input id="r-amount" type="number" min="1" placeholder="件数或 QP"></label>
@@ -170,17 +177,20 @@
         <div class="fields"><label data-kinds="event resource" hidden>指定次数<input type="number" min="1" max="999" value="1" id="r-runs"></label>
           <label>本轮战斗总上限<input id="r-limit" type="number" min="1" max="999" value="12"></label></div>
         <p id="dataHint"></p>
+        <p id="budgetHint">上限用于限制战斗次数，已完成的日常不会重刷。</p>
+        <div id="routineSummary" aria-live="polite"></div>
+        <button id="goPreview" class="primary">下一步 · 预览日常</button>
       </div>
     </div>
     <div class="card stack">
-      <div class="bar"><h2>执行预览</h2><div class="actions">
-        <button data-batch="routine_save">保存</button><button data-batch="preview">预览</button>
+      <div class="bar"><h2 id="previewTitle">3 · 核对并运行</h2><div class="actions">
+        <button data-batch="routine_save">仅保存日常</button><button data-batch="preview">重新预览</button>
         <button data-batch="routine_start" class="primary" data-icon="play">运行本轮</button></div></div>
       <p id="planMeta">先预览关卡与消耗。启动时从终端或目标关卡列表开始，队伍沿用已保存的设置，囤资源模式全程禁用苹果。</p>
       <div id="planList" aria-live="polite"></div>
     </div>
     <div class="split">
-      <div class="card stack"><h2>按日自动</h2>
+      <div class="card stack"><h2>每天自动执行（可选）</h2><p>只重复周期任务，不重复额外刷本。手动执行一次可跳过这里。</p>
         <p id="scheduleState">未开启</p>
         <label>北京时间 · 每日整点<input id="r-hour" type="number" min="4" max="23" value="6"></label>
         <p>控制台服务须保持运行。仅执行勾选的周期任务，最早 4 点。错过时在当天空闲后补跑一次。</p>
@@ -327,8 +337,8 @@
     </article>
   </section>
   <footer hidden id="changes">
-    <span>配置尚未保存</span>
-    <div class="actions"><button id="reset">放弃更改</button><button class="primary" data-command="save">保存配置</button></div>
+    <span id="changeScope">设置尚未保存</span><button id="discardQuest" hidden>仅撤销关卡改动</button>
+    <div class="actions"><button id="reset">放弃更改</button><button class="primary" data-command="save">保存全局设置</button></div>
   </footer>
 </main>
 <dialog id="confirm">
