@@ -1908,7 +1908,17 @@ def lord_step(im,team,hp,ready,danger,now):
  if party_ai.olga_team():
   if party_ai.borrowed_form in tactics.OLGA_SKILLS:
    skill_times.setdefault('olga_form',party_ai.borrowed_form)
-  plan=tactics.olga_order(final,available,ready,pct,hp,danger,skill_times,wave=olga_wave(im,wave))
+  phase=olga_wave(im,wave)
+  enemy_hp=guest_np=0
+  if (phase in (2,3) and skill_times.get('olga_form')=='attack' and 2 in ready
+      and 'ocr' in globals() and not danger):
+   refill={478,532}.issubset(available.difference(skill_times)) and min(hp)>.30
+   if refill or (phase==2 and 426 in available and 426 not in skill_times):
+    enemy_hp=tactics.olga_enemy_hp(im,ocr.text_rec)
+    if refill and enemy_hp>=40000:guest_np=charge_digits(im,[2]).get(2,0)
+    info('所长第%d面 最高敌HP=%d 可回充=%s NP数字复核=%d (0表示未确认)',phase,enemy_hp,refill,guest_np)
+  plan=tactics.olga_order(final,available,ready,pct,hp,danger,skill_times,wave=phase,
+                          enemy_hp=enemy_hp,guest_np=guest_np)
  else:
   plan=tactics.lord_order(team,final,available,ready,pct,hp,danger,skill_times,cd)
  if team==13 and (final or danger) and (not plan or plan[0] in (150,650)):

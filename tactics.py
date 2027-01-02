@@ -957,7 +957,22 @@ def olga_chain(hand,wave):
  return [card for x in order for card in hand if card[1]==x]
 
 
-def olga_order(final,available,ready,pct,hp,danger,spent,*,wave=0):
+def olga_enemy_hp(im,read):
+ # AoE damage must cover the largest individual HP, not the sum.
+ crops=[cv.resize(im[top:bottom,x-left:x+42],None,fx=3,fy=3)
+        for x,*_ in _enemy_bars(im) for top,bottom,left in ((20,43,37),(23,40,35))]
+ if not crops:return 0
+ labels=read(crops)[0]
+ if not labels or len(labels)!=len(crops):return 0
+ values=[]
+ for s,score in labels:
+  text=unicodedata.normalize('NFKC',s)
+  if not score>=.94 or not re.fullmatch(r'[1-9][0-9]{0,5}|[1-9][0-9]{0,2},[0-9]{3}',text):return 0
+  values.append(int(text.replace(',','')))
+ return max(values) if values[::2]==values[1::2] else 0
+
+
+def olga_order(final,available,ready,pct,hp,danger,spent,*,wave=0,enemy_hp=0,guest_np=0):
  """Logres/Waver/Olga. Never drain the only charged attacker or assume a refund."""
  def can(x):return x in available and x not in spent
  form=spent.get('olga_form')
@@ -970,7 +985,12 @@ def olga_order(final,available,ready,pct,hp,danger,spent,*,wave=0):
   if form=='support' and can(426):return cast(426)
   if wave!=1:
    if 2 not in ready and can(478) and (form=='support' or min(hp)>.30):return cast(478)
-   if 2 in ready and can(426):return cast(426)
+   if form=='attack':
+    # Never spend a charged NP on the basis of a predicted refill alone.
+    if (enemy_hp>=40000 and not danger and 2 in ready and 100<=guest_np<=300
+        and can(532) and can(478) and min(hp)>.30):return cast(532)
+    if can(426) and (wave==3 or danger or (2 in ready and enemy_hp>=60000)):return cast(426)
+   elif 2 in ready and can(426):return cast(426)
   for x,title in ((341,'军师的指挥'),(288,'军师的忠言')):
    if can(x):return x,title,None
   if wave==3 and can(150):return 150,'Ynys Gutrin',None

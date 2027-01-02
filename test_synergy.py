@@ -3319,7 +3319,8 @@ class SupportRouting(unittest.TestCase):
         self.assertIsNone(step(1,[0],[100,20,20]))
         self.assertEqual(step(2,[],[70,40,40])[0],478)
         spent[478]=1
-        self.assertEqual(step(2,[2],[70,40,100])[0],426)
+        self.assertIsNone(step(2,[2],[70,40,100]))
+        self.assertEqual(step(3,[0],[100,40,20])[0],426)
         spent[426]=1
         self.assertEqual(step(3,[0,2],[100,40,100])[0],150)
         spent[150]=1
@@ -3328,6 +3329,37 @@ class SupportRouting(unittest.TestCase):
         for w,xs in enumerate(([246],[523],[523,246]),1):
             self.assertEqual([p[1] for p in tactics.olga_chain(hand,w)],xs)
         self.assertEqual(tactics.olga_chain(hand[1:2],3),hand[1:2])
+
+    def test_olga_burst_window(self):
+        def move(enemy,*,np=100,ready=True,hp=1,used=(),wave=2,form='attack',danger=False):
+            spent={'olga_form':form,**dict.fromkeys(used,1)}
+            plan=tactics.olga_order(wave==3,{426,478,532},[2] if ready else [],
+                                    [70,40,np],[hp,1,1],danger,spent,wave=wave,
+                                    enemy_hp=enemy,guest_np=np)
+            return plan[0] if plan else None
+        self.assertIsNone(move(18000))
+        self.assertIsNone(move(0))
+        self.assertEqual(move(40000),532)
+        self.assertEqual(move(125000,np=0,ready=False,used=(532,)),478)
+        self.assertEqual(move(125000,np=300,used=(532,478)),426)
+        self.assertEqual(move(125000,np=99),426)
+        self.assertEqual(move(125000,hp=.30),426)
+        self.assertEqual(move(125000,used=(478,)),426)
+        self.assertEqual(move(125000,form='support'),426)
+        self.assertEqual(move(20000,danger=True),426)
+        self.assertEqual(move(20000,wave=3,np=20,ready=False,used=(478,)),426)
+        self.assertEqual(move(125000,wave=3),532)
+        self.assertIsNone(move(125000,wave=1))
+
+    def test_olga_target_hp(self):
+        import numpy as np
+        im=np.zeros((432,768,3),np.uint8)
+        for x in (96,398):im[23:30,x-49:x+43,2]=200
+        def read(*values):
+            return tactics.olga_enemy_hp(im,lambda crops: ([(v,.99) for v in values],None))
+        self.assertEqual(read('12,123','12123','120,500','120500'),120500)
+        self.assertEqual(read('12,123','12123','120,500','20,500'),0)
+        self.assertEqual(read('12,123','12123'),0)
 
     def test_olga_forms(self):
         import auto_grind as g
