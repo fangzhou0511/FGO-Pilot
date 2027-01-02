@@ -96,13 +96,13 @@ def run():
         await batchAction("guide_update");
         check(field("event").value==="demo-cn"&&!batchProof,"guide update");
         check(!violations.length,"CSP");
-        check(state.directory.offers.length===15 && picks.length===4,"directory");
+        check(state.directory.offers.length===16 && picks.length===4,"directory");
         location.hash="supports";
         navigation();
-        check($("supportCards").children.length===15,"rendered cards");
+        check($("supportCards").children.length===16,"rendered cards");
         $("pickSearch").value="水伊吹";
         $("pickSearch").oninput();
-        check($("supportCards").children.length>=1 && $("supportCards").children.length<15,"offer search");
+        check($("supportCards").children.length>=1 && $("supportCards").children.length<16,"offer search");
         $("pickSearch").value="";
         $("pickSearch").oninput();
         $("pickClear").click();

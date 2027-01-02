@@ -66,7 +66,10 @@ class Directory(unittest.TestCase):
         self.book=Book(self.root,DUMMY)
 
     def test_exact_directory_and_input_validation(self):
-        self.assertEqual(len(OFFERS),15)
+        self.assertEqual(len(OFFERS),16)
+        self.assertEqual(selection(['100100704753']),['100100704753'])
+        self.assertIn('五宝所长',OFFERS['100100704753']['title'])
+        self.assertNotIn('100100704753',DEFAULTS)
         self.assertEqual(DEFAULTS,('100107430433','100101682637','100113778389','100100310396'))
         for uid,row in OFFERS.items():
             self.assertRegex(uid,r'^100[0-9]{9}$')

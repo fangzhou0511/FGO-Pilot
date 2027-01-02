@@ -67,6 +67,11 @@ _OFFERS = (
      '100 级四宝，发帖时尚未达到五宝。',
      '102 级术呆、110 级奥伯龙和 100 级水伊吹',
      '适合补蓝卡辅助、全体输出或终波增益。'),
+    # Community submission, independent of the linked 17173 thread.
+    ('100100704753', '五宝所长 · U－奥尔加玛丽',
+     '玩家投稿，非原招募帖。实际助战以游戏内显示为准。',
+     '120 级 U－奥尔加玛丽，宝具 5，主动技能 10/10/10',
+     '适合冠呆与孔明的多波群攻队。剧情限定助战关卡无法指定好友。'),
 )
 OFFERS = {uid:dict(id=uid,title=title,offer=offer,observed=observed,usage=usage)
           for uid,title,offer,observed,usage in _OFFERS}
