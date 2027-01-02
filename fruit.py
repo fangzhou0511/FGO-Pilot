@@ -3,6 +3,22 @@ pending=None
 NAMES=('赤铜果实','青铜果实','白银果实','黄金果实')
 permitted=set(NAMES)
 UNSAFE=re.compile('圣晶|圣品|聖晶|聖品|晶石|支付|购买|兑换|续关|复活|召唤|充值')
+def gold_dialog(rows):
+ """Recognize only one gold apple and verify the AP arithmetic."""
+ text='|'.join(s for s,_,_ in rows)
+ if UNSAFE.search(text) or text.count('黄金果实')!=1 or any(n in text for n in NAMES[:-1]):return False
+ if any(s.startswith('消耗') and s not in ('消耗道具回复行动力','消耗1个黄金果实') for s,_,_ in rows):return False
+ def line(y):
+  return ''.join(s for x,s in sorted((u,t) for t,u,v in rows if 212<u<556 and abs(y-v)<8))
+ if line(32)!='行动力回复' or line(131)!='消耗1个黄金果实' or line(177)!='是否执行？':return False
+ if line(338)!='取消决定' or text.count('决定')!=1 or text.count('取消')!=1:return False
+ before=re.fullmatch(r'当前行动力[：:](\d+)/(\d+)',line(221))
+ after=re.fullmatch(r'回复后行动力[：:](\d+)/(\d+)',line(244))
+ if not before or not after:return False
+ ap,cap=map(int,before.groups())
+ return (0<=ap<cap and tuple(map(int,after.groups()))==(ap+cap,cap)
+         and line(154)==f'回复行动力100%（+{cap}）')
+
 class AppleGate:
  """Only a successful, recent ADB selection can authorize one matching confirmation."""
  def __init__(self):
@@ -18,11 +34,16 @@ class AppleGate:
   name,at=self.selected
   text=''.join(s for s,_,_ in rows)
   return (name in permitted and 0<=now-at<45 and label=='确认苹果'+name and not UNSAFE.search(text)
-          and name+'的消耗数：1个' in text and '是否执行消耗'+name+'来回复行动力' in text
+          and ((name+'的消耗数：1个' in text and '是否执行消耗'+name+'来回复行动力' in text)
+               or (name=='黄金果实' and gold_dialog(rows)))
           and not any(n!=name and n in text for n in NAMES))
 def fruit(rows):
  global pending
  text='|'.join(s for s,x,y in rows)
+ if '消耗1个黄金果实' in text:
+  pending=None
+  if not gold_dialog(rows):return []
+  return [('确认苹果黄金果实',x,y) for s,x,y in rows if s=='决定' and abs(x-504)<24 and abs(y-338)<8]
  if '消耗果实回复行动力' in text:
   if UNSAFE.search(text):return []
   for name in NAMES:
@@ -65,7 +86,10 @@ def apple_list(rows):
      or not one('关闭',384,371) or not one('圣晶石',300,88)
      or sum(bool(re.search('圣[晶品]|聖晶|晶石',s)) for s,_,_ in rows)!=1):return []
  for name,y,rate in [('圣晶石',88,100),('黄金果实',177,100),('白银果实',266,50)]:
-  if (not one(name,305,y) or not one(r'\d+个持有',545,y)
+  # The dim silver inventory can look like a circled digit. This
+  # anchors the row only. A circled count never passes selection below.
+  count=r'(?:\d+|①)个持有' if name=='白银果实' else r'\d+个持有'
+  if (not one(name,305,y) or not one(count,545,y)
       or not one(fr'消耗1个[，,]回复行动力{rate}%[（(]\+\d+[）)]',384,y+36)):return []
  for name,y in [('白银果实',266),('黄金果实',177)]:
   if name in permitted and one(r'[1-9]\d*个持有',545,y):return [('补体力'+name,309,y)]

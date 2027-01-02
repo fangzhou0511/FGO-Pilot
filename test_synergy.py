@@ -2397,10 +2397,29 @@ class Synergy(unittest.TestCase):
             for i in range(len(rows)):self.assertFalse(fruit.apple_list(rows[:i]+rows[i+1:]))
             for word in ('购买','决定','确认','圣晶石','使用圣晶石','是否执行','支付'):
                 self.assertFalse(fruit.apple_list(rows+[(word,309,266)]))
+            rows[-2]=('①个持有',553,265)
+            self.assertEqual(fruit.apple_list(rows),[('补体力黄金果实',309,177)])
             fruit.permitted.remove('白银果实')
             self.assertEqual(fruit.apple_list(rows),[('补体力黄金果实',309,177)])
             fruit.permitted.clear()
             self.assertFalse(fruit.apple_list(rows))
+
+    def test_single_gold_apple_confirmation(self):
+        import fruit
+        rows=[('行动力回复',384,32),('消耗1个黄金果实',385,131),('回复行动力100%（+120）',382,154),
+              ('是否执行？',380,177),('当前行动力：11/120',386,221),('回复后行动力：',333,244),
+              ('131/120',463,244),('取消',264,338),('决定',504,339)]
+        gate=fruit.AppleGate()
+        label='确认苹果黄金果实'
+        self.assertFalse(gate.allows(label,rows,10))
+        gate.sent('补体力黄金果实',10)
+        self.assertTrue(gate.allows(label,rows,12))
+        self.assertFalse(gate.allows(label,rows,55))
+        self.assertEqual(fruit.fruit(rows),[(label,504,339)])
+        for i in range(len(rows)):
+            self.assertFalse(gate.allows(label,rows[:i]+rows[i+1:],12))
+        for word in ('圣晶石','购买','白银果实','支付','决定','消耗2个黄金果实'):
+            self.assertFalse(gate.allows(label,rows+[(word,504,339)],12))
 
     def test_golem_uses_its_own_diamond(self):
         import auto_grind as g
