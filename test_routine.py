@@ -94,7 +94,7 @@ class RoutineAPI(Isolated):
         cfg = dict(QP, daily=True, weekly=True, login=True)
         plan = self.post('preview', routine=cfg)['plan']
         self.assertTrue(plan['ok'])
-        self.assertEqual(plan['steps'], ['login','daily','weekly'])
+        self.assertEqual(plan['steps'], ['login','weekly','daily'])
         self.assertEqual(plan['tasks'][0]['runs'], 5)
         self.assertTrue(any('最多 2 次' in s for s in plan['warnings']))
         self.assertFalse(server.snapshot()['routine'])

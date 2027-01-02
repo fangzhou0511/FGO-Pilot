@@ -588,7 +588,20 @@ function batchControls(){
       (operation==='routine_start'&&!batchProof);
   }
 }
+let customCycle;
 function batchFields(){
+  const saving=field('preset').value==='stockpile';
+  const fixed={...Object.fromEntries(Object.keys(flagLabels).map(k=>[k,k!=='tickets'])),
+    kind:'none',store_limit:'0',store_reserve:'0'};
+  if(saving&&!customCycle)customCycle=Object.fromEntries(Object.keys(fixed).map(k=>
+    [k,k in flagLabels?field(k).checked:field(k).value]));
+  for(const k of Object.keys(fixed)){
+    const el=field(k);
+    el.disabled=saving;
+    if(saving||customCycle)el[k in flagLabels?'checked':'value']=(saving?fixed:customCycle)[k];
+  }
+  if(!saving)customCycle=null;
+  $('stockHint').hidden=!saving;
   const kind=field('kind').value;
   for(const el of all('[data-kinds]'))el.hidden=!el.dataset.kinds.split(' ').includes(kind);
   field('runs').disabled=kind==='resource'&&!!field('amount').value;
@@ -602,6 +615,7 @@ function invalidate(){
 function batchState(){
   if(!initialized){
     const r=state.routine||{};
+    field('preset').value=r.stockpile?'stockpile':'custom';
     options(field('class_name'),{'':'自动匹配',...cls});
     for(const [k,v] of Object.entries(r)){
       if(!field(k)||['difficulty','event','stage'].includes(k))continue;
@@ -615,7 +629,7 @@ function batchState(){
   }
   const s=state.schedule||{},report=state.report||{};
   put('scheduleState',s.enabled?(s.paused?'已暂停 · 重新启用前请先核实执行记录':
-    '每天 '+s.hour+':00 · '+Object.keys(flagLabels).filter(k=>s.config?.[k]).map(k=>flagLabels[k]).join('、')+
+    '每天 '+s.hour+':00 · '+(s.config?.stockpile?'囤资源 · 不吃苹果 · ': '')+Object.keys(flagLabels).filter(k=>s.config?.[k]).map(k=>flagLabels[k]).join('、')+
     ' · 上限 '+s.config?.limit+' 次'+(s.last?' · 上次提交 '+s.last:'')):'未开启');
   if(report.day&&reportSig!==JSON.stringify(report)){
     reportSig=JSON.stringify(report);
@@ -627,6 +641,7 @@ function batchState(){
 }
 function readBatch(){
   const kind=field('kind').value, r={kind,limit:Number(field('limit').value)};
+  if(field('preset').value==='stockpile')r.stockpile=true;
   for(const k of Object.keys(flagLabels))r[k]=field(k).checked;
   if(r.store_ap){
     r.store_limit=Number(field('store_limit').value);
@@ -683,7 +698,7 @@ function renderPlan(plan,r){
     box.append(line);
   }
   put('planMeta',[steps.join('、'),'已规划 '+planned+' 次 · '+ap+' AP','含动态任务最多 '+r.limit+' 次',
-    '可用果实 '+(state.config.apples.length?state.config.apples.map(k=>({gold:'黄金',silver:'白银',bronze:'青铜',copper:'赤铜'})[k]).join('、'):'无')].filter(Boolean).join('　'));
+    '可用果实 '+(!r.stockpile&&state.config.apples.length?state.config.apples.map(k=>({gold:'黄金',silver:'白银',bronze:'青铜',copper:'赤铜'})[k]).join('、'):'无')].filter(Boolean).join('　'));
   if(plan.needs.length)box.append(node('p','缺口 · '+(plan.needs.filter(n=>n.missing).map(n=>n.resource+' '+metric(n.missing)+' '+n.unit).join('、')||'库存已满足')));
   for(const w of [...plan.warnings,plan.reason].filter(Boolean))box.append(node('p',w,'line'));
   batchProof=plan.ok&&JSON.stringify(readBatch())===JSON.stringify(r)?JSON.stringify(r):'';

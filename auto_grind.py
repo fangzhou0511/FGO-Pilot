@@ -3016,6 +3016,11 @@ def main():
      party_ai.quest_key=party_ai.scene_key=party_ai.borrowed_role=party_ai.borrowed_name=party_ai.borrowed_class=''
      party_ai.own=False
      party_ai.tries=party_ai.waves=0
+   if (batch and farm.options.get('stockpile') and farm.task and
+       re.search('行动力不足|AP不足|行动力不够|消耗道具回复行动力|消耗果实回复行动力',''.join(s for s,_,_ in rows))):
+    acts=[]
+    reason='囤资源：体力不足，未补充体力，剩余任务待核对'
+    farm.record(reason)
    if reason=='圣晶石保护' and not exclusive and not acts and recovery_moves is None:
     apples_only=fruit.apple_list(rows)
     if apples_only:

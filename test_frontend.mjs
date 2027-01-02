@@ -24,6 +24,15 @@ const testCode=async function(){
   try {
     for(let i=0;i<24&&!online;i++) await new Promise(r=>setTimeout(r,150));
     assert(online,'initial state');
+    const original=JSON.stringify(readBatch());
+    field('preset').value='stockpile';
+    batchFields();
+    const saving=readBatch();
+    assert(saving.stockpile&&saving.kind==='none'&&saving.store_limit===0&&!saving.tickets&&
+      saving.login&&saving.launch&&saving.friend&&saving.daily&&saving.weekly&&saving.store_ap,'stockpile preset');
+    field('preset').value='custom';
+    batchFields();
+    assert(JSON.stringify(readBatch())===original,'restore custom routine');
     if(window.frameElement)assert(innerWidth===Number(frameElement.width),'unexpected viewport '+innerWidth);
     assert(document.title==='FGO 脚本' && document.querySelector('.brand').textContent.trim()==='FGO 脚本','product name');
     const art=document.querySelector('.companions');

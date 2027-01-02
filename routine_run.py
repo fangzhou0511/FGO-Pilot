@@ -7,7 +7,7 @@ from event_guides import window
 from farm import Farm, START
 from routine import day, steps, follow_up
 from routine_rewards import Rewards
-from store_ap import StoreAP
+from store_ap import StoreAP, find
 from routine_routes import Route
 from session_state import Session, save
 from settings import LOCAL
@@ -32,6 +32,10 @@ class Batch(Farm):
         self.info=info
         self.batch=json.loads((self.folder/'batch.json').read_text('utf8'))
         self.options=self.batch['config']
+        if self.options.get('stockpile'):
+            # Per-run settings only. auto_grind derives fruit.permitted from this dict.
+            config['apples']=[]
+            self.info('囤资源：本轮禁用全部苹果，仅使用现有体力')
         self.todo=steps(self.batch)
         self.left=self.options['limit']
         self.problem=''
@@ -102,6 +106,8 @@ class Batch(Farm):
 
     def reason(self,label=''):
         if self.problem:return self.problem
+        if self.options.get('stockpile') and label.startswith(('补体力','确认苹果','恢复行动力','恢复AP','前往恢复')):
+            return '囤资源模式禁止补体力'
         # A sent start may already have spent AP. Allow its result to arrive
         # across reset, but never send another start for yesterday's plan.
         if self.job.get('phase') not in ('starting','battle') or label in START:
@@ -133,6 +139,19 @@ class Batch(Farm):
         self.decision=None
         if self.problem:return [],self.problem
         if self.task and not self.reward:
+            cost=self.task.get('ap',0)
+            if (self.options.get('stockpile') and cost>0 and find(rows,'菜单',710,391)
+                    and find(rows,'终端',686,26,80)):
+                ap=find(rows,r'行动力([0-9]{1,3})/[0-9]{1,3}',146,405)
+                if ap:
+                    available=int(ap[0][1])//cost
+                    if available+self.job['done']<self.job['runs']:
+                        self.record('囤资源：现有体力仅够再打 %d 次，保留后续领奖和存蓝苹果步骤'%available)
+                        if not available:
+                            self.next()
+                            return [],self.problem
+                        self.cfg['runs']=self.job['runs']=self.job['done']+available
+                        save(self.path,self.job)
             text='|'.join(s for s,_,_ in rows)
             if self.job['done']:
                 actions=super().choose(rows)

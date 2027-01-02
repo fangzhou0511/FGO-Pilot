@@ -90,6 +90,14 @@ def run():
         await batchAction("routine_save");
         check(state.routine.store_ap&&state.routine.store_limit===0,"store until AP insufficient");
         check(state.routine.runs===2&&state.routine.daily,"batch profile");
+        field("preset").value="stockpile";
+        field("preset").dispatchEvent(new Event("input",{bubbles:true}));
+        await batchAction("preview");
+        check(batchProof&&$("planMeta").textContent.includes("可用果实 无"),"stockpile preview");
+        await batchAction("routine_save");
+        check(state.routine.stockpile&&state.routine.kind==="none"&&state.routine.store_limit===0,"stockpile save");
+        field("preset").value="custom";
+        field("preset").dispatchEvent(new Event("input",{bubbles:true}));
         $("guideExample").click();
         await batchAction("guide_preview");
         check($("guideReview").textContent.includes("已结束"),"closed event");
@@ -142,7 +150,7 @@ def run():
                     "--virtual-time-budget=15500","--dump-dom",url],timeout=30,
                     stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
                 assert b'data-integration="passed"' in html,(html.split(b"<body")[1][:140],sent,len(launches))
-                assert sent==["save","rename","recommend","catalog","preview","routine_save","guide_preview","guide_update","follow_apply"],sent
+                assert sent==["save","rename","recommend","catalog","preview","routine_save","preview","routine_save","guide_preview","guide_update","follow_apply"],sent
                 book=server.Book(server.LOCAL)
                 assert launches==[['support_job.py',book.device,stamp]]
                 assert stop.read_text('ascii')=='previous stop'

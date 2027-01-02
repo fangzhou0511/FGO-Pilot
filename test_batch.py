@@ -49,6 +49,29 @@ def task_list(task,ap=None):
 
 
 class BatchTests(unittest.TestCase):
+    def test_stockpile(self):
+        raw=dict(stockpile=True,tickets=True,kind='event',store_limit=2,store_reserve=100)
+        cfg=routine.schedule_config(raw,6)['config']
+        self.assertTrue(cfg['stockpile'] and cfg['launch'])
+        self.assertEqual((cfg['kind'],cfg['store_limit'],cfg['store_reserve']),('none',0,0))
+        self.assertEqual(routine.steps(dict(config=cfg,tasks=[])),
+                         ['login','friend','weekly','daily','store_ap'])
+        self.assertEqual(routine.plan(raw)['tasks'],[])
+        with self.assertRaises(ValueError):routine.validate(dict(stockpile='true'))
+        batch=self.start(stockpile=True)
+        self.assertEqual(batch.cfg['apples'],[])
+        for action in ('补体力黄金果实','确认苹果青铜果实','恢复行动力','前往恢复','恢复AP'):
+            self.assertTrue(batch.reason(action))
+        self.assertFalse(batch.reason('存蓝苹果2颗'))
+        batch.todo=[self.qp(3),'check_weekly','daily','store_ap']
+        batch.next()
+        cost=batch.task['ap']
+        self.decide(HOME+[(f'行动力{cost}/128',146,405)])
+        self.assertEqual(batch.job['runs'],1)
+        self.decide(HOME+[('行动力0/128',146,405)])
+        self.assertEqual(batch.active,'check_weekly')
+        self.assertEqual(batch.todo,['daily','store_ap'])
+
     def setUp(self):
         tmp=TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

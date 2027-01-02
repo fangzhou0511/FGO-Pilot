@@ -10,13 +10,18 @@ from session_state import save
 
 FLAGS=('launch','login','friend','daily','weekly','tickets','store_ap')
 KINDS=('none','resource','servant','event')
-FIELDS={'kind','resource','servant','level','target_level','skills','target_skills','inventory',
+FIELDS={'stockpile','kind','resource','servant','level','target_level','skills','target_skills','inventory',
         'runs','difficulty','class_name','event','stage','version','limit','amount','ascension','max_war','store_limit','store_reserve',*FLAGS}
 
 
 def validate(raw):
     if not isinstance(raw,dict) or set(raw)-FIELDS:
         raise ValueError('未知任务设置')
+    if type(raw.get('stockpile',False)) is not bool:
+        raise ValueError('囤资源预设无效')
+    if raw.get('stockpile'):
+        raw=dict(stockpile=True,limit=raw.get('limit',12),launch=True,login=True,friend=True,
+                 weekly=True,daily=True,store_ap=True,store_limit=0,store_reserve=0)
     cfg={'kind':'none','limit':12,'runs':1,**dict.fromkeys(FLAGS,False),**raw}
     if cfg['kind'] not in KINDS or not all(type(cfg[k]) is bool for k in FLAGS):
         raise ValueError('任务类型或选项无效')
@@ -60,6 +65,8 @@ def plan(cfg,folder=LOCAL):
         result=propose(cfg,Roster(folder).entries())
     elif kind=='event':
         result['tasks']=[Guides(folder).task(cfg)]
+    if cfg.get('stockpile'):
+        result['warnings'].append('囤资源 · 全程只用自然体力。先做周常并领取，再补每日并领取，最后存蓝苹果。')
     planned=sum(t['runs'] for t in result['tasks'])
     if planned>cfg['limit']:
         result['warnings'].append(f'计划 {planned} 次，本轮最多 {cfg["limit"]} 次。后续任务可能未执行。')
@@ -67,7 +74,7 @@ def plan(cfg,folder=LOCAL):
         cap=cfg['store_limit']
         result['warnings'].append('最后存蓝苹果，每颗消耗 40 AP 和 1 棵青铜树苗。'+
             (f"最多 {cap} 颗，保留 {cfg['store_reserve']} AP。" if cap else '换到体力不足或树苗用完。'))
-    result['steps']=[key for key in FLAGS if cfg[key]]
+    result['steps']=(['launch'] if cfg['launch'] else [])+steps(dict(config=cfg,tasks=[]))
     return result
 
 
@@ -94,7 +101,7 @@ def schedule_config(cfg,hour):
     if type(hour)!=int or not 4<=hour<=23:raise ValueError('执行时间应在北京时间 4 至 23 时')
     # Never repeat a finite farming budget or an event guide every day.
     saved=validate(cfg)
-    daily=validate({k:saved[k] for k in (*FLAGS,'limit','store_limit','store_reserve') if k in saved})
+    daily=validate({k:saved[k] for k in (*FLAGS,'stockpile','limit','store_limit','store_reserve') if k in saved})
     return dict(config=daily,hour=hour,enabled=True,last='')
 
 

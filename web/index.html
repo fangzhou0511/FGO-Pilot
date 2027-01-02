@@ -124,6 +124,8 @@
       <div class="card stack">
         <div class="bar"><h2>周期任务</h2><a href="#devices">核对模拟器 →</a></div>
         <p>手动运行一次，或在下方单独启用每日计划。</p>
+        <label>日常预设<select id="r-preset"><option value="custom">自定义</option><option value="stockpile">囤资源 · 不吃苹果</option></select></label>
+        <p id="stockHint" hidden>签到 → 免费友情十连 → 周常领奖 → 补齐每日并领奖 → 每 40 AP 存一颗蓝苹果。全程不吃苹果，不换呼符。体力或树苗不足时不补充。</p>
         <div id="cycles">
           <label><input type="checkbox" id="r-launch">先启动模拟器和 FGO</label>
           <label><input type="checkbox" id="r-login">确认登录奖励与累计天数</label>
@@ -174,7 +176,7 @@
       <div class="bar"><h2>执行预览</h2><div class="actions">
         <button data-batch="routine_save">保存</button><button data-batch="preview">预览</button>
         <button data-batch="routine_start" class="primary" data-icon="play">运行本轮</button></div></div>
-      <p id="planMeta">先预览关卡与消耗。启动时从终端或目标关卡列表开始，队伍和苹果沿用已保存的设置。</p>
+      <p id="planMeta">先预览关卡与消耗。启动时从终端或目标关卡列表开始，队伍沿用已保存的设置，囤资源模式全程禁用苹果。</p>
       <div id="planList" aria-live="polite"></div>
     </div>
     <div class="split">
